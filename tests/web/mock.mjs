@@ -40,16 +40,20 @@ function log(versionen, kanaele, newest = 'v2026.12.40.0.100') {
   };
 }
 
-/** Projects with every special case the pages must cope with. All names are invented. */
+/**
+ * Projects with every special case the pages must cope with. All names are invented.
+ * zuletzt and naechstes cover a value, null, something unreadable and a server that does not send them at all.
+ */
 export function sampleProjects() {
+  const step = (nummer, titel, stand) => ({ nummer, titel, stand });
   return [
-    project('Apfelkiste', { roadmap: plan(582, 199, 12, 371), mockups: { zahlen: figures(72, 0, 3, 69).zahlen, bild: { hell: '/apfelkiste/mockups/hell.svg', dunkel: '/apfelkiste/mockups/dunkel.svg', titel: 'Bild' } }, changelog: log(40, ['release', 'beta', 'nightly']) }),
-    project('Bergblick-Verwaltungsportal', { roadmap: plan(0, 0, 0, 0), mockups: figures(2, 0, null, null) }),
+    project('Apfelkiste', { zuletzt: ago(50), naechstes: step('2.1', 'Ein sehr langer Name, der in einer Karte über mehrere Zeilen läuft und trotzdem nichts abschneidet', 'arbeit'), roadmap: plan(582, 199, 12, 371), mockups: { zahlen: figures(72, 0, 3, 69).zahlen, bild: { hell: '/apfelkiste/mockups/hell.svg', dunkel: '/apfelkiste/mockups/dunkel.svg', titel: 'Bild' } }, changelog: log(40, ['release', 'beta', 'nightly']) }),
+    project('Bergblick-Verwaltungsportal', { zuletzt: null, naechstes: null, roadmap: plan(0, 0, 0, 0), mockups: figures(2, 0, null, null) }),
     project('Müller', { roadmap: { zahlen: null }, mockups: { zahlen: null, bild: null }, changelog: log(13, ['release', 'nightly']) }),
-    project('Nordlicht', { changelog: log(1, ['nightly']) }),
-    project('Probe;P', { roadmap: undefined, changelog: log(0, ['release', 'beta', 'nightly']) }),
-    project('Sternwarte', { roadmap: plan(17, 1, 0, 16), mockups: figures(14, 1, 6, 7, ['Die neue Startseite']), changelog: log(19, ['release', 'nightly'], 'v2026.11.19 (2.0007 β)') }),
-    project('Zeitwerk', { roadmap: plan(1250, 1111, 88, 51), mockups: figures(120, 11, 24, 85, ['Eins', 'Zwei']), changelog: log(5, ['nightly'], 'v2026.12.52.13.26880') }),
+    project('Nordlicht', { zuletzt: ago(0.01), naechstes: null, changelog: log(1, ['nightly']) }),
+    project('Probe;P', { zuletzt: 'kaputt', roadmap: undefined, changelog: log(0, ['release', 'beta', 'nightly']) }),
+    project('Sternwarte', { zuletzt: ago(26), naechstes: step('3.2', 'Die neue Startseite', 'offen'), roadmap: plan(17, 1, 0, 16), mockups: figures(14, 1, 6, 7, ['Die neue Startseite']), changelog: log(19, ['release', 'nightly'], 'v2026.11.19 (2.0007 β)') }),
+    project('Zeitwerk', { zuletzt: ago(240), naechstes: step('8.10', 'Ausliefern', 'arbeit'), roadmap: plan(1250, 1111, 88, 51), mockups: figures(120, 11, 24, 85, ['Eins', 'Zwei']), changelog: log(5, ['nightly'], 'v2026.12.52.13.26880') }),
   ];
 }
 

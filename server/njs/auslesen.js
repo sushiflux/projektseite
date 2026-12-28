@@ -299,6 +299,12 @@ function roadmapLesen(text, mitText) {
   return { zahlen, punkte, gekuerzt };
 }
 const roadmap = (text) => roadmapLesen(text, false).zahlen;
+/** Numbers and what comes next: the first sub-phase in progress, otherwise the first open one. */
+function roadmapKurz(text) {
+  const { zahlen, punkte } = roadmapLesen(text, true);
+  const p = punkte.find((x) => x.stand === 'arbeit') || punkte.find((x) => x.stand === 'offen');
+  return { zahlen, naechstes: p ? { nummer: p.nummer, titel: p.titel, stand: p.stand } : null };
+}
 const roadmapListe = (text) => roadmapLesen(text, true);
 
 const ganz = (n, von, bis) => typeof n === 'number' && Number.isInteger(n) && n >= von && n <= bis;
@@ -325,4 +331,4 @@ function teile(rest) {
   return namen;
 }
 
-export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, bilder, roadmap, roadmapListe, anmeldung, teile };
+export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile };

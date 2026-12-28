@@ -14,6 +14,9 @@ const lauf = promisify(execFile);
 export const GEHEIM = 'STRENG-GEHEIM';
 export const LOG = '# Changelog\n# Deutsch\n## v2026.1.3 (α) · 2026-01-03\n### Neu\n- Zeile <script>alert(1)</script>\n';
 
+/** A line as Git writes it to logs/HEAD; everything but the time is marked as secret. */
+export const logzeile = (sekunden, nachricht = GEHEIM, zone = '+0100') => `${'0'.repeat(40)} ${'c0ffee'.repeat(6)}abcd ${GEHEIM} Name <${GEHEIM}@example.org> ${sekunden} ${zone}\t${nachricht}\n`;
+
 function projekte(wurzel, aussen) {
   const schreib = (pfad, inhalt) => { const ziel = join(wurzel, pfad); mkdirSync(dirname(ziel), { recursive: true }); writeFileSync(ziel, inhalt); };
   schreib('Alpha/CHANGELOG.md', '# Changelog\n# Deutsch\n## v2026.1.2\n- Fertig\n');
@@ -31,8 +34,9 @@ function projekte(wurzel, aussen) {
     { n: 1, topic: 'eins', name: 'Eins', date: '2026-01-01', group: 'offen', stand: 'offen', choice: {}, hero: { image: 'bilder/hell.png' } },
     { n: 2, topic: 'zwei', name: 'Zwei', date: '2026-01-02', group: 'entschieden', stand: 'bau', hero: { image: '../Konzept.png' } },
     { n: 3, topic: 'drei', name: 'Drei', date: '2026-01-03', group: 'entschieden', stand: 'fertig', hero: { image: 'https://boese.example/x.png' } }] }) + ';\n');
-  // the titles carry the marker: of a roadmap only numbers may ever be answered
-  schreib('Alpha/intern/ROADMAP.md', ['# Fahrplan', '## Phase 1: ' + GEHEIM, '- [x] 1.1 ' + GEHEIM, '- [~] 1.2 ' + GEHEIM, '- [ ] 1.3 ' + GEHEIM, '- [ ] ' + GEHEIM, ''].join('\r\n'));
+  schreib('Alpha/.git/logs/HEAD', logzeile(1700000000, 'commit (initial): ' + GEHEIM) + logzeile(1750000000, 'commit: ' + GEHEIM));
+  // the titles carry the marker: the overview may name only the one that comes next
+  schreib('Alpha/intern/ROADMAP.md', ['# Fahrplan', '## Phase 1: ' + GEHEIM, '- [x] 1.1 ' + GEHEIM, '- [~] 1.2 Naht prüfen. ' + GEHEIM, '- [ ] 1.3 ' + GEHEIM, '- [ ] ' + GEHEIM, ''].join('\r\n'));
   schreib('Übung/intern/ROADMAP.md', '# Fahrplan\n- [ ] ' + GEHEIM + ' ohne Nummer\n');
   schreib('Nur-Intern/intern/ROADMAP.md', '- [ ] 1.1 ' + GEHEIM + '\n');
   schreib('Beta/CHANGELOG.beta.md', '# Deutsch\n## v2026.1.1 (β)\n- Beta-Zeile\n');

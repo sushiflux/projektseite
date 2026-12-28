@@ -284,7 +284,7 @@ window.ProjektSicherheit = function (H) {
 
   /** The short note beside the label: when the shown result is from, or that a part of it is missing. */
   function noteOf(s) {
-    if (isPartial(s)) return { t: PART };
+    if (isPartial(s)) return { t: PART, part: true };
     const d = s.e && s.e.geprueft;
     if (s.kind === 'never' || s.kind === 'loading') return { t: '' };
     if (s.kind === 'failed') return { t: d ? 'Stand ' + (daysBack(d) === 0 ? 'heute' : dayMonth(d)) : 'noch nie gelungen', warn: true };
@@ -298,7 +298,7 @@ window.ProjektSicherheit = function (H) {
 
   // ---------- the bar with its words, shaped like the three other rows ----------
   const word = (cls, iconName, kids) => el('span', { c: 'w wx ' + cls }, [icon(iconName), el('span', {}, kids)]);
-  const groupWord = (g, n) => el('span', { c: 'w k-' + g + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', shortWord(g, n)]);
+  const groupWord = (g, n) => el('span', { c: 'w k-' + g + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', el('span', { c: 'wd', t: shortWord(g, n) })]);
   function wordsOf(s) {
     const t = total(s.z);
     if (s.kind === 'loading') return [el('span', { c: 'w null', t: 'wird gelesen' })];
@@ -326,17 +326,18 @@ window.ProjektSicherheit = function (H) {
   }
 
   const secHref = (p) => hrefOf(p) + 'sicherheit/';
-  const noteNode = (note) => (note.t ? el('small', { c: note.warn ? 'warnt' : '', t: note.t }) : null);
+  const noteNode = (note) => (note.t ? el('small', { c: note.warn ? 'warnt' : note.part ? 'part' : '', t: note.t }) : null);
+  const rowLabel = () => el('span', { c: 'lbl', t: 'Sicherheit' });
 
   /** The fourth row of a tile. */
   function row(p) {
     const s = view(p.ordner);
     if (s.kind === 'none') {
-      return el('span', { c: 'zl leer', k: 'sicherheit', a: { 'data-row': 'sicherheit' } }, [el('span', { c: 'zt' }, [el('b', { t: 'Sicherheit' })]),
+      return el('span', { c: 'zl leer', k: 'sicherheit', a: { 'data-row': 'sicherheit' } }, [el('span', { c: 'zt' }, [el('b', {}, [rowLabel()])]),
         el('span', { c: 'viz' }, [el('span', { c: 'minus', t: '–', a: { role: 'img', 'aria-label': 'Sicherheit: nichts zu prüfen' } })])]);
     }
     return el('a', { c: 'zl', k: 'sicherheit', a: { href: secHref(p), 'data-row': 'sicherheit', 'aria-label': spoken(s) } }, [
-      el('span', { c: 'zt' }, [el('b', {}, ['Sicherheit', H.icon('go')]), noteNode(noteOf(s))]),
+      el('span', { c: 'zt' }, [el('b', {}, [rowLabel(), H.icon('go')]), noteNode(noteOf(s))]),
       el('span', { c: 'viz' }, [bars(s)])]);
   }
 
@@ -868,10 +869,17 @@ window.ProjektSicherheit = function (H) {
     while (shown > 0 && lines() > ui.missRows) { entries[--shown].hidden = true; name(); }
   }
 
+  /** The numbers of a project for sorting and filtering, null while there is no result to go by. */
+  function figures(name) {
+    const s = view(name);
+    return s.e && s.e.geprueft && s.kind !== 'none' ? s.z : null;
+  }
+  const known = () => !!S.data;
+
   /** Projects the check knows that have no tile, so that their findings are not lost. */
   const names = () => (S.data ? [...S.data.map.keys()] : []);
   /** Changes whenever something security shows would change, also by the passing of time. */
   const signature = () => [S.text, S.fail && S.fail.kind + S.fail.status, running(), settled(), headState().text, new Date().toDateString()].join('\u0001');
 
-  return { start, refresh, schedule, check, settled, signature, names, row, card, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
+  return { start, refresh, schedule, check, settled, signature, names, figures, known, row, card, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
 };

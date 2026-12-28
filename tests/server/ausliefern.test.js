@@ -30,13 +30,14 @@ test('Übersicht: Zahlen, Bild und neueste Version', async () => {
     davor: [{ v: 'v2026.1.2', kanal: 'release', datum: '' }], versionen: 2, kanaele: ['release', 'nightly'] });
   assert.equal(alpha.liste, null);
   assert.equal(beta.mockups, null);
-  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null, marke: { logo: null, wortmarke: null } });
+  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null, zuletzt: null, naechstes: null, marke: { logo: null, wortmarke: null } });
 });
 
-test('Übersicht: von der Roadmap nur die Zahlen', async () => {
+test('Übersicht: von der Roadmap nur die Zahlen und der Titel des nächsten Punkts', async () => {
   const a = await get('/_api/projekte');
   const nach = Object.fromEntries(JSON.parse(a.text).projekte.map((p) => [p.ordner, p.roadmap]));
   assert.deepEqual(nach.Alpha, { zahlen: { alle: 3, offen: 1, arbeit: 1, fertig: 1 } });
+  assert.deepEqual(JSON.parse(a.text).projekte.map((p) => p.naechstes), [{ nummer: '1.2', titel: 'Naht prüfen', stand: 'arbeit' }, null, null, null, null]);
   assert.equal(nach.Beta, null, 'a linked roadmap is not read');
   assert.equal(nach.Defekt, null);
   assert.deepEqual(nach['Übung'], { zahlen: null });

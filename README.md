@@ -79,23 +79,40 @@ Gelesen werden `CHANGELOG.md`, `CHANGELOG.beta.md` und `CHANGELOG.nightly.md`, j
 
 ## Was die Seite zeigt
 
-Jedes Projekt hat eine Kachel mit drei Zeilen. Jede Zeile ist gleich gebaut: ein Balken, darunter die Zahlen mit ihren
-Wörtern. Offen ist grau, in Bearbeitung gelb, abgeschlossen grün; eine Null tritt zurück.
+Jedes Projekt hat vier Bereiche, alle gleich gebaut: ein Balken mit Zahlen. Offen ist grau, in Arbeit gelb, fertig
+grün; eine Null tritt zurück.
 
-| Zeile | Zahlen | rechts daneben |
+| Bereich | Zahlen | als Notiz |
 |---|---|---|
-| Mockups | offen, in Bearbeitung, abgeschlossen | „N gesamt“ |
-| Changelog | offen (eine Liste wartet), abgeschlossen (Versionen mit Nummer) | die neueste Version |
-| Roadmap | offen, in Bearbeitung, abgeschlossen | „N gesamt“ |
+| Mockups | offen, in Arbeit, fertig | „N gesamt“ |
+| Changelog | offen (eine Liste wartet), fertig (Versionen mit Nummer) | die neueste Version |
+| Roadmap | offen, in Arbeit, fertig | „N gesamt“ |
+| Sicherheit | dringend, Lücken, Updates | wann geprüft |
 
 - „–“ steht da, wenn es den Bereich nicht gibt, „keine Zahlen“, wenn sich nichts zählen lässt.
 - Ältere Mockup-Seiten nennen nur offen und gesamt.
-- Wartet etwas auf dich, steht rechts „wartet auf dich“ statt der Zahl oder Version.
-- Jede Zeile führt auf ihre Seite, die Roadmap auf `/<projekt>/roadmap/`: erst offen, dann in Bearbeitung, dann abgeschlossen.
+- Wartet etwas auf dich, steht „wartet auf dich“ statt der Zahl oder Version.
+- Jeder Bereich führt auf seine Seite, die Roadmap auf `/<projekt>/roadmap/`: erst offen, dann in Arbeit, dann fertig.
 
-Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit die Kacheln nie springen, behält
-der Kopf die Höhe, die er beim Laden hatte (höchstens zwei Zeilen, am Handy vier). Was später dazukommt und nicht passt,
-liegt hinter „weitere“.
+### Ansichten, Filter, Sortieren
+
+Über den Projekten steht eine Zeile mit drei Wahlen. Sie gelten sofort, stehen in der Adresse (zum Beispiel
+`/?ansicht=kacheln&sortiert=roadmap&zeige=offen`) und bleiben im Browser gemerkt.
+
+| Wahl | Möglichkeiten |
+|---|---|
+| Ansicht | Zeilen (eine Zeile je Projekt, die Bereiche in Spalten), Kacheln (zwei je Reihe, Logo groß), Wichtiges zuerst |
+| Filter | Alle, Wartet auf dich, Mit Lücken, Offenes (offene Roadmap oder offene Mockups) |
+| Sortiert | Name, Zuletzt bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
+
+- In den Zeilen sortiert auch ein Klick auf die Spaltenüberschrift.
+- „Wichtiges zuerst“ zeigt oben groß, was auf dich wartet, ergänzt um das zuletzt Bearbeitete; das Sortieren gilt dort für
+  die übrigen.
+- Die Reihenfolge ändert sich nur durch deine Wahl oder beim neuen Laden, nie während du hinschaust.
+
+Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit nichts springt, behält der Kopf die
+Höhe, die er beim Laden hatte (höchstens zwei Zeilen, am Handy vier). Was später dazukommt und nicht passt, liegt hinter
+„weitere“.
 
 ## Roadmap
 
@@ -103,8 +120,8 @@ Die Kachel zählt den Stand aus `intern/ROADMAP.md`. Eine Roadmap allein erzeugt
 Unterphasen, also Zeilen mit Kästchen und Nummer:
 
 ```text
-- [x] 1.1 abgeschlossen
-- [~] 1.2 in Bearbeitung
+- [x] 1.1 fertig
+- [~] 1.2 in Arbeit
 - [ ] 1.3 offen
 ```
 
@@ -164,6 +181,8 @@ OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `
 - Ausgeliefert werden nur die Seiten selbst, Dateien aus den Mockup-Ordnern und die Inhalte der Changelogs. Punkt-Dateien
   und Verknüpfungen nicht.
 - Von der Roadmap gehen nur die gezählten Unterphasen als reiner Text hinaus, nie die Datei selbst.
+- Aus `.git` liest der Webserver nur, wann zuletzt etwas eingetragen wurde (für „Zuletzt bearbeitet“). Name, Mailadresse, Nachricht und
+  Kennung gehen nie hinaus, und jede Anfrage nach `.git` gibt 404.
 - Der Webserver hört nur auf `127.0.0.1`, weist fremde Hostnamen ab und bindet alle Ordner nur lesend ein.
 - Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis

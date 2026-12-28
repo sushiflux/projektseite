@@ -52,10 +52,11 @@ async function apiProjekte(r) {
   ordner.forEach((o, i) => {
     try {
       const mockups = projekte.mockups(o);
-      const changelog = projekte.hatChangelog(o) ? auslesen.uebersicht(projekte.changelogTexte(o)) : null;
+      const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null;
       const offen = offene[i];
       if (!mockups && !changelog && !offen) return;
-      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: projekte.roadmap(o), marke: marke.marke(o) });
+      const roadmap = projekte.roadmap(o);
+      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o) });
     } catch (fehler) {
       // one odd folder must never take the page down
       r.variables.hinweis = 'Projekt übersprungen: ' + o.ordner + ': ' + fehler.message;

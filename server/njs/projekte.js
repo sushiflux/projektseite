@@ -1,4 +1,5 @@
-// Finds the projects in the mounted folder. Everything is read again on every request, nothing is kept.
+// Finds the projects in the mounted folder. Files are looked at on every request; only what was worked out from an unchanged
+// file is kept, see gemerkt().
 import fs from 'fs';
 import name from './name.js';
 import auslesen from './auslesen.js';
@@ -7,6 +8,9 @@ const WURZEL = '/projekte';
 const DATEIEN = { release: 'CHANGELOG.md', beta: 'CHANGELOG.beta.md', nightly: 'CHANGELOG.nightly.md' };
 // The container has 64 MB: three changelogs of 2 MB each would end the worker process, and with it the page for every project.
 const MAX_DATEI = 1024 * 1024;
+const TAG = 24 * 3600 * 1000;
+const FRISCH = 2000; // ms; a file written just now may still be growing, so nothing from it is kept
+const LOGENDE = 16384; // bytes read from the end of Git's log, however long it is
 const BILD = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
 /** Folders directly below the root that may be a project: no links, no hidden ones, none that begins with "_". */
@@ -26,9 +30,23 @@ function ordner() {
 
 const nachSlug = (slug) => ordner().find((o) => o.slug === slug) || null;
 
+/** What lies directly in the folder of a project, read once per request; null when it cannot be read. */
+function eintraege(projekt) {
+  if (projekt.eintraege === undefined) {
+    try { projekt.eintraege = fs.readdirSync(WURZEL + '/' + projekt.ordner, { withFileTypes: true }); } catch (fehler) { projekt.eintraege = null; }
+  }
+  return projekt.eintraege;
+}
+
 /** lstat once per path and request: the project objects live only as long as the request, and a mounted Windows drive is slow. */
-function info(projekt, pfad) {
+function info(projekt, pfad, oben) {
   if (!(pfad in projekt.bekannt)) {
+    const alle = oben && eintraege(projekt);
+    if (alle) {
+      // the listing already answers what is missing, a folder or a link; Windows does not tell upper from lower case
+      const e = alle.find((x) => x.name === oben);
+      if (e ? e.isDirectory() || e.isSymbolicLink() : !alle.some((x) => x.name.toLowerCase() === oben.toLowerCase())) return (projekt.bekannt[pfad] = e || null);
+    }
     try { projekt.bekannt[pfad] = fs.lstatSync(pfad); } catch (fehler) { projekt.bekannt[pfad] = null; }
   }
   return projekt.bekannt[pfad];
@@ -39,7 +57,7 @@ function echt(projekt, namen) {
   let pfad = WURZEL + '/' + projekt.ordner, i = null;
   for (let n = 0; n < namen.length; n++) {
     pfad += '/' + namen[n];
-    i = info(projekt, pfad);
+    i = info(projekt, pfad, n === 0 ? namen[0] : null);
     if (!i || i.isSymbolicLink() || (n < namen.length - 1 && !i.isDirectory())) return null;
   }
   return i;
@@ -53,6 +71,25 @@ function lesen(projekt, namen) {
   try { return fs.readFileSync(WURZEL + '/' + projekt.ordner + '/' + namen.join('/'), 'utf8'); } catch (fehler) { return null; }
 }
 
+/**
+ * What `rechnen` makes of these files, worked out again only when time or size of one of them has changed. The process id is
+ * part of the key: a reload starts a new worker, so a changed parser never meets results of the old one.
+ */
+function gemerkt(projekt, art, dateien, rechnen) {
+  const infos = dateien.map((namen) => echt(projekt, namen)), merker = typeof ngx === 'object' && ngx.shared && ngx.shared.gelesen;
+  const stand = infos.map((i) => (i && i.isFile() ? [i.mtimeMs, i.ctimeMs, i.size].join('/') : '-')).join(' ');
+  const schluessel = process.pid + ' ' + art + ' ' + projekt.ordner;
+  try {
+    const alt = merker && merker.get(schluessel), j = alt && JSON.parse(alt);
+    if (j && j.stand === stand) return j.wert;
+  } catch (fehler) { /* worked out again */ }
+  const wert = rechnen();
+  try {
+    if (merker && infos.every((i) => !i || Date.now() - i.mtimeMs > FRISCH)) merker.set(schluessel, JSON.stringify({ stand, wert }));
+  } catch (fehler) { /* too large to keep: works without */ }
+  return wert;
+}
+
 /** Bytes of a file with the time and size it has, or null (missing, link, too large for the memory of the container). */
 function bytes(projekt, namen) {
   const info = echt(projekt, namen);
@@ -63,9 +100,8 @@ function bytes(projekt, namen) {
 const hatMockups = (projekt) => { const i = echt(projekt, ['intern', 'mockups', 'index.html']); return !!i && i.isFile(); };
 
 function hatChangelog(projekt) {
-  try {
-    return fs.readdirSync(WURZEL + '/' + projekt.ordner, { withFileTypes: true }).some((e) => e.isFile() && /^CHANGELOG.*\.md$/.test(e.name));
-  } catch (fehler) { return false; }
+  const alle = eintraege(projekt);
+  return !!alle && alle.some((e) => e.isFile() && /^CHANGELOG.*\.md$/.test(e.name));
 }
 
 function changelogTexte(projekt) {
@@ -77,6 +113,9 @@ function changelogTexte(projekt) {
   return texte;
 }
 
+/** For the overview: the newest versions. */
+const changelog = (projekt) => gemerkt(projekt, 'changelog', auslesen.KANAELE.map((k) => [DATEIEN[k]]), () => auslesen.uebersicht(changelogTexte(projekt)));
+
 /** Address of a file in the mockup folder; null when it is not one of the pictures that may be shown. */
 function bildAdresse(projekt, relativ) {
   const namen = auslesen.teile(relativ);
@@ -87,23 +126,26 @@ function bildAdresse(projekt, relativ) {
 
 function mockups(projekt) {
   if (!hatMockups(projekt)) return null;
-  const text = lesen(projekt, ['intern', 'mockups', '_zentrale', 'daten.js']);
-  const themen = text === null ? null : auslesen.themen(text);
-  if (!themen) return { zahlen: null, bild: null };
+  const daten = ['intern', 'mockups', '_zentrale', 'daten.js'];
+  const m = gemerkt(projekt, 'mockups', [daten], () => {
+    const text = lesen(projekt, daten), themen = text === null ? null : auslesen.themen(text);
+    return themen && { zahlen: auslesen.zahlen(themen), bilder: auslesen.bilder(themen) };
+  });
+  if (!m) return { zahlen: null, bild: null };
   let bild = null;
-  for (const b of auslesen.bilder(themen)) {
+  for (const b of m.bilder) { // the pictures may come and go without the data file
     const hell = bildAdresse(projekt, b.hell), dunkel = hell && bildAdresse(projekt, b.dunkel);
     if (hell && dunkel) { bild = { hell, dunkel, titel: b.titel }; break; }
   }
-  return { zahlen: auslesen.zahlen(themen), bild };
+  return { zahlen: m.zahlen, bild };
 }
 
 const ROADMAP = ['intern', 'ROADMAP.md'];
-/** For the overview: only the numbers. */
-function roadmap(projekt) {
+/** For the overview: { zahlen, naechstes }, or null without a readable roadmap. */
+const roadmap = (projekt) => gemerkt(projekt, 'roadmap', [ROADMAP], () => {
   const text = lesen(projekt, ROADMAP);
-  return text === null ? null : { zahlen: auslesen.roadmap(text) };
-}
+  return text === null ? null : auslesen.roadmapKurz(text);
+});
 /** For the page of the roadmap: numbers and sub-phases as plain text. The file itself is never sent. */
 function roadmapListe(projekt) {
   const text = lesen(projekt, ROADMAP);
@@ -111,4 +153,27 @@ function roadmapListe(projekt) {
 }
 const hatRoadmap = (projekt) => { const i = echt(projekt, ROADMAP); return !!i && i.isFile() && i.size <= MAX_DATEI; };
 
-export default { ordner, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, mockups, roadmap, roadmapListe, hatRoadmap };
+/** Time of the last entry in Git's log, in ms, or null. Name, mail address, message and ids of the entry are dropped right here. */
+function letzterEintrag(projekt) {
+  const namen = ['.git', 'logs', 'HEAD'], i = echt(projekt, namen);
+  if (!i || !i.isFile() || !i.size) return null;
+  let datei = null;
+  try {
+    datei = fs.openSync(pfadVon(projekt, namen), 'r');
+    const laenge = Math.min(i.size, LOGENDE), puffer = Buffer.alloc(laenge), ganz = laenge === i.size;
+    const ende = puffer.subarray(0, fs.readSync(datei, puffer, 0, laenge, i.size - laenge)).toString('utf8').replace(/\n+$/, '');
+    const von = ende.lastIndexOf('\n');
+    const m = von < 0 && !ganz ? null : /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) [+-]\d{4}(?:\t|$)/.exec(ende.slice(von + 1));
+    return m ? Number(m[1]) * 1000 : null;
+  } catch (fehler) { return null; } finally { if (datei !== null) fs.closeSync(datei); }
+}
+
+/** When the project was last worked on: last entry in Git's log or last change of the roadmap, whichever is later. */
+function zuletzt(projekt) {
+  const r = echt(projekt, ROADMAP), jetzt = Date.now();
+  // a time far ahead comes from a wrong clock and says nothing; a few seconds are only two clocks that differ
+  const zeiten = [gemerkt(projekt, 'git', [['.git', 'logs', 'HEAD']], () => letzterEintrag(projekt)), r && r.isFile() ? r.mtimeMs : null].filter((t) => t !== null && t > 0 && t < jetzt + TAG);
+  return zeiten.length ? new Date(Math.min(jetzt, Math.max.apply(null, zeiten))).toISOString() : null;
+}
+
+export default { ordner, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, changelog, mockups, roadmap, zuletzt, roadmapListe, hatRoadmap };

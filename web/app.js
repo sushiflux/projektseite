@@ -1,5 +1,5 @@
 // Projektseite front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
-// page. What belongs to security is in sicherheit.js.
+// page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js.
 // Everything that comes from the server is put into the page as text only.
 (function () {
   'use strict';
@@ -24,6 +24,13 @@
     x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     urgent: svg('<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5"/><path d="M12 16.500h.01" stroke-width="2.8"/>'),
     home: svg('<path d="M3 11.5L12 4l9 7.500"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>'),
+    rows: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+    tiles: svg('<rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/>'),
+    first: svg('<rect x="3" y="4" width="18" height="9" rx="1"/><path d="M3 17h4v3H3zM10 17h4v3h-4zM17 17h4v3h-4z"/>'),
+    sort: svg('<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.500L17 4l3.5 3.500"/>'),
+    caret: svg('<path d="M6 9l6 6 6-6"/>'),
+    up: svg('<path d="M12 19V5M6.5 10.500L12 5l5.5 5.500"/>'),
+    down: svg('<path d="M12 5v14M6.5 13.500L12 19l5.5-5.500"/>'),
   };
 
   /**
@@ -356,7 +363,7 @@
   function mockupNumbers(p) {
     const z = p.mockups && p.mockups.zahlen;
     if (!z) return null;
-    // older data files of the Mockup-Zentrale do not know "in Bearbeitung": then both are null
+    // older data files of the Mockup-Zentrale do not know what is in progress: then both are null
     const sorted = z.bau !== null && z.bau !== undefined && z.fertig !== null && z.fertig !== undefined;
     return { all: Number(z.alle) || 0, open: Number(z.offen) || 0, building: sorted ? Number(z.bau) || 0 : null, done: sorted ? Number(z.fertig) || 0 : null };
   }
@@ -365,11 +372,11 @@
   // A part is { n, word, s }: s is the state, o open, b in progress, f done, r a total not told apart.
   function mockupParts(z) {
     if (z.building === null) return [{ n: z.open, word: 'offen', s: 'o' }, { n: z.all - z.open, shown: z.all, word: 'gesamt', s: 'r' }];
-    return [{ n: z.open, word: 'offen', s: 'o' }, { n: z.building, word: 'in Bearbeitung', s: 'b' }, { n: z.done, word: 'abgeschlossen', s: 'f' }];
+    return [{ n: z.open, word: 'offen', s: 'o' }, { n: z.building, word: 'in Arbeit', s: 'b' }, { n: z.done, word: 'fertig', s: 'f' }];
   }
   /** Open is a list that waits; done are the versions with a number. */
-  const logParts = (p) => [{ n: p.liste ? 1 : 0, word: 'offen', s: 'o' }, { n: newestOf(p) ? 1 + list(p.changelog.davor).length : 0, word: 'abgeschlossen', s: 'f' }];
-  const roadParts = (z) => [{ n: Number(z.offen) || 0, word: 'offen', s: 'o' }, { n: Number(z.arbeit) || 0, word: 'in Bearbeitung', s: 'b' }, { n: Number(z.fertig) || 0, word: 'abgeschlossen', s: 'f' }];
+  const logParts = (p) => [{ n: p.liste ? 1 : 0, word: 'offen', s: 'o' }, { n: newestOf(p) ? 1 + list(p.changelog.davor).length : 0, word: 'fertig', s: 'f' }];
+  const roadParts = (z) => [{ n: Number(z.offen) || 0, word: 'offen', s: 'o' }, { n: Number(z.arbeit) || 0, word: 'in Arbeit', s: 'b' }, { n: Number(z.fertig) || 0, word: 'fertig', s: 'f' }];
 
   /** The bar is decoration, the words below it carry every number. A zero steps back. */
   function numbers(parts) {
@@ -380,7 +387,7 @@
     });
     const words = parts.map((x) => {
       const n = x.shown === undefined ? x.n : x.shown;
-      return el('span', { c: 'w s-' + x.s + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', x.word]);
+      return el('span', { c: 'w s-' + x.s + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', el('span', { c: 'wd', t: x.word })]);
     });
     return el('span', { c: 'bars' }, [el('span', { c: 'shares', a: { 'aria-hidden': 'true' } }, shares), el('span', { c: 'words w' + parts.length }, words)]);
   }
@@ -571,26 +578,22 @@
     const parts = look(p, false), name = str(p.ordner), own = branded(parts) ? name : null;
     return el('a', { c: 'name', a: { href: hrefOf(p), 'aria-label': own, title: own } }, [...emblem(p, parts, true), ...naming(parts, name)]);
   }
-  /** One area of a project inside its tile. */
+  /** One area of a project inside its row or tile. */
   function row(kind, p) {
     const cls = 'zl' + (kind === 'roadmap' ? ' road' : '');
+    const label = () => el('span', { c: 'lbl', t: LABEL[kind] });
     if (!exists(kind, p)) {
-      return el('span', { c: cls + ' leer', k: kind, a: { 'data-row': kind } }, [el('span', { c: 'zt' }, [el('b', { t: LABEL[kind] })]),
+      return el('span', { c: cls + ' leer', k: kind, a: { 'data-row': kind } }, [el('span', { c: 'zt' }, [el('b', {}, [label()])]),
         el('span', { c: 'viz' }, [el('span', { c: 'minus', t: '–', a: { role: 'img', 'aria-label': NONE[kind] } })])]);
     }
     const f = facts(kind, p), note = f.waits ? 'wartet auf dich' : f.note;
     return el('a', { c: cls, k: kind, a: { href: hrefOf(p) + kind + '/', 'data-row': kind } }, [
-      el('span', { c: 'zt' }, [el('b', {}, [LABEL[kind], icon('go')]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
+      el('span', { c: 'zt' }, [el('b', {}, [label(), icon('go')]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
       el('span', { c: 'viz' }, [f.parts ? numbers(f.parts) : el('span', { c: 'nothing', t: 'keine Zahlen' })])]);
   }
-  function tile(p) {
-    return el('li', { c: ui.entered ? '' : 'enter', k: str(p.pfad) }, [el('article', { c: 'tile' }, [
-      el('h2', {}, [nameLink(p)]),
-      row('mockups', p), row('changelog', p), row('roadmap', p), sec.row(p)])]);
-  }
-
+  const byName = (a, b) => str(a.ordner).localeCompare(str(b.ordner), 'de', { sensitivity: 'base' });
   function sorted(projects) {
-    return [...projects].sort((a, b) => str(a.ordner).localeCompare(str(b.ordner), 'de', { sensitivity: 'base' }));
+    return [...projects].sort(byName);
   }
 
   function overview() {
@@ -602,18 +605,14 @@
         el('p', { t: 'Ein Projekt erscheint hier von selbst. Dafür reicht eine dieser beiden Sachen in seinem Ordner im Projekte-Ordner.' }),
         el('ul', {}, [el('li', {}, [el('b', { t: 'Mockups' }), el('code', { t: 'intern\\mockups\\index.html' })]), el('li', {}, [el('b', { t: 'Changelog' }), el('code', { t: 'CHANGELOG*.md' })])])])];
     }
-    return [el('ul', { c: 'tiles', k: 'tiles', a: { 'aria-label': 'Projekte' } }, projects.map(tile))];
+    return ov.render(projects, waiting(projects));
   }
 
   /** Placeholders with the size of the real content. */
   const ph = (cls) => el('span', { c: 'ph ' + cls });
   const waitSkeleton = () => el('section', { c: 'wait skel rows1', k: 'wait', a: { 'aria-hidden': 'true' } }, [el('p', {}, [ph('count')]), el('div', { c: 'slot' }, [el('ul', { c: 'todos' })])]);
   function skeleton(view) {
-    if (view === 'overview') {
-      const line = () => el('span', { c: 'zl' }, [el('span', { c: 'zt' }, [ph('line w30')]), el('span', { c: 'viz' }, [ph('line w100')])]);
-      return [el('ul', { c: 'tiles skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [0, 1, 2, 3, 4, 5, 6, 7].map(() => el('li', {}, [el('span', { c: 'tile' }, [
-        el('span', { c: 'name' }, [ph('sign'), ph('line w50')]), line(), line(), line(), line()])])))];
-    }
+    if (view === 'overview') return ov.skeleton();
     const block = () => el('div', { c: 'area ph-block' }, [ph('line w50'), ph('line w70'), ph('line w30')]);
     if (view === 'changelog') return [el('div', { c: 'rsplit skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block()])];
     return [el('div', { c: 'trio skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block(), block()])];
@@ -673,8 +672,8 @@
   }
 
   // ---------- the roadmap of a project: open first, then in progress, then done ----------
-  const ROAD = [['offen', 'Offen', 'offen', 'o', 'Nichts ist offen.'], ['arbeit', 'In Bearbeitung', 'in Bearbeitung', 'b', 'Gerade ist nichts in Bearbeitung.'],
-    ['fertig', 'Abgeschlossen', 'abgeschlossen', 'f', 'Noch ist nichts abgeschlossen.']];
+  const ROAD = [['offen', 'Offen', 'offen', 'o', 'Nichts ist offen.'], ['arbeit', 'In Arbeit', 'in Arbeit', 'b', 'Gerade ist nichts in Arbeit.'],
+    ['fertig', 'Fertig', 'fertig', 'f', 'Noch ist nichts fertig.']];
   /** A longer list of finished steps starts folded. */
   const DONE_FOLD = 10;
   const points = () => list(data.road && data.road.punkte).filter((x) => x && typeof x === 'object');
@@ -826,6 +825,8 @@
 
   function draw() {
     const at = route();
+    // the choice of the overview completes the address before it is read
+    if (at.view === 'overview' && ov) ov.state();
     const signature = [location.pathname, location.search, data.projectsText, data.logText, data.roadText, pictureCount,
       data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature()].join('\u0001');
     if (data.failure || data.stale || (PAGE === 'shell' && (sec.actionNotice() || sec.loadNotice()))) needVersion();
@@ -853,6 +854,7 @@
     const pictured = !data.projects || ui.entered || picturesSettled(at.view === 'overview' || at.view === 'allsec' ? data.projects : p ? [p] : []);
 
     body.classList.toggle('bare', !!missing);
+    body.classList.toggle('overview', at.view === 'overview');
     body.classList.toggle('log', at.view === 'changelog' && !missing);
     if (missing) {
       nodes = notFound();
@@ -925,7 +927,7 @@
 
   /** Words of a row that need two lines in one tile get that room in all of them, and keep it. */
   function fitTiles() {
-    const grid = main.querySelector('.tiles:not(.skel)');
+    const grid = main.querySelector('.v-kacheln:not(.skel)');
     if (!grid) return;
     ui.twoMockups = ui.twoMockups || [...grid.querySelectorAll('[data-row="mockups"] .words')].some((w) => linesOf(w.children) > 1);
     ui.twoSecurity = ui.twoSecurity || [...grid.querySelectorAll('[data-row="sicherheit"] .words')].some((w) => linesOf(w.children) > 1);
@@ -1110,6 +1112,10 @@
   doc.addEventListener('click', (e) => {
     // before leaving: the way back shall come to the same spot, also right after scrolling
     if (ui.entered && e.target.closest('a[href]')) keepScroll();
+    if (ov && route().view === 'overview' && ov.click(e)) {
+      if (ui.popOpen) setPop(false);
+      return;
+    }
     const button = e.target.closest('[data-act]');
     if (button) {
       const act = button.dataset.act;
@@ -1146,8 +1152,12 @@
     }
     if (ui.popOpen && !e.target.closest('.wait')) setPop(false);
   });
-  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.popOpen) setPop(false, true); });
+  doc.addEventListener('keydown', (e) => {
+    if (ov) ov.keydown(e);
+    if (e.key === 'Escape' && ui.popOpen) setPop(false, true);
+  });
   doc.addEventListener('focusout', (e) => {
+    if (ov) ov.focusout(e);
     if (ui.popOpen && e.target.closest('.wait') && e.relatedTarget && !e.relatedTarget.closest('.wait')) setPop(false);
   });
   // "toggle" does not bubble
@@ -1155,7 +1165,7 @@
   // a picture that cannot be loaded gives its place back to "Kein Bild vorhanden"
   doc.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
 
-  addEventListener('popstate', () => { ui.shown = null; render(); restoreScroll(); refresh(); });
+  addEventListener('popstate', () => { ui.shown = null; if (ov) ov.forget(); render(); restoreScroll(); refresh(); });
   addEventListener('pagehide', keepScroll);
   addEventListener('pageshow', (e) => { if (e.persisted) { setTheme(cookieMode()); refresh(); schedule(); if (sec) sec.refresh().then(sec.schedule); } });
   // only a new width that stays is measured anew: a phone changes the height alone while scrolling, and a capture of the
@@ -1215,6 +1225,7 @@
   // ---------- start ----------
   // security has its own request and its own rhythm
   const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
+  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, byName, row, nameLink, mockupNumbers, hrefOf, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
   render();
   if (PAGE === 'shell') {
     refresh().then(schedule);

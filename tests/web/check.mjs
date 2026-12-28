@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { startMock as createMock, sampleProjects, sampleRoadmap, urgentSecurity, brands } from './mock.mjs';
 import security from './sicherheit.check.mjs';
 import house from './haus.check.mjs';
+import overview from './uebersicht.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -111,7 +112,10 @@ async function inspect(page, label) {
         if (ratio < (large ? 3 : 4.5)) out.contrast.push(words.slice(0, 30) + ' ' + ratio.toFixed(2));
         if (parseFloat(style.fontSize) < 15) out.tiny.push(words.slice(0, 30) + ' ' + style.fontSize);
         if (style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.cut.push(words.slice(0, 30));
-        const holder = el.closest('.zt, .viz, .words, .tile, .area, .rtext, .top, .wait, .pop, .vlist, .surface, .due, .card, .xr, .sum, .allsum');
+        const holders = '.zt, .viz, .words, .tile, .area, .rtext, .top, .wait, .pop, .vlist, .surface, .due, .card, .xr, .sum, .allsum';
+        let holder = el.closest(holders);
+        // a holder without a box of its own lends its parts to the one around it
+        while (holder && getComputedStyle(holder).display === 'contents') holder = holder.parentElement.closest(holders);
         if (holder) {
           const inner = el.getBoundingClientRect(), outer = holder.getBoundingClientRect();
           if (inner.right > outer.right + 1 || inner.left < outer.left - 1) out.cut.push('sticks out: ' + words.slice(0, 30));
@@ -147,7 +151,8 @@ async function roadmapFits(page, label) {
   const bad = await page.$$eval('.tiles .zl.road', (rows) => rows.flatMap((row) => {
     const name = row.closest('.tile').querySelector('.nm').textContent, outer = row.getBoundingClientRect();
     const parts = [...row.querySelectorAll('.zt b, .zt small, .shares, .nothing, .minus, .w')].map((e) => {
-      if (e.matches('.shares')) return [e.className, e.getBoundingClientRect()];
+      // a name or word that only screen readers get lies outside the flow: then the box of its holder counts
+      if (e.matches('.shares, .zt b, .w')) return [e.className || e.textContent, e.getBoundingClientRect()];
       const range = document.createRange();
       range.selectNodeContents(e);
       return [e.textContent, range.getBoundingClientRect()];
@@ -217,7 +222,8 @@ describe('every width, light and dark', { concurrency: true }, () => {
           const small = e.querySelector('.zt small');
           if (!small) return '';
           const note = box(small), name = e.querySelector('.zt b').getBoundingClientRect(), viz = e.querySelector('.viz').getBoundingClientRect();
-          const apart = note.top >= name.bottom - 1 || note.left >= name.right + 4;
+          // in the rows the note stands before the arrow, elsewhere after the name
+          const apart = note.top >= name.bottom - 1 || note.left >= name.right + 4 || note.right + 4 <= name.left;
           const clear = note.bottom <= viz.top + 1 || note.right + 4 <= viz.left;
           return apart && clear ? '' : small.textContent;
         }).filter(Boolean));
@@ -386,12 +392,12 @@ describe('states', { concurrency: true }, () => {
       assert.equal(await nothing('Bergblick', 'Kein Changelog'), '–');
       assert.doesNotMatch(await page.textContent('main'), /im Bau/);
       assert.equal(await nothing('Nordlicht', 'Keine Mockups'), '–');
-      assert.match(await tileOf('Probe;P').textContent(), /noch keine Version.*0 abgeschlossen/s);
+      assert.match(await tileOf('Probe;P').textContent(), /noch keine Version.*0 fertig/s);
       mock.state.open = { 'bergblick-verwaltungsportal': { kanal: 'nightly', zeilen: 2 } };
       await refresh(page);
       // on a phone it may stand behind „weitere“
       await page.waitForSelector('.wait .todos a[href="/bergblick-verwaltungsportal/changelog/"]', { state: 'attached' });
-      assert.match(await tileOf('Bergblick').textContent(), /Changelog.*wartet auf dich.*1 offen.*0 abgeschlossen/s);
+      assert.match(await tileOf('Bergblick').textContent(), /Changelog.*wartet auf dich.*1 offen.*0 fertig/s);
       assert.equal(await tileOf('Bergblick').locator('a[data-row="changelog"]').count(), 1);
       // only the expected 404 of the unknown address
       assert.deepEqual(v.problems.filter((p) => !p.includes('gibtesnicht')), []);
@@ -415,22 +421,22 @@ describe('numbers', { concurrency: true }, () => {
     await v.go('/');
     await ready(page);
     assert.deepEqual(await tileWords(page, 'mockups'), {
-      Apfelkiste: ['Mockups', '72 gesamt', '0 offen', '3 in Bearbeitung', '69 abgeschlossen'],
+      Apfelkiste: ['Mockups', '72 gesamt', '0 offen', '3 in Arbeit', '69 fertig'],
       'Bergblick-Verwaltungsportal': ['Mockups', '0 offen', '2 gesamt'],
       'Müller': ['Mockups', 'keine Zahlen'],
       Nordlicht: ['Mockups', '–'],
       'Probe;P': ['Mockups', '–'],
-      Sternwarte: ['Mockups', 'wartet auf dich', '1 offen', '6 in Bearbeitung', '7 abgeschlossen'],
-      Zeitwerk: ['Mockups', 'wartet auf dich', '11 offen', '24 in Bearbeitung', '85 abgeschlossen'],
+      Sternwarte: ['Mockups', 'wartet auf dich', '1 offen', '6 in Arbeit', '7 fertig'],
+      Zeitwerk: ['Mockups', 'wartet auf dich', '11 offen', '24 in Arbeit', '85 fertig'],
     });
     assert.deepEqual(await tileWords(page, 'changelog'), {
-      Apfelkiste: ['Changelog', 'v2026.12.40.0.100', '0 offen', '3 abgeschlossen'],
+      Apfelkiste: ['Changelog', 'v2026.12.40.0.100', '0 offen', '3 fertig'],
       'Bergblick-Verwaltungsportal': ['Changelog', '–'],
-      'Müller': ['Changelog', 'v2026.12.40.0.100', '0 offen', '3 abgeschlossen'],
-      Nordlicht: ['Changelog', 'v2026.12.40.0.100', '0 offen', '1 abgeschlossen'],
-      'Probe;P': ['Changelog', 'noch keine Version', '0 offen', '0 abgeschlossen'],
-      Sternwarte: ['Changelog', 'v2026.11.19 (2.0007 β)', '0 offen', '3 abgeschlossen'],
-      Zeitwerk: ['Changelog', 'v2026.12.52.13.26880', '0 offen', '3 abgeschlossen'],
+      'Müller': ['Changelog', 'v2026.12.40.0.100', '0 offen', '3 fertig'],
+      Nordlicht: ['Changelog', 'v2026.12.40.0.100', '0 offen', '1 fertig'],
+      'Probe;P': ['Changelog', 'noch keine Version', '0 offen', '0 fertig'],
+      Sternwarte: ['Changelog', 'v2026.11.19 (2.0007 β)', '0 offen', '3 fertig'],
+      Zeitwerk: ['Changelog', 'v2026.12.52.13.26880', '0 offen', '3 fertig'],
     });
     const parts = (name, row) => page.locator('.tiles .tile', { has: page.locator('.nm', { hasText: name }) }).locator('[data-row="' + row + '"] .shares i')
       .evaluateAll((els) => els.map((e) => e.className + ' ' + getComputedStyle(e).flexGrow));
@@ -444,9 +450,9 @@ describe('numbers', { concurrency: true }, () => {
     await v.go('/sternwarte/');
     await ready(page);
     const words = (kind) => page.locator('.area-' + kind + ' .w').allTextContents();
-    assert.deepEqual(await words('mockups'), ['1 offen', '6 in Bearbeitung', '7 abgeschlossen']);
-    assert.deepEqual(await words('changelog'), ['0 offen', '3 abgeschlossen']);
-    assert.deepEqual(await words('roadmap'), ['1 offen', '0 in Bearbeitung', '16 abgeschlossen']);
+    assert.deepEqual(await words('mockups'), ['1 offen', '6 in Arbeit', '7 fertig']);
+    assert.deepEqual(await words('changelog'), ['0 offen', '3 fertig']);
+    assert.deepEqual(await words('roadmap'), ['1 offen', '0 in Arbeit', '16 fertig']);
     assert.match(await page.textContent('.area-mockups'), /14 gesamt.*1 Mockup wartet auf dich/s);
     assert.match(await page.textContent('.area-roadmap'), /17 gesamt/);
     assert.equal(await page.getAttribute('a.area-roadmap', 'href'), '/sternwarte/roadmap/');
@@ -476,9 +482,9 @@ describe('the page of a roadmap', { concurrency: true }, () => {
     await page.waitForSelector('.rsum');
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/roadmap/');
     assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projekte');
-    assert.deepEqual(await page.locator('.rgh span').allTextContents(), ['Offen', 'In Bearbeitung', 'Abgeschlossen']);
+    assert.deepEqual(await page.locator('.rgh span').allTextContents(), ['Offen', 'In Arbeit', 'Fertig']);
     assert.deepEqual(await page.locator('.rgh b').allTextContents(), ['2', '1', '14']);
-    assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Bearbeitung', '14 abgeschlossen']);
+    assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Arbeit', '14 fertig']);
     assert.deepEqual(await unfolded(page), ['true', 'true', 'false']);
     assert.deepEqual(await numbers(page, 'offen'), ['2.2', '2.3']);
     assert.deepEqual(await numbers(page, 'fertig'), []);
@@ -531,7 +537,7 @@ describe('the page of a roadmap', { concurrency: true }, () => {
     // a short done list is open from the start
     assert.deepEqual(await unfolded(page), ['true', 'true', 'true']);
     assert.equal(await page.textContent('#rg-offen .calm'), 'Nichts ist offen.');
-    assert.equal(await page.textContent('#rg-arbeit .calm'), 'Gerade ist nichts in Bearbeitung.');
+    assert.equal(await page.textContent('#rg-arbeit .calm'), 'Gerade ist nichts in Arbeit.');
     assert.match(await page.textContent('.rcut'), /^Gekürzt:/);
     await inspect(page, 'roadmap shortened');
     mock.state.road = { zahlen: null, punkte: [], gekuerzt: false };
@@ -792,13 +798,13 @@ describe('behaviour', { concurrency: true }, () => {
     await v.go('/');
     await ready(page);
     assert.deepEqual(await tileWords(page, 'roadmap'), {
-      Apfelkiste: ['Roadmap', '582 gesamt', '199 offen', '12 in Bearbeitung', '371 abgeschlossen'],
-      'Bergblick-Verwaltungsportal': ['Roadmap', '0 gesamt', '0 offen', '0 in Bearbeitung', '0 abgeschlossen'],
+      Apfelkiste: ['Roadmap', '582 gesamt', '199 offen', '12 in Arbeit', '371 fertig'],
+      'Bergblick-Verwaltungsportal': ['Roadmap', '0 gesamt', '0 offen', '0 in Arbeit', '0 fertig'],
       'Müller': ['Roadmap', 'keine Zahlen'],
       Nordlicht: ['Roadmap', '–'],
       'Probe;P': ['Roadmap', '–'],
-      Sternwarte: ['Roadmap', '17 gesamt', '1 offen', '0 in Bearbeitung', '16 abgeschlossen'],
-      Zeitwerk: ['Roadmap', '1250 gesamt', '1111 offen', '88 in Bearbeitung', '51 abgeschlossen'],
+      Sternwarte: ['Roadmap', '17 gesamt', '1 offen', '0 in Arbeit', '16 fertig'],
+      Zeitwerk: ['Roadmap', '1250 gesamt', '1111 offen', '88 in Arbeit', '51 fertig'],
     });
     assert.equal(await page.locator('.tiles .zl.road').count(), 7);
     // every roadmap that exists is a link with an arrow, a missing one is none; nothing in it waits for anyone
@@ -809,7 +815,7 @@ describe('behaviour', { concurrency: true }, () => {
     for (const a of await page.locator('a.road').all()) assert.match(await a.getAttribute('href'), /^\/[^/]+\/roadmap\/$/);
     // zeros step back
     const sternwarte = page.locator('.tiles .tile', { has: page.locator('.nm', { hasText: 'Sternwarte' }) }).locator('.road');
-    assert.deepEqual(await sternwarte.locator('.w.null').allTextContents(), ['0 in Bearbeitung']);
+    assert.deepEqual(await sternwarte.locator('.w.null').allTextContents(), ['0 in Arbeit']);
     assert.deepEqual(await sternwarte.locator('.shares i').evaluateAll((els) => els.map((e) => e.className)), ['s-o', 's-f']);
     assert.deepEqual(v.problems, []);
     await v.done();
@@ -1038,6 +1044,7 @@ describe('behaviour', { concurrency: true }, () => {
 const tools = { describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot, houseAt };
 security.register(tools);
 house.register(tools);
+overview.register(tools);
 
 describe('sign', { concurrency: true }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];

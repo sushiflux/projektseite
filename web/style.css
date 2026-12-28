@@ -14,7 +14,7 @@
 --urgent:#b3261e;--on-urgent:#fff;--urgent-ink:#a2201a;--hole:#e08a3c;--hole-bg:#f8efe6;--end:#1a5262;
 /* the ground: light from above, shapes and their edges */
 --glow:rgba(14,110,135,.14);--glow-2:rgba(14,110,135,.05);--motif:rgba(14,62,75,.042);--motif-2:rgba(14,62,75,.055);--motif-line:rgba(14,62,75,.14);
---page:20px;--gap:12px;--cols:4;--r:6px;--viz:54px}
+--page:20px;--gap:12px;--r:6px}
 :root[data-m=dark]{
 --ground:#061218;--panel:#122d37;--soft:#1c3a45;--ink:#e8f3f6;--dim:#a6bfc8;--line:#2f515d;--edge:#71919b;
 --accent-ink:#9be1f8;--focus:#9be1f8;--warn:#e9b58c;--dan:#f0b3aa;--ondan:#2b100c;--heart:#4ade80;
@@ -77,6 +77,8 @@ code{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:.92em
 .ico svg{width:22px;height:22px}
 main{flex:1;min-width:0;position:relative;padding:18px var(--page) 16px}
 .foot{padding:4px var(--page) 18px;color:var(--dim);font-size:15px;text-align:center}.heart{color:var(--heart)}
+/* the overview keeps its edges narrow, so that eight rows fit on one screen */
+.overview main{padding-bottom:6px}.overview .foot{padding-bottom:10px}
 
 /* ---- head: how the last check went, the button for a new one, the way to all findings ---- */
 .chk{display:flex;flex:none;order:3;align-items:center;gap:8px;min-height:48px;margin-right:10px}
@@ -120,16 +122,55 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 .pop{position:absolute;left:0;top:calc(100% + 8px);z-index:15;width:max-content;min-width:260px;max-width:min(480px,calc(100vw - 2*var(--page)));max-height:60vh;padding:10px;overflow:auto;scrollbar-width:none;border:1px solid var(--edge);border-radius:8px;background:var(--panel);color:var(--ink);box-shadow:var(--lift)}
 .pop ul{display:grid;gap:8px}.pop .todo{flex:1}.pop .tn{flex:1}.pop .todo:focus-visible{outline-color:var(--on-accent);outline-offset:-9px}
 
-/* ---- overview: one tile per project, a row each for mockups, changelog, roadmap and security ---- */
-.tiles{--viz:44px;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-auto-rows:1fr;gap:var(--gap)}
-.tiles>li{display:flex;min-width:0;container-type:inline-size}
-.tile{position:relative;display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;padding:9px 12px 8px;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
-.tile h2{display:flex;flex:1;align-items:flex-start;min-width:0}
+/* ---- overview: the line that chooses view, filter and sorting ---- */
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.controls .seg{border:0;border-radius:var(--r);background:var(--panel);box-shadow:var(--lift);overflow:hidden}
+.controls .sg{display:flex;flex:none;align-items:center;justify-content:center;gap:8px;padding:0 16px;white-space:nowrap}
+.controls .sg:hover{color:var(--ink)}
+.controls .sg svg{width:18px;height:18px}
+.sg .num{min-width:2ch;color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums;text-align:left}
+.sg[aria-current] .num{color:var(--accent-ink)}
+.controls .short{display:none}
+.sortbox{position:relative;margin-left:auto}
+.sortbtn{display:flex;align-items:center;justify-content:center;gap:8px;min-width:48px;min-height:48px;padding:0 14px;border:0;border-radius:var(--r);background:var(--panel);box-shadow:var(--lift);white-space:nowrap}
+.sortbtn .pre{color:var(--dim)}
+/* the longest name keeps the width, so that nothing moves with another choice */
+.sortbtn .val{display:grid;font-weight:600;text-align:left}
+.val>span,.val::before{grid-area:1/1}.val::before{content:attr(data-longest);visibility:hidden}
+.sortbtn svg{width:18px;height:18px;color:var(--accent-ink)}
+.sortbtn .caret{transition:transform .16s}.sortbtn[aria-expanded=true] .caret{transform:rotate(180deg)}
+.sortmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:15;min-width:max(100%,230px);padding:6px 0;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:var(--lift),0 18px 40px -16px rgba(0,0,0,.45)}
+.sortmenu a{position:relative;display:flex;align-items:center;min-height:48px;padding:0 20px;white-space:nowrap}
+.sortmenu a:hover{background:var(--soft)}.sortmenu a:focus-visible{outline-offset:-4px}
+.sortmenu a[aria-current]{background:var(--soft);font-weight:700}
+.sortmenu a[aria-current]::before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent-ink)}
+.nomatch{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 24px;padding:28px 20px;text-align:center}
+.nomatch p{font-size:21px;font-weight:700}
+
+@media(min-width:2200px){
+.controls{font-size:18px}.controls .sg,.sortbtn{min-height:52px}.sortmenu a{min-height:52px}
+}
+
+/* ---- overview: what every view shares ---- */
+.tiles{display:grid;gap:var(--gap)}
+.tiles>li{display:flex;min-width:0}
+.tile{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
+.tile h2,.tile h3{display:flex;min-width:0}
+/* nothing left to do steps back */
+.tiles .tile:where(:not(.waits,.urgent):not(:has(.shares i:not(.s-f,.k-good)))){background:color-mix(in srgb,var(--panel) 62%,var(--ground));box-shadow:0 0 0 1px var(--line)}
+.tiles .zl:has(.shares i):not(:has(.shares i:not(.s-f,.k-good))) .shares{opacity:.5}
+/* the area the list is sorted by */
+.by-mockups [data-row=mockups],.by-roadmap [data-row=roadmap],.by-sicherheit [data-row=sicherheit]{background:color-mix(in srgb,var(--accent-ink) 9%,transparent)}
+.ago{color:var(--dim);font-size:15px}
+.flag{display:inline-flex;align-items:center;gap:6px;width:fit-content;min-height:28px;padding:2px 10px;border-radius:var(--r);background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;white-space:nowrap}
+.flag.urgent{background:var(--urgent);color:var(--on-urgent)}.flag.urgent svg{width:16px;height:16px}
+.flag.last{background:var(--soft);color:var(--ink)}
+.flag.unset{visibility:hidden}
 .name{display:flex;flex:1;align-items:center;gap:11px;min-width:0;min-height:48px;font-size:21px;font-weight:700;line-height:1.1}
 .name:hover{color:var(--accent-ink)}
 /* the link on the name lies over the whole tile; the rows with a page of their own lie above it */
 .name::after{content:'';position:absolute;inset:0;border-radius:8px}
-.tile:has(.name:hover){box-shadow:var(--lift),0 0 0 2px var(--accent-ink)}
+.tiles .tile:has(.name:hover){box-shadow:var(--lift),0 0 0 2px var(--accent-ink)}
 .name:focus-visible{outline:none}.name:focus-visible::after{outline:3px solid var(--focus);outline-offset:-3px}
 .tile a.zl{position:relative;z-index:1}
 .nm{min-width:0;overflow-wrap:anywhere}
@@ -148,14 +189,12 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 .zt svg,.area h2 svg{width:18px;height:18px;color:var(--accent-ink);transition:transform .16s ease}
 a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,a.area:hover h2 svg{transform:translateX(4px)}
 .leer .zt b{color:var(--dim)}
-.viz{display:flex;align-items:center;min-width:0;min-height:var(--viz)}
+.viz{display:flex;align-items:center;min-width:0}
 .viz>*{flex:1;min-width:0}
 .minus{font-size:26px;line-height:1;color:var(--dim)}
 .nothing{color:var(--dim)}
 /* if the words of one tile need two lines, every tile keeps room for two in that row. Narrow tiles always keep it for
    the roadmap, whose numbers change while the page is open. */
-.two-mockups [data-row=mockups] .words{min-height:44px}
-.two-mockups [data-row=mockups] .viz{min-height:max(var(--viz),67px)}
 
 /* ---- one bar and the words below it, the same everywhere ---- */
 .bars{display:grid;gap:9px}
@@ -175,8 +214,6 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,a.area:hover h2 svg{
 .wx svg{width:17px;height:17px;margin-right:3px}.w.fine svg{color:var(--f)}.w.warn{color:var(--warn)}
 .w.k-dringend:not(.null){color:var(--urgent-ink)}.w.k-dringend:not(.null) b{font-weight:700}
 .zt small.warnt,.sh small.warnt{color:var(--warn);font-weight:600}
-.two-security [data-row=sicherheit] .words{min-height:44px}
-.two-security [data-row=sicherheit] .viz{min-height:max(var(--viz),67px)}
 
 /* ---- page of one project ---- */
 .trio{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:var(--gap);align-items:stretch}
@@ -420,38 +457,239 @@ pre{margin:0;padding:16px 18px;border-radius:var(--r);background:var(--soft);fon
 @media(prefers-reduced-motion:no-preference){.enter,.status{animation:settle .5s ease-out backwards}@keyframes settle{from{opacity:0}}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important}.spin{animation:none}}
 
-@container (max-width:419px){
-[data-row=roadmap] .words{min-height:44px}
-[data-row=roadmap] .viz{min-height:max(var(--viz),67px)}
+/* ---- view "Zeilen": one row per project, the four areas in columns ---- */
+.table{--namecol:250px}
+.rowhead,.v-zeilen .tile{display:grid;grid-template-columns:var(--namecol) repeat(4,minmax(0,1fr));column-gap:8px}
+.rowhead{margin-bottom:6px;padding:0 8px 0 16px}
+.col{display:flex;min-width:0}
+.colh{display:flex;flex:1;flex-direction:column;justify-content:flex-end;gap:1px;min-width:0;min-height:48px;padding:2px 10px 5px;border-radius:6px 6px 0 0}
+a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
+.colh b{display:flex;align-items:center;gap:6px;font-size:19px;font-weight:700;line-height:20px}
+.colh b svg{width:16px;height:16px;visibility:hidden;color:var(--accent-ink)}
+.col[aria-sort] .colh{box-shadow:inset 0 -3px var(--accent-ink)}.col[aria-sort] .colh b{color:var(--accent-ink)}.col[aria-sort] .colh b svg{visibility:visible}
+.legend{display:flex;flex-wrap:wrap;gap:0 10px;color:var(--dim);font-size:15px;line-height:19px}
+.legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.v-zeilen{grid-auto-rows:1fr;gap:6px}
+.v-zeilen .tile{min-height:70px;padding:2px 8px 2px 16px;overflow:hidden}
+.tiles .tile.waits::before,.tiles .tile.urgent::before,.v-big .tile::before{content:'';position:absolute;inset:0 auto 0 0;width:4px;background:var(--accent-ink)}
+.tiles .tile.urgent::before{width:6px;background:var(--urgent)}
+.cell{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.v-zeilen .name{flex:1;gap:12px;--s:40px;font-size:21px}.v-zeilen .name .sign{width:40px;height:40px;padding:7px}
+.v-zeilen .name .brand.word{--s:min(40px,calc(174px/var(--w)))}
+.namecell .ago{line-height:16px}
+.v-zeilen .zl{display:flex;flex:1;flex-direction:column;justify-content:center;gap:4px;padding:2px 10px;border-radius:6px}
+.v-zeilen a.zl:hover{background-color:var(--soft)}.v-zeilen a.zl:focus-visible{outline-offset:-3px}
+.v-zeilen .zt{flex-direction:row-reverse;gap:8px;min-height:18px}
+.v-zeilen .zt small{flex:1;text-align:left}
+.v-zeilen .zt b svg{width:16px;height:16px;opacity:.6}.v-zeilen a.zl:hover .zt b svg{opacity:1}
+.v-zeilen .viz{display:block}
+.v-zeilen .bars{gap:5px}.v-zeilen .shares{height:10px}.v-zeilen .shares i{min-width:6px;border-width:1px}
+.v-zeilen .words{justify-content:flex-start;gap:0 12px;min-height:19px}.v-zeilen .w{line-height:19px}
+.v-zeilen .minus{font-size:22px;line-height:24px}
+/* in columns the heading names the area and its colours, so the cells show only the numbers; the words stay there for
+   screen readers */
+@media(min-width:1100px){
+.v-zeilen .lbl,.v-zeilen .wd{position:absolute;width:1px;height:1px;contain:strict;clip-path:inset(50%)}
+.v-zeilen .zt b,.v-zeilen .w{position:relative}
 }
-/* four groups need two lines below this width; the room is kept, a finding never makes a tile grow */
-@container (max-width:479px){
-[data-row=sicherheit] .words{min-height:44px}
-[data-row=sicherheit] .viz{min-height:max(var(--viz),67px)}
+/* wide screens: taller rows, larger letters, the words stand beside the numbers */
+@media(min-width:2200px){
+.table{--namecol:380px}
+.rowhead,.v-zeilen .tile{column-gap:20px}
+.rowhead{padding:0 16px 0 28px}
+.legend{display:none}.colh{padding:2px 16px 8px}.colh b{font-size:22px;line-height:26px}
+.v-zeilen{gap:12px}
+.v-zeilen .tile{min-height:120px;padding:10px 16px 10px 28px}
+.v-zeilen .name{gap:18px;--s:56px;font-size:30px}.v-zeilen .name .sign{width:56px;height:56px;padding:10px}
+.v-zeilen .name .brand.word{--s:min(56px,calc(270px/var(--w)))}
+.v-zeilen .zl{gap:10px;padding:8px 16px}
+.v-zeilen .zt{min-height:22px}.v-zeilen .zt small,.v-zeilen .w,.namecell .ago{font-size:18px}.v-zeilen .zt b svg{width:20px;height:20px}
+.v-zeilen .shares{height:16px}.v-zeilen .words{gap:0 18px;min-height:22px}.v-zeilen .w{line-height:22px}
+.v-zeilen .wd{position:static;width:auto;height:auto;contain:none;clip-path:none}
 }
-/* wide tiles keep the same order, label above the bar, and grow */
-@container (min-width:480px){
-.tile{gap:14px;padding:16px 22px 16px}
-.name{gap:14px;font-size:26px;--s:42px}.name .sign{width:42px;height:42px;padding:8px}
-.zt b{font-size:19px}.zt small{font-size:16px}.w{font-size:16px}.shares{height:16px}
+/* narrower: the areas stand under the name, two beside each other, with their names and words */
+@media(max-width:1099px){
+.rowhead{display:none}
+.v-zeilen{grid-auto-rows:auto;gap:var(--gap)}
+.v-zeilen .tile{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:4px;padding:8px 8px 8px 16px}
+.v-zeilen .namecell{grid-column:1/-1;padding-left:4px}
+.v-zeilen .zl{justify-content:flex-start;padding:6px 10px 6px 4px}
+.v-zeilen .zt{flex-direction:row;justify-content:space-between}.v-zeilen .zt small{text-align:right}
+.v-zeilen .words{gap:2px 12px}
+/* every area is as high as one with a bar, so that new numbers or none move nothing */
+.v-zeilen .zl{min-height:74px}
 }
-@media(min-width:1800px){.tiles{--viz:46px}.tile{gap:10px;padding:12px 16px}}
-/* large screens: more room between the rows, so the tiles fill their half of the screen calmly */
-@media(min-width:2200px) and (min-height:1150px){
-main{padding-top:24px}.tiles{--viz:60px;gap:20px}.tile{gap:24px;padding:24px 28px}
-.tile .name{font-size:30px;--s:48px}.tile .name .sign{width:48px;height:48px}.tile .zt b{font-size:21px}.tile .zt small{font-size:17px}.tile .w{font-size:17px}.tile .shares{height:18px}
+/* on a phone each area has the whole width */
+@media(max-width:599px){
+.v-zeilen .tile{grid-template-columns:minmax(0,1fr);row-gap:0;padding:6px 6px 6px 14px}
+.v-zeilen .name{--s:36px}.v-zeilen .name .sign{width:36px;height:36px;padding:6px}
+.v-zeilen .zl{gap:2px;min-height:60px;padding:2px 8px 2px 4px}
+.v-zeilen .bars{gap:3px}.v-zeilen .shares{height:9px}.v-zeilen .words{gap:0 10px}
+.v-zeilen .minus{line-height:20px}
 }
+/* four groups of findings need a second line here, very large numbers of the roadmap on narrower phones; the room is
+   kept, so that nothing moves */
+@media(max-width:479px){
+.v-zeilen [data-row=sicherheit]{min-height:80px}
+.v-zeilen [data-row=sicherheit] .words{align-content:flex-start;min-height:38px}
+}
+@media(max-width:413px){
+.v-zeilen [data-row=roadmap]{min-height:80px}
+.v-zeilen [data-row=roadmap] .words{align-content:flex-start;min-height:38px}
+}
+
+/* ---- view "Kacheln": two wide tiles side by side, the logo as a field of its own ---- */
+.v-kacheln{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
+.v-kacheln>li{container-type:inline-size}
+.v-kacheln .tile{display:grid;grid-template-columns:164px minmax(0,1fr);overflow:hidden;border-radius:10px}
+.bbrand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:8px 6px;border-right:1px solid var(--line);background:linear-gradient(160deg,color-mix(in srgb,var(--plate) 7%,transparent),color-mix(in srgb,var(--plate) 2%,transparent))}
+:root[data-m=dark] .bbrand{background:linear-gradient(160deg,color-mix(in srgb,var(--plate-2) 34%,transparent),color-mix(in srgb,var(--plate-2) 8%,transparent))}
+.bbrand h2{justify-content:center;max-width:100%}
+.v-kacheln .name{flex:none;flex-direction:column;justify-content:center;gap:4px;max-width:100%;--s:46px;font-size:19px;text-align:center}
+.v-kacheln .name .sign{width:46px;height:46px;padding:9px;border-radius:10px}
+.v-kacheln .name .brand.word{--s:min(34px,calc(146px/var(--w)))}
+.v-kacheln .name::after{border-radius:10px}
+.barea{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:2px 4px;min-width:0;padding:4px 6px}
+.v-kacheln .zl{display:flex;flex-direction:column;gap:3px;min-width:0;padding:3px 8px;border-radius:6px}
+.v-kacheln a.zl:hover{background-color:var(--soft)}.v-kacheln a.zl:focus-visible{outline-offset:-3px}
+.v-kacheln .zt{min-height:22px}
+.v-kacheln .viz{display:block}
+.v-kacheln .bars{gap:4px}.v-kacheln .shares{height:12px}
+.v-kacheln .words{justify-content:flex-start;gap:0 9px;min-height:19px}.v-kacheln .w{gap:3px;line-height:19px}
+.v-kacheln .minus{line-height:34px}
+/* if the words of one tile need two lines, every tile keeps room for two in that row */
+.v-kacheln.two-mockups [data-row=mockups] .words,.v-kacheln.two-security [data-row=sicherheit] .words{min-height:38px}
+@container (max-width:639px){
+.v-kacheln [data-row=roadmap] .words,.v-kacheln [data-row=sicherheit] .words{min-height:38px}
+}
+@media(min-width:2200px){
+.v-kacheln{gap:20px}
+.v-kacheln .tile{grid-template-columns:340px minmax(0,1fr);min-height:262px}
+.bbrand{gap:10px}
+.v-kacheln .name{gap:12px;--s:86px;font-size:30px}.v-kacheln .name .sign{width:88px;height:88px;padding:17px}
+.v-kacheln .name .brand.word{--s:min(62px,calc(300px/var(--w)))}
+.bbrand .flag,.bbrand .ago{font-size:18px}
+.barea{gap:8px 22px;padding:10px 18px}
+.v-kacheln .zl{gap:9px;padding:10px 16px}
+.v-kacheln .zt b{font-size:21px}.v-kacheln .zt small,.v-kacheln .w{font-size:18px}.v-kacheln .w{line-height:22px}
+.v-kacheln .shares{height:16px}.v-kacheln .words{gap:0 18px;min-height:22px}
+}
+@media(max-width:1099px){.v-kacheln{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}}
+@media(max-width:599px){
+.v-kacheln .tile{grid-template-columns:minmax(0,1fr)}
+.bbrand{flex-direction:row;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line)}
+.v-kacheln .name{flex-direction:row;gap:10px;--s:40px;text-align:left}.v-kacheln .name .sign{width:40px;height:40px;padding:7px}
+.v-kacheln .name .brand.word{--s:min(40px,calc(180px/var(--w)))}
+.flag.unset{display:none}
+.barea{grid-template-columns:minmax(0,1fr)}
+.v-kacheln .tile [data-row=roadmap] .words,.v-kacheln .tile [data-row=sicherheit] .words{min-height:19px}
+}
+
+/* ---- view "Wichtiges zuerst": what waits or was worked on last large, the others small ---- */
+.grp{margin:0 2px 8px;font-size:20px;font-weight:700;line-height:1.2}
+.v-big+.grp{margin-top:14px}
+.v-big{grid-template-columns:repeat(3,minmax(0,1fr))}
+.v-big.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.v-big>li{container-type:inline-size}
+.v-big .tile{gap:6px;padding:10px 18px 12px;overflow:hidden;border-radius:10px}
+.tiles.v-big .tile:not(.waits,.urgent)::before{background:var(--line)}
+.c-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-width:0}
+.v-big .name::after,.v-small .name::after{border-radius:10px}
+.v-big .name{gap:12px;--s:44px;font-size:24px}.v-big .name .sign{width:44px;height:44px;padding:8px}
+.v-big .name .brand.word{--s:min(44px,calc(190px/var(--w)))}
+.c-lead{min-height:1.25em;font-size:21px;font-weight:700;line-height:1.25;text-wrap:balance}
+.c-next{display:grid;align-content:start;gap:1px;min-height:58px;overflow-wrap:anywhere}.c-next span:first-child{color:var(--dim);font-size:15px}
+.c-rows{display:grid;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
+.v-big .zl{position:relative;z-index:1;display:grid;grid-template-columns:82px minmax(0,1fr) minmax(150px,max-content);grid-template-areas:'l b n';align-items:center;gap:0 10px;min-height:48px;margin:0 -6px;padding:2px 6px;border-radius:4px;font-size:15px}
+.v-big a.zl:hover,.v-small a.zl:hover{background-color:var(--soft)}
+.v-big .zt,.v-big .viz,.v-big .bars,.v-small .zt,.v-small .viz,.v-small .bars{display:contents}
+.v-big .zt b{grid-area:l;color:var(--dim);font-weight:400}.v-big .zt b svg,.v-small .zt b svg{display:none}
+.v-big .shares{grid-area:b;height:9px}.v-big .shares i,.v-small .shares i{min-width:5px;border-width:1px}
+.v-big .minus,.v-big .nothing{grid-area:b;font-size:18px}
+.v-big .words{grid-area:n;justify-content:flex-end;gap:0 10px;min-height:0}
+/* only what still needs something is counted; where all is done it is said in two words */
+.v-big .w.null,.v-big .w.s-f,.v-big .words:has(.k-dringend:not(.null),.k-luecke:not(.null)) .k-update{display:none}
+.v-big .words:has(.s-f:not(.null)):not(:has(.s-o:not(.null),.s-b:not(.null),.s-r))::after{content:'alles fertig';color:var(--dim)}
+.v-big .zt small{display:none;grid-area:n;justify-self:end;text-align:right}
+.v-big .zt small.waits,.v-big .zl:has(.shares:empty) .zt small{display:block}
+.v-big .zl:has(small.waits) .words{display:none}
+.v-big .zt small.part{display:block;grid-area:auto;grid-column:1/-1;justify-self:start}
+/* a check that failed or is old says so, unless findings already take the place */
+.v-big .zl:not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .zt small.warnt{display:block}
+.v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .words{display:none}
+.c-go{position:relative;z-index:1;align-self:flex-start;margin-top:2px}
+.c-go.pri:hover{border-color:var(--accent-ink)}
+@container (max-width:520px){
+.c-head{flex-direction:column;align-items:flex-start}
+.v-big .zl{grid-template-columns:auto minmax(0,1fr);grid-template-areas:'l n' 'b b';align-content:center;gap:5px 10px}
+.v-big .minus{height:9px;line-height:9px}
+}
+.v-small{grid-template-columns:repeat(auto-fill,minmax(min(100%,262px),1fr))}
+.v-small .tile{gap:2px;padding:6px 8px 8px}
+.v-small .name{gap:9px;min-height:48px;padding:0 6px;--s:30px;font-size:19px}.v-small .name .sign{width:30px;height:30px;padding:5px}
+.v-small .name .brand.word{--s:min(30px,calc(180px/var(--w)))}
+.v-small .ago{padding:0 6px}
+.c-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;margin-top:auto}
+.v-small .zl{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:4px;min-width:0;min-height:48px;padding:0 6px;border-radius:4px}
+.v-small .zt b{color:var(--dim);font-size:15px;font-weight:400}
+.v-small .zt small,.v-small .words{display:none}
+.v-small .zl:has(small.waits) .zt b{color:var(--accent-ink);font-weight:700}
+.v-small .shares{height:9px}
+.v-small .minus,.v-small .nothing{height:9px;font-size:15px;line-height:9px}
+/* the numbers lie over the card while the pointer or the focus is on a bar; nothing moves */
+.v-small a.zl:hover,.v-small a.zl:focus-visible{z-index:3}
+.v-small a.zl::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 4px);left:0;width:max-content;max-width:240px;padding:6px 10px;border-radius:4px;background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge),0 10px 24px -12px rgba(0,0,0,.5);font-size:15px;line-height:1.35;pointer-events:none;display:none}
+.c-grid>:nth-child(even)::after{left:auto;right:0}
+.v-small a.zl:hover::after,.v-small a.zl:focus-visible::after{display:block}
+@media(min-width:2200px){
+.grp{margin-bottom:14px;font-size:24px}.v-big+.grp{margin-top:34px}
+.v-big{gap:20px;grid-template-columns:repeat(4,minmax(0,1fr))}.v-big.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.v-big.n5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.v-big .tile{gap:14px;padding:22px 30px 28px}
+.v-big .name{gap:16px;--s:60px;font-size:32px}.v-big .name .sign{width:60px;height:60px;padding:11px}
+.v-big .name .brand.word{--s:min(60px,calc(280px/var(--w)))}
+.c-lead{font-size:28px}.c-next{font-size:20px;min-height:76px}.c-next span:first-child{font-size:17px}.v-big .flag{font-size:18px}
+.v-big .zl{min-height:52px;font-size:18px}.v-big .w,.v-big .zt small{font-size:18px}.v-big .shares{height:14px}
+.c-go{min-height:56px;font-size:20px}
+.v-small{gap:20px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.v-small .tile{gap:8px;padding:12px 16px 14px}
+.v-small .name{--s:42px;font-size:24px}.v-small .name .sign{width:42px;height:42px;padding:8px}.v-small .name .brand.word{--s:min(42px,calc(250px/var(--w)))}
+.c-grid{gap:4px 8px}.v-small .zl{min-height:60px;gap:8px}.v-small .zt b,.v-small a.zl::after{font-size:17px}.v-small .shares{height:12px}
+}
+@media(min-width:2200px){
+@container (min-width:521px){.v-big .zl{grid-template-columns:120px minmax(0,1fr) minmax(210px,max-content)}}
+}
+@media(max-width:1099px){.v-big,.v-big.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:759px){.v-big,.v-big.n4{grid-template-columns:minmax(0,1fr)}.c-lead,.c-next{min-height:0}}
+
+/* ---- loading: the same shapes, without content ---- */
+.tiles.skel .zl{display:grid;gap:4px;min-width:0;padding:2px 10px}.tiles.skel .ph.line{height:10px;margin:2px 0}
+.tiles.skel .name::after{content:none}
+
+/* ---- the control line on a phone: view across, filter in one row with the sorting at its end ---- */
+@media(max-width:759px){
+.controls{gap:8px}
+.controls .views{flex:1 0 100%}.controls .views .sg{flex:1 1 auto;padding:0 6px}
+.controls .filters{flex:1;min-width:0}.controls .filters .sg{flex:1 1 0;flex-direction:column;gap:0;min-width:0;padding:2px 2px 4px;line-height:1.15}
+.controls .long,.sortbtn .pre,.sortbtn .caret,.sortbtn .val::before{display:none}
+.controls .short{display:block}
+.sg .num{min-width:0}
+.sortbtn{flex-direction:column;gap:0;min-width:64px;padding:2px 6px 4px;font-size:15px;line-height:1.15}
+.sortbox{margin-left:0}
+}
+@media(max-width:479px){.controls .views svg{display:none}}
+
+/* large and tall screens: the pages under the head start a little lower */
+@media(min-width:2200px) and (min-height:1150px){main{padding-top:24px}}
+
 /* below this width what waits gets a line of its own under the bar */
 @media(max-width:1099px){
 .home .wait{order:6;flex-basis:100%;padding:0}
 .home .chk{margin-left:auto}.home .tools{margin-left:0}
 }
 @media(max-width:1239px){
-:root{--cols:3}
 .xr{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}.xps{grid-column:1/-1}
 .trio{grid-template-columns:repeat(2,minmax(0,1fr))}.trio>:first-child{grid-row:span 2}
 }
-@media(max-width:1023px){:root{--cols:2}}
 @media(max-width:759px){
 .rsum{grid-template-columns:minmax(0,1fr)}
 .rrow{grid-template-columns:18px 44px minmax(0,1fr);gap:0 8px;padding-inline:14px}
@@ -475,7 +713,7 @@ main{padding-top:24px}.tiles{--viz:60px;gap:20px}.tile{gap:24px;padding:24px 28p
 @media(max-width:759px){
 /* the cards fill a phone: the light stays, the shapes would only sit behind the last line */
 .gr{display:none}
-:root{--page:16px;--cols:1}
+:root{--page:16px}
 .trio{grid-template-columns:minmax(0,1fr)}.trio>:first-child{grid-row:auto}
 .wait{flex-direction:column;align-items:stretch;justify-content:center}
 .todos li:not(.morebox){flex:1 1 auto}
