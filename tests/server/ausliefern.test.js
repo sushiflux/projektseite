@@ -30,7 +30,7 @@ test('Übersicht: Zahlen, Bild und neueste Version', async () => {
     davor: [{ v: 'v2026.1.2', kanal: 'release', datum: '' }], versionen: 2, kanaele: ['release', 'nightly'] });
   assert.equal(alpha.liste, null);
   assert.equal(beta.mockups, null);
-  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null, zuletzt: null, naechstes: null, marke: { logo: null, wortmarke: null } });
+  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null, zuletzt: null, naechstes: null, marke: { logo: null, wortmarke: null }, herkunft: null });
 });
 
 test('Übersicht: von der Roadmap nur die Zahlen und der Titel des nächsten Punkts', async () => {

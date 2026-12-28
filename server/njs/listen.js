@@ -2,15 +2,17 @@
 import fs from 'fs';
 import crypto from 'crypto';
 import auslesen from './auslesen.js';
+import betrieb from './betrieb.js';
 
 const ORDNER = '/listen';
 const MAX_DATEI = 4096;
-const FRIST = 1000; // ms for the whole question, a program that hangs must not hold up the page
+const FRIST = 3000; // ms for the whole question: a program that hangs must not hold up the page for long, a busy PC must not make a list vanish
 
 const dateiname = (slug) => crypto.createHash('sha256').update(slug).digest('hex').slice(0, 32) + '.json';
 
 /** Names of the registration files, so that projects without one cost nothing. */
 function vorhandene() {
+  if (betrieb.server()) return []; // the lists run on the PC, nothing here may ask for them
   try { return fs.readdirSync(ORDNER); } catch (fehler) { return []; }
 }
 

@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Projektseite</Name>
+  <Repository>ghcr.io/sushiflux/projektseite:latest</Repository>
+  <Registry>https://github.com/sushiflux/projektseite/pkgs/container/projektseite</Registry>
+  <Branch>
+    <Tag>latest</Tag>
+    <TagDescription>Fertige Versionen</TagDescription>
+  </Branch>
+  <Branch>
+    <Tag>beta</Tag>
+    <TagDescription>Vorabversionen (Beta)</TagDescription>
+  </Branch>
+  <Branch>
+    <Tag>nightly</Tag>
+    <TagDescription>Neuester Stand (Nightly)</TagDescription>
+  </Branch>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/sushiflux/projektseite</Support>
+  <Project>https://github.com/sushiflux/projektseite</Project>
+  <Overview>Alle deine Projekte auf einer Seite: Mockups, Changelogs, Roadmaps und der Sicherheitsstand, mit Anmeldung. Die Projekte kommen verschlüsselt vom PC oder nur lesend von GitHub.
+
+Voraussetzungen: ADRESSEN muss alle Namen und IP-Adressen nennen, unter denen du die Seite aufrufst. Beim ersten Start steht ein Einrichtungscode im Log des Containers. Die Seite hat nur eine deutsche Oberfläche.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <TemplateURL/>
+  <!-- OPEN POINT: icon address. A public address of a square PNG is needed; the repository is private. -->
+  <Icon/>
+  <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --cap-add=KILL --security-opt=no-new-privileges:true --pids-limit=256 --memory=1536m --restart=unless-stopped</ExtraParams>
+  <PostArgs/>
+  <Requires>Die IP-Adresse oder der Name deines Servers in ADRESSEN. Für GitHub als Quelle ein Schlüssel, der nur lesen darf.</Requires>
+  <Config Name="Webport" Target="8080" Default="8080" Mode="tcp" Description="Port der Seite auf dem Server. Belegt? Dann hier eine andere Zahl eintragen." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="Daten" Target="/daten" Default="/mnt/cache/appdata/projektseite" Mode="rw" Description="Konto, Projekte und Datenbanken des Prüfers. Auf einem Cache- oder Pool-Laufwerk liegen lassen, nicht auf /mnt/user." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/projektseite</Config>
+  <Config Name="ADRESSEN" Target="ADRESSEN" Default="" Mode="" Description="Pflicht. Namen und IP-Adressen, unter denen die Seite aufgerufen wird, durch Komma, ohne http:// (zum Beispiel 192.0.2.10,projekte.example.org). Ohne diesen Wert startet die Seite nicht." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="PC_SCHLUESSEL" Target="PC_SCHLUESSEL" Default="" Mode="" Description="Gemeinsamer Schlüssel mit dem PC (32 zufällige Bytes, als Hex oder Base64). Leer: Vom PC wird nichts angenommen." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="GITHUB_SCHLUESSEL" Target="GITHUB_SCHLUESSEL" Default="" Mode="" Description="Schlüssel für GitHub, nur mit Leserecht auf die gewählten Repos. Leer: GitHub wird nicht benutzt." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="GITHUB_KONTO" Target="GITHUB_KONTO" Default="" Mode="" Description="Name des Kontos bei GitHub. Nötig, sobald ein GitHub-Schlüssel gesetzt ist." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="GITHUB_PROJEKTE" Target="GITHUB_PROJEKTE" Default="" Mode="" Description="Namen der Repos durch Komma, mit Repo=Ordnername auch unter anderem Namen. Nötig, sobald ein GitHub-Schlüssel gesetzt ist." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="GITHUB_PRIVAT" Target="GITHUB_PRIVAT" Default="intern" Mode="" Description="Repo mit den privaten Ordnern (Mockups, Roadmap)." Type="Variable" Display="advanced" Required="false" Mask="false">intern</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer, dem die Daten gehören (Unraid: 99). Nicht 0, 101 oder 10001." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppe, der die Daten gehören (Unraid: 100). Nicht 0." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>

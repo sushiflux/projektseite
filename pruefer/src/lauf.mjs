@@ -36,7 +36,7 @@ export async function lauf({ e, quelle, dienste, stand, speichern, melde }) {
       if (p instanceof Error) throw p;
       const r = stand.projekte[n] = await pruefeProjekt(p, dienste, eigene, { quelle, alt: stand.projekte[n] });
       gut++;
-      melde(r.stand === 'nichts' ? `${n}: nichts zu prüfen.` : `${n}: ${r.zahlen.dringend} dringend, ${r.zahlen.luecke} Lücken, ${r.zahlen.ende} Support-Ende, ${r.zahlen.update} Updates (${r.umfang.pakete} Pakete, ${r.umfang.images} Images, ${r.geheimnisse.funde.length} mögliche Passwörter, ${r.lizenzen.funde.length} Lizenzen, ${((Date.now() - start) / 1000).toFixed(1)} s).`);
+      melde(r.stand === 'nichts' ? `${n}: nichts zu prüfen.` : `${n}: ${r.zahlen.dringend} dringend, ${r.zahlen.luecke} Lücken, ${r.zahlen.ende} Support-Ende, ${r.zahlen.update} Updates (${r.umfang.pakete} Pakete, ${r.umfang.images} Images, ${r.geheimnisse ? r.geheimnisse.funde.length + ' mögliche Passwörter' : 'Passwörter nicht gesucht'}, ${r.lizenzen.funde.length} Lizenzen, ${((Date.now() - start) / 1000).toFixed(1)} s).`);
     } catch (fehler) {
       const text = fehler instanceof Klartext ? fehler.message : 'Die Prüfung ist abgebrochen, der Grund steht in den Meldungen des Prüfers.';
       const alt = stand.projekte[n];

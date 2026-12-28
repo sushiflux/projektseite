@@ -4,6 +4,7 @@ import projekte from './projekte.js';
 import listen from './listen.js';
 import auslesen from './auslesen.js';
 import haus from './haus.js';
+import herkunft from './herkunft.js';
 import marke from './marke.js';
 import sicherheit from './sicherheit.js';
 
@@ -48,15 +49,17 @@ async function apiProjekte(r) {
   try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
   const dateien = listen.vorhandene();
   const offene = await Promise.all(ordner.map((o) => listen.offene(o.slug, dateien)));
+  const her = herkunft.lesen();
   const liste = [];
   ordner.forEach((o, i) => {
     try {
       const mockups = projekte.mockups(o);
       const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null;
-      const offen = offene[i];
+      const von = her(o.ordner);
+      const offen = offene[i] || von.liste;
       if (!mockups && !changelog && !offen) return;
       const roadmap = projekte.roadmap(o);
-      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o) });
+      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft });
     } catch (fehler) {
       // one odd folder must never take the page down
       r.variables.hinweis = 'Projekt übersprungen: ' + o.ordner + ': ' + fehler.message;
@@ -85,8 +88,8 @@ function apiRoadmap(r, slug) {
 async function apiSicherheit(r) {
   let ordner;
   try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
-  const dateien = listen.vorhandene();
-  const kacheln = await Promise.all(ordner.map(async (o) => projekte.hatMockups(o) || projekte.hatChangelog(o) || !!(await listen.offene(o.slug, dateien))));
+  const dateien = listen.vorhandene(), her = herkunft.lesen();
+  const kacheln = await Promise.all(ordner.map(async (o) => projekte.hatMockups(o) || projekte.hatChangelog(o) || !!her(o.ordner).liste || !!(await listen.offene(o.slug, dateien))));
   json(r, 200, await sicherheit.stand(ordner.map((o, i) => ({ name: o.ordner, kachel: kacheln[i] }))));
 }
 
@@ -199,7 +202,7 @@ async function weg(r) {
   const liste = o && (await listen.offene(o.slug));
   const mockups = !!o && projekte.hatMockups(o);
   // a project without a tile can still have findings, and the page across all projects leads to them
-  const kachel = !!liste || mockups || (!!o && projekte.hatChangelog(o));
+  const kachel = !!liste || mockups || (!!o && !!herkunft.lesen()(o.ordner).liste) || (!!o && projekte.hatChangelog(o));
   if (!kachel && !(o && !rest.startsWith('/changelog') && sicherheit.kennt(o.ordner))) { seite(r, 404); return; }
   if (rest === '/mockups' && !mockups) nichts(r);
   else if (rest === '/changelog/' && liste) weiterleiten(r, liste, 'GET', '');

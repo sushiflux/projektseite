@@ -1,11 +1,14 @@
 ﻿# Start script of the Projektseite: the web server and its checker, which looks for vulnerabilities and updates.
 # The web server never waits for the checker and also runs when the checker cannot be built or started.
 #   .\projektseite.ps1 [start|stop|restart|status|logs] [-Ausweichport] [-Folgen]
+#   .\projektseite.ps1 verbinden <Adresse>   send the state of this PC to the Projektseite on an Unraid server
+#   .\projektseite.ps1 trennen               stop sending, the server keeps what it has
 #   -Ausweichport   take the next free port for this run if a foreign program holds the fixed one
 #   -Folgen         logs: keep showing new lines
 # This file is saved with a BOM, otherwise Windows PowerShell 5.1 breaks the umlauts.
 param(
-    [ValidateSet('start', 'stop', 'restart', 'status', 'logs')][string]$Befehl = 'start',
+    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'restart', 'status', 'logs', 'verbinden', 'trennen')][string]$Befehl = 'start',
+    [Parameter(Position = 1)][string]$Adresse = '',
     [switch]$Ausweichport,
     [switch]$Folgen
 )
@@ -16,6 +19,8 @@ $root = $PSScriptRoot
 $envFile = Join-Path $root '.env'
 $container = 'projektseite-web'
 $pruefer = 'projektseite-pruefer'
+$abgleich = 'projektseite-abgleich'
+$schluesselDatei = Join-Path $root '.secrets\abgleich-schluessel'
 $listen = Join-Path $HOME '.projektseite\offen'
 $standardPort = 80
 
@@ -56,13 +61,15 @@ function Fester-Port($werte) {
     return $standardPort
 }
 
-function Schreib-Env {
+# $neueAdresse: $null keeps the stored address of the Unraid server, '' removes it
+function Schreib-Env($neueAdresse = $null) {
     $werte = Lies-Env
+    if ($null -ne $neueAdresse) { $werte['ABGLEICH_ADRESSE'] = $neueAdresse }
     $port = Fester-Port $werte
     if (-not $werte['PROJEKTE_ORDNER']) { $werte['PROJEKTE_ORDNER'] = (Split-Path $root -Parent).Replace('\', '/') }
     if (-not $werte['LISTEN_ORDNER']) { $werte['LISTEN_ORDNER'] = $listen.Replace('\', '/') }
     $zeilen = @('# Erzeugt von projektseite.ps1, nur für diesen PC.')
-    foreach ($name in @('PROJEKTE_ORDNER', 'LISTEN_ORDNER', 'PORTLISTE')) { if ($werte[$name]) { $zeilen += "$name='" + $werte[$name].Replace("'", "\'") + "'" } }
+    foreach ($name in @('PROJEKTE_ORDNER', 'LISTEN_ORDNER', 'PORTLISTE', 'ABGLEICH_ADRESSE')) { if ($werte[$name]) { $zeilen += "$name='" + $werte[$name].Replace("'", "\'") + "'" } }
     $zeilen += "PROJEKTSEITE_PORT=$port"
     $text = ($zeilen -join "`n") + "`n"
     if (-not (Test-Path -LiteralPath $envFile) -or [IO.File]::ReadAllText($envFile) -ne $text) {
@@ -76,7 +83,7 @@ function Schreib-Env {
 }
 
 function Container-Stand([string]$name = $container) {
-    $a = Docker-Aufruf @('inspect', $name)
+    $a = Docker-Aufruf @('inspect', '--type', 'container', $name)
     if (-not $a.Ok) { return $null }
     $c = ($a.Zeilen -join "`n" | ConvertFrom-Json)[0]
     $port = 0
@@ -161,6 +168,66 @@ function Starte-Pruefer {
     Sag 'Der Prüfer läuft. Er prüft jeden Tag von selbst.'
 }
 
+# The key both sides share. Only this Windows account and Windows itself may read the folder; the key is never printed.
+function Lege-Schluessel-An {
+    if (Test-Path -LiteralPath $schluesselDatei) { return $false }
+    $ordner = Split-Path $schluesselDatei -Parent
+    New-Item -ItemType Directory -Force -Path $ordner | Out-Null
+    $ich = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    & icacls $ordner /inheritance:r /grant:r "*${ich}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { Abbruch "Die Rechte des Ordners $ordner ließen sich nicht setzen. Es wurde kein Schlüssel angelegt." }
+    $roh = New-Object byte[] 32
+    $zufall = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $zufall.GetBytes($roh) } finally { $zufall.Dispose() }
+    [IO.File]::WriteAllText($schluesselDatei, ([BitConverter]::ToString($roh).Replace('-', '').ToLowerInvariant() + "`n"), (New-Object Text.UTF8Encoding $false))
+    return $true
+}
+
+function Starte-Abgleich {
+    if (-not (Lies-Env)['ABGLEICH_ADRESSE']) { return }
+    if (-not (Test-Path -LiteralPath $schluesselDatei)) { Sag "WARNUNG: Der Abgleich mit Unraid startet nicht, die Schlüsseldatei fehlt: $schluesselDatei"; return }
+    $a = Compose @('up', '-d', 'abgleich')
+    if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet. Die Projektseite läuft ohne ihn.'; return }
+    Sag 'Der Abgleich mit Unraid läuft.'
+}
+
+function Verbinde {
+    $ziel = $Adresse.Trim().TrimEnd('/')
+    if ($ziel -and $ziel -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') { $ziel = "http://$ziel" }
+    if ($ziel -notmatch '^https?://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:[0-9]{1,5})?$') { Abbruch 'Bitte die Adresse der Projektseite auf Unraid angeben, zum Beispiel: .\projektseite.ps1 verbinden http://tower:8080' }
+    Pruefe-Docker
+    [void](Schreib-Env)
+    $neu = Lege-Schluessel-An
+    if ($neu) { Sag "Schlüssel angelegt: $schluesselDatei" }
+    Sag "Prüfe die Verbindung zu $ziel ..."
+    $env:ABGLEICH_ADRESSE = $ziel # wins over .env; stored only when the connection works
+    $a = Compose @('run', '--rm', '--no-deps', '-T', 'abgleich', 'node', '/programm/abgleich/src/dienst.mjs', 'probe')
+    if (-not $a.Ok) {
+        # the program names its reason in the last line, after the time
+        $grund = ($a.Zeilen | Where-Object { $_ -match '^\d{4}-\d\d-\d\dT\S+Z ' } | Select-Object -Last 1) -replace '^\S+ ', ''
+        if (-not $grund) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; $grund = 'Die Prüfung ließ sich nicht starten, die Meldungen stehen darüber.' }
+        Sag "Der Inhalt dieser Datei gehört in Unraid in das Feld PC_SCHLUESSEL: $schluesselDatei"
+        Sag 'Danach den Befehl wiederholen. Es wurde nichts gesendet und nichts gestartet.'
+        Abbruch $grund
+    }
+    Sag 'Die Verbindung steht, Schlüssel und Uhr passen.'
+    [void](Schreib-Env $ziel)
+    Starte-Abgleich
+    Sag 'Beenden: .\projektseite.ps1 trennen'
+}
+
+function Trenne {
+    Pruefe-Docker
+    if (Container-Stand $abgleich) {
+        $a = Docker-Aufruf @('rm', '--force', $abgleich)
+        if (-not $a.Ok) { $a.Zeilen | ForEach-Object { Write-Host "  $_" }; Abbruch 'Der Abgleich ließ sich nicht beenden.' }
+        Sag 'Der Abgleich mit Unraid ist beendet.'
+    } else { Sag 'Der Abgleich mit Unraid lief nicht.' }
+    [void](Schreib-Env '')
+    Sag 'Unraid behält den letzten Stand.'
+    if (Test-Path -LiteralPath $schluesselDatei) { Sag "Der Schlüssel bleibt für das nächste Verbinden liegen: $schluesselDatei" }
+}
+
 function Starte {
     Richte-Version-Ein
     Pruefe-Docker
@@ -194,11 +261,17 @@ function Starte {
     if (-not (Status-Antwort $port)) { Abbruch "Der Container läuft, antwortet aber nicht auf Port $port. Meldungen: .\projektseite.ps1 logs" }
     Sag 'Der Webserver läuft und antwortet.'
     Starte-Pruefer
+    Starte-Abgleich
     Zeig-Adressen $port
 }
 
 function Stoppe {
     Pruefe-Docker
+    $u = Container-Stand $abgleich
+    if ($u -and $u.Laeuft) {
+        $a = Docker-Aufruf @('stop', $abgleich)
+        if ($a.Ok) { Sag 'Der Abgleich mit Unraid ist angehalten.' } else { $a.Zeilen | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich ließ sich nicht anhalten.' }
+    }
     $p = Container-Stand $pruefer
     if ($p -and $p.Laeuft) {
         $a = Docker-Aufruf @('stop', $pruefer)
@@ -220,9 +293,22 @@ function Zeig-Pruefer {
     if ($letzte) { Sag "Prüfer zuletzt: $letzte" }
 }
 
+function Zeig-Abgleich {
+    $ziel = (Lies-Env)['ABGLEICH_ADRESSE']
+    $p = Container-Stand $abgleich
+    if (-not $ziel -and -not $p) { return }
+    if (-not $p -or -not $p.Laeuft) { Sag "Abgleich mit Unraid: läuft NICHT$(if ($p) { " (Zustand: $($p.Zustand))" }), Unraid zeigt den letzten Stand"; return }
+    $speicher = (Docker-Aufruf @('stats', '--no-stream', '--format', '{{.MemUsage}}', $abgleich)).Zeilen -join ''
+    $verbunden = $(if ($p.Gesund -eq 'healthy') { 'Unraid antwortet' } elseif ($p.Gesund -eq 'starting') { 'Verbindung wird aufgebaut' } else { 'Unraid antwortet NICHT' })
+    Sag "Abgleich mit Unraid ($ziel): läuft, $verbunden, Speicher: $speicher"
+    $letzte = (Docker-Aufruf @('logs', '--tail', '1', $abgleich)).Zeilen | Select-Object -Last 1
+    if ($letzte) { Sag "Abgleich zuletzt: $letzte" }
+}
+
 function Zeig-Status {
     Pruefe-Docker
     Zeig-Pruefer
+    Zeig-Abgleich
     $c = Container-Stand
     if (-not $c -or -not $c.Laeuft) { Sag "Der Webserver läuft nicht$(if ($c) { " (Zustand: $($c.Zustand))" })."; exit 1 }
     $antwortet = Status-Antwort $c.Port
@@ -236,9 +322,9 @@ function Zeig-Status {
 function Zeig-Logs {
     Pruefe-Docker
     if (-not (Container-Stand)) { Abbruch 'Es gibt noch keinen Container. Zuerst: .\projektseite.ps1 start' }
-    # through Compose, because it shows both containers in one stream, each line with its name
+    # through Compose, because it shows all containers in one stream, each line with its name
     $ErrorActionPreference = 'Continue'
-    $argumente = @('compose', '--project-directory', $root, '-f', (Join-Path $root 'docker-compose.yml'), '--env-file', $envFile, 'logs', '--no-color', '--tail', '100')
+    $argumente = @('compose', '--project-directory', $root, '-f', (Join-Path $root 'docker-compose.yml'), '--env-file', $envFile, '--profile', 'abgleich', 'logs', '--no-color', '--tail', '100')
     if ($Folgen) { $argumente += '--follow' }
     & docker @argumente 2>&1 | ForEach-Object { "$_" }
 }
@@ -249,4 +335,6 @@ switch ($Befehl) {
     'restart' { Stoppe; Starte }
     'status' { Zeig-Status }
     'logs' { Zeig-Logs }
+    'verbinden' { Verbinde }
+    'trennen' { Trenne }
 }

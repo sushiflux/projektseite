@@ -38,7 +38,9 @@ Im Ordner der Projektseite:
 | `stop` | hält beide an, bis sie wieder gestartet werden |
 | `restart` | hält an und startet neu |
 | `status` | zeigt Zustand, Port, Speicher, ob der Webserver antwortet und was der Prüfer zuletzt tat |
-| `logs` | zeigt die letzten 100 Meldungen von beiden |
+| `logs` | zeigt die letzten 100 Meldungen von allen |
+| `verbinden <Adresse>` | sendet den Stand dieses PCs an eine Projektseite auf Unraid, siehe unten |
+| `trennen` | beendet das Senden |
 
 | Schalter | Wirkung |
 |---|---|
@@ -58,7 +60,28 @@ Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wu
 | `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden | der Ordner über der Projektseite |
 | `LISTEN_ORDNER` | Ordner für die Anmeldungen offener Listen | `.projektseite/offen` im Benutzerordner |
 | `PROJEKTSEITE_PORT` | Port auf `127.0.0.1` | 80 |
+| `ABGLEICH_ADRESSE` | Adresse der Projektseite auf Unraid, setzt `verbinden` | leer (aus) |
 | `PORTLISTE` | optional: JSON-Datei `{ "projektseite": { "web": 80 } }`, hat Vorrang vor dem Port | leer |
+
+## Abgleich mit Unraid (optional)
+
+Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seinen Stand:
+
+```powershell
+.\projektseite.ps1 verbinden http://tower:8080
+```
+
+1. Beim ersten Mal entsteht ein Schlüssel in `.secrets/abgleich-schluessel`. Der Befehl nennt die Datei, nie den Inhalt.
+2. Den Inhalt der Datei in Unraid bei `PC_SCHLUESSEL` eintragen, dann den Befehl wiederholen.
+3. Passen Adresse, Schlüssel und Uhr, startet der Abgleich. Sonst steht da, was nicht stimmt. `start` und `stop` nehmen ihn künftig mit.
+
+- Roadmaps, Changelogs und offene Listen sind nach höchstens einer Minute da, neue Mockups nach wenigen Minuten. Mockups erscheinen erst,
+  wenn sie vollständig sind.
+- Gesendet werden nur Mockups, Roadmap, Changelogs, Logos, Paketlisten und wann zuletzt gearbeitet wurde. Nie Quellcode, Punkt-Dateien oder
+  Schlüssel; Zugangsdaten in einer `nuget.config` werden vorher entfernt. In den Mockups zählen nur Webseiten, Bilder, Schriften, Medien und Texte.
+- Alles ist mit dem Schlüssel verschlüsselt, auch über `http`. Die Projekte werden nur gelesen, ein Port wird nicht geöffnet.
+- Ist der PC oder Unraid aus, geht es danach von selbst weiter. Unraid behält den letzten Stand, auch nach `trennen`.
+- Findet der Abgleich den Namen des Servers nicht, geht es mit seiner IP-Adresse.
 
 ## Die Adresse `http://projekte/` (optional)
 
@@ -174,7 +197,7 @@ Testdaten (`fixtures`, `testdata`, `examples`, `spikes`).
 Gelingt eine Prüfung nicht, bleibt der letzte Stand mit seinem Datum stehen und ist als gescheitert gekennzeichnet. Der Prüfer
 versucht es nach 30 Minuten wieder, danach in wachsenden Abständen.
 
-OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `pruefer/Dockerfile` auf Version und Prüfsumme festgelegt.
+OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `pruefer/Dockerfile` und `Dockerfile` auf Version und Prüfsumme festgelegt; das Unraid-Image enthält Gitleaks nicht.
 
 ## Sicherheit
 
@@ -188,6 +211,49 @@ OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis
   liegt nicht als Datei auf der Seite, starten lässt er sich nur von der Seite selbst.
 - Es gibt keine Anmeldung. Wer an diesem Windows-Konto sitzt, sieht die Seite.
+
+## Unraid
+
+Ein einziges Image mit Webserver, Anmeldung und Prüfer: `ghcr.io/sushiflux/projektseite`. Vorlage: `unraid/projektseite.xml`. Anders als
+am PC gibt es dort eine Anmeldung, weil die Seite im Heimnetz erreichbar ist. Die Seite ist nur auf Deutsch.
+
+### Einstellungen
+
+Alles steht in der Vorlage, eine Einstellungsseite gibt es nicht. Jeder Wert geht auch als `<NAME>_FILE` (Pfad zu einer Datei mit dem Wert;
+nur für den PUID lesbar machen, `chmod 600`).
+
+| Wert | Bedeutung | Vorgabe |
+|---|---|---|
+| `ADRESSEN` | Pflicht: Namen und IP-Adressen, unter denen die Seite aufgerufen wird, durch Komma, ohne `http://` | keine |
+| `PC_SCHLUESSEL` | gemeinsamer Schlüssel mit dem PC; leer: kein Empfang vom PC | leer |
+| `GITHUB_SCHLUESSEL` | Schlüssel mit Leserecht; leer: keine Quelle GitHub | leer |
+| `GITHUB_KONTO`, `GITHUB_PROJEKTE` | Konto und Repos (`repo-eins,repo-zwei=Ordnername`), nötig mit GitHub-Schlüssel | leer |
+| `GITHUB_PRIVAT` | Repo mit den privaten Ordnern | `intern` |
+| `PUID`, `PGID` | Eigentümer der Daten, nicht 0, 101 oder 10001 | 99, 100 |
+| `TZ` | Zeitzone, Unraid setzt sie selbst | UTC |
+| Webport | Port auf dem Server (im Container fest 8080) | 8080 |
+| Daten (`/daten`) | Konto, Projekte, Datenbanken des Prüfers (`datenbank` darf gelöscht werden) | `/mnt/cache/appdata/projektseite` |
+
+Die Vorlage startet den Container nur lesend, mit `/tmp` im Speicher und ohne Rechte außer `CHOWN`, `SETUID`, `SETGID` und `KILL`.
+Root bleibt nur ein kleines Startskript, das die Ordner anlegt, die drei Programme startet und beendet. Webserver, Anmeldung und
+Prüfer laufen als drei verschiedene Benutzer ohne Rechte; Schlüssel und Konto kann nur die Anmeldung lesen. Fällt eines der drei
+aus, endet der Container mit Fehler und wird neu gestartet. Der Prüfer lädt rund 1 GB Datenbanken aus dem Internet.
+
+### Erster Start
+
+1. In `ADRESSEN` die IP-Adresse des Servers eintragen (und jeden weiteren Namen), Schlüssel nach Wahl, dann starten.
+2. Im Docker-Tab das Log des Containers öffnen und den Einrichtungscode kopieren.
+3. Die Seite öffnen, den Code und ein Passwort mit mindestens 12 Zeichen eingeben. Ein zweiter Faktor ist freiwillig.
+
+**Passwort vergessen:** Container anhalten, `/mnt/cache/appdata/projektseite/zentrale/konto.json` löschen, starten. Im Log steht ein neuer
+Code. Die Projekte bleiben.
+
+**Hinter einem Reverse Proxy:** Er muss den Kopf `Host` unverändert weitergeben und mindestens 9 MB große Anfragen durchlassen. Der
+Name, unter dem die Seite dann aufgerufen wird, gehört in `ADRESSEN`. Mit HTTPS kommt das Anmeldecookie nur verschlüsselt zurück.
+
+Nach Passwörtern und Schlüsseln im Code wird auf Unraid nicht gesucht, weil dort kein Quellcode liegt; die Seite sagt „wird am PC geprüft“.
+
+Die Lizenztexte aller Bestandteile liegen im Image unter `/lizenzen`.
 
 ## Tests
 
@@ -211,6 +277,19 @@ fehlende Images. Beide Gruppen dürfen gleichzeitig laufen und räumen nur Eigen
 | `PROJEKTSEITE_NAMENSKOPIE` | optional: eine Kopie von `server/njs/name.js`, die Byte für Byte gleich sein soll |
 
 Ohne diese Variablen werden die betreffenden Tests übersprungen.
+
+```powershell
+node --test --test-timeout=150000 "tests/quellen/*.test.js"   # oder: npm run test:quellen
+```
+
+Die Tests für GitHub und den Abgleich benutzen erfundene Projekte und ein nachgebautes GitHub auf diesem PC. Einer davon braucht Docker.
+
+```powershell
+npm run test:image
+```
+
+Die Tests des Unraid-Images bauen es aus dem Arbeitsstand (beim ersten Mal einige Minuten, lädt die Lizenztexte), starten Wegwerf-Container
+`pspt-img-…` in einem Netz ohne Internet und räumen sie wieder weg.
 
 Seitentests (ohne Webserver, unsichtbarer Browser):
 

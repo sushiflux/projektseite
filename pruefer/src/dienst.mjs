@@ -29,7 +29,7 @@ export function dienste(e, sag = melde) {
   let geladen = null, amt = null;
   return {
     osv: o, trivy: t, registry: registry({ e, netz: n }), neueste: neueste({ e, netz: n }), unterstuetzung: unterstuetzung({ e, netz: n }),
-    cpp: cppdaten({ e, osv: o, melde: sag }), geheimnisse: geheimnisse({ e }), lizenzen: lizenzen({ e, netz: n }), melde: sag,
+    cpp: cppdaten({ e, osv: o, melde: sag }), geheimnisse: e.gitleaks ? geheimnisse({ e }) : null, lizenzen: lizenzen({ e, netz: n }), melde: sag,
     dringlichkeit: () => (geladen ??= dr.laden()), bsi: () => (amt ??= b.laden()), neuerLauf() { o.neuerLauf(); t.neuerLauf(); geladen = amt = null; },
   };
 }
@@ -74,7 +74,7 @@ export async function dienst(e = einstellungen()) {
   });
   server.headersTimeout = server.requestTimeout = 5000;
   server.maxConnections = 20;
-  await new Promise((ok) => server.listen(e.port, ok));
+  await new Promise((ok) => server.listen(e.port, e.adresse, ok));
 
   // Looked at every minute instead of one long timer: after standby or a stopped Docker a missed run is caught up at once
   const faellig = () => !stand.naechste || !(Date.parse(stand.naechste) > Date.now()) || Date.parse(stand.naechste) - Date.now() > 2 * e.zeiten.takt;

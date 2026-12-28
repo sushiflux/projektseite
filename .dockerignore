@@ -2,3 +2,9 @@
 /.git/
 /.run/
 /.logs/
+/.secrets/
+/.env
+/.github/
+/tests/
+/unraid/
+**/node_modules/

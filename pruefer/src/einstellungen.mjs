@@ -48,7 +48,10 @@ export const MINDESTENS = { npm: 50_000, NuGet: 500, Go: 1000, PyPI: 5000, 'crat
 export function einstellungen(env = process.env) {
   const e = {
     projekte: env.PRUEFER_PROJEKTE || '/projekte', ergebnis: env.PRUEFER_ERGEBNIS || '/ergebnis', datenbank: env.PRUEFER_DATENBANK || '/datenbank',
-    port: Number(env.PRUEFER_PORT || 8080), osv: env.PRUEFER_OSV || 'osv-scanner', trivy: env.PRUEFER_TRIVY || 'trivy', gitleaks: env.PRUEFER_GITLEAKS || 'gitleaks',
+    // address to listen on; unset means all of them, the combined image sets the loopback
+    adresse: env.PRUEFER_ADRESSE || undefined, port: Number(env.PRUEFER_PORT || 8080), osv: env.PRUEFER_OSV || 'osv-scanner', trivy: env.PRUEFER_TRIVY || 'trivy', 
+    // set and empty: no search for passwords and keys (the server image has no source code to search)
+    gitleaks: env.PRUEFER_GITLEAKS ?? 'gitleaks',
     adressen: ADRESSEN, mindestens: MINDESTENS, zeiten: ZEITEN,
   };
   if (env.PRUEFER_TEST) {

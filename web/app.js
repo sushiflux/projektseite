@@ -1,5 +1,6 @@
 // Projektseite front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
-// page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js.
+// page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js. The version for a
+// server has a sign-in and collects the projects from elsewhere; on the PC none of that shows.
 // Everything that comes from the server is put into the page as text only.
 (function () {
   'use strict';
@@ -29,6 +30,8 @@
     first: svg('<rect x="3" y="4" width="18" height="9" rx="1"/><path d="M3 17h4v3H3zM10 17h4v3h-4zM17 17h4v3h-4z"/>'),
     sort: svg('<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.500L17 4l3.5 3.500"/>'),
     caret: svg('<path d="M6 9l6 6 6-6"/>'),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M5 20.500c0-4 3-6.500 7-6.500s7 2.500 7 6.500"/>'),
+    out: svg('<path d="M13.500 8V4.500H5v15h8.500V16"/><path d="M10 12h11M17.500 8.500L21 12l-3.500 3.500"/>'),
     up: svg('<path d="M12 19V5M6.5 10.500L12 5l5.5 5.500"/>'),
     down: svg('<path d="M12 5v14M6.5 13.500L12 19l5.5-5.500"/>'),
   };
@@ -94,7 +97,7 @@
   }
 
   // ---------- data ----------
-  const data = { projects: null, projectsText: '', log: null, logText: '', road: null, roadFor: '', roadText: '', failure: null, stale: null, since: null };
+  const data = { projects: null, projectsText: '', log: null, logText: '', road: null, roadFor: '', roadText: '', failure: null, stale: null, since: null, signOut: null };
   let version = null;
   const findProject = (slug) => list(data.projects).find((p) => norm(str(p.pfad)) === slug) || null;
   const bare = (name) => ({ ordner: name, pfad: encodeURIComponent(name.normalize('NFC').toLowerCase()), mockups: null, changelog: null, roadmap: null, liste: null });
@@ -119,6 +122,8 @@
     } catch (e) {
       throw new Failure('net', url, 0, str(e && e.message));
     }
+    // the session is over: to the sign-in page, and from there back to here
+    if (res.status === 401) location.assign('/anmelden/?zurueck=' + encodeURIComponent(location.pathname + location.search));
     let json = null;
     try { json = JSON.parse(text); } catch (e) { json = null; }
     if (!res.ok) throw new Failure(json && json.fehler === 'ordner' ? 'ordner' : 'http', url, res.status, json ? str(json.text) : '');
@@ -167,6 +172,7 @@
       data.failure = null;
       data.stale = null;
       data.since = new Date();
+      askAccount();
       ui.staleClosed = false;
     } catch (e) {
       const failure = e instanceof Failure ? e : new Failure('format', '', 0, str(e && e.message));
@@ -213,6 +219,89 @@
   const versionName = (v) => (/^vNEXT/i.test(str(v)) ? 'Nächste Version' : str(v));
   const hrefOf = (p) => '/' + str(p.pfad) + '/';
   const newestOf = (p) => (p.changelog && p.changelog.neueste) || null;
+
+  // ---------- where a state comes from: only a server, which collects the projects, says so ----------
+  const SOURCES = { pc: 'vom PC', github: 'von GitHub' };
+  const OLD_MS = 86400000;
+  const AT_PC = 'wartet auf dich, am PC bestätigen';
+  /** An open list of a collected project is confirmed on the PC; there is no list to open here. */
+  const atPc = (p) => !!(p.liste && p.herkunft);
+  function since(t) {
+    const minutes = Math.floor((Date.now() - t) / 60000);
+    if (minutes < 1) return 'gerade eben';
+    if (minutes < 60) return 'vor ' + count(minutes, 'Minute', 'Minuten');
+    const day = (ms) => new Date(ms).setHours(0, 0, 0, 0);
+    const days = Math.round((day(Date.now()) - day(t)) / OLD_MS);
+    if (days <= 0) return 'vor ' + count(Math.floor(minutes / 60), 'Stunde', 'Stunden');
+    return days === 1 ? 'gestern' : 'vor ' + days + ' Tagen';
+  }
+  /** null on the PC. "why" is set when the state may not be the latest: the last look failed or is older than a day. */
+  function origin(p) {
+    const h = p && p.herkunft;
+    if (!h || typeof h !== 'object') return null;
+    const stand = Date.parse(h.stand), looked = Date.parse(h.geprueft);
+    const seen = Number.isNaN(looked) ? stand : looked;
+    const text = (SOURCES[h.quelle] || 'Quelle unbekannt') + ', ' + (Number.isNaN(stand) ? 'Zeit unbekannt' : since(stand));
+    const why = h.fehler ? 'Abgleich gescheitert' : Number.isNaN(seen) || Date.now() - seen > OLD_MS ? 'veraltet' : '';
+    return { text, why, fehler: str(h.fehler) };
+  }
+  function originNote(p) {
+    const o = origin(p);
+    if (!o) return null;
+    return el('small', { c: 'origin' + (o.why ? ' warnt' : ''), k: 'origin' }, [o.why ? icon('warn') : null, el('span', { t: (o.why ? o.why + ': ' : '') + o.text })]);
+  }
+  /** The same across the page of a project, with the whole reason of a failed look. */
+  function originLine(p) {
+    const o = origin(p);
+    if (!o) return null;
+    const line = el('p', { c: 'srchead', k: 'head' }, [o.why ? icon('warn') : null, el('span', { t: o.why ? o.why + ': Stand ' + o.text : 'Stand ' + o.text })]);
+    const id = 'origin ' + str(p.pfad);
+    return el('div', { c: 'source report' + (o.why ? ' warnframe' : ''), k: 'source' }, [line,
+      o.fehler ? el('details', { k: 'details', a: { open: ui.open[id] ? '' : null, 'data-open': id } }, [el('summary', {}, [icon('chev'), 'Einzelheiten']), el('pre', { t: o.fehler })]) : null,
+      o.fehler ? el('button', { c: 'btn swap', k: 'copy', a: { type: 'button', 'data-act': 'copy', 'data-head': 'Abgleich gescheitert: ' + str(p.ordner) + ', Stand ' + o.text } },
+        [el('span', { c: 'l1', t: 'Kopieren' }), el('span', { c: 'l2', t: 'Kopiert', a: { 'aria-hidden': 'true' } })]) : null]);
+  }
+
+  // ---------- the account ----------
+  // The sign-in page leaves a mark in the browser. Without it, or a project that was collected, there is nothing to ask.
+  const MARK = 'projektseite-konto';
+  const account = { on: false, asked: false };
+  try { account.on = localStorage.getItem(MARK) === '1'; } catch (e) { /* storage refused */ }
+  function setAccount(on) {
+    account.on = on;
+    try { if (on) localStorage.setItem(MARK, '1'); else localStorage.removeItem(MARK); } catch (e) { /* storage refused */ }
+  }
+  async function askAccount() {
+    if (account.asked || (!account.on && PAGE !== 'konto' && !list(data.projects).some((p) => p.herkunft))) return;
+    account.asked = true;
+    try {
+      const got = await getJson('/_api/konto/stand');
+      setAccount(got.json.angemeldet === true);
+    } catch (e) {
+      if (e.status === 404) setAccount(false);
+      else account.asked = false;
+    }
+    render();
+  }
+  /** Account and sign-out, one connected group. */
+  const accountGroup = () => el('div', { c: 'acct', k: 'acct', a: { role: 'group', 'aria-label': 'Konto' } }, [
+    el('a', { c: 'acctl', k: 'l', a: { href: '/_seite/konto.html', 'aria-label': 'Konto', title: 'Konto', 'aria-current': PAGE === 'konto' ? 'page' : null } }, [icon('user'), el('span', { t: 'Konto' })]),
+    el('button', { c: 'acctx', k: 'x', a: { type: 'button', 'data-act': 'signout', 'aria-label': 'Abmelden', title: 'Abmelden' } }, [icon('out')])]);
+  async function signOut() {
+    let status = 0;
+    try {
+      status = (await fetch('/_api/konto/abmelden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ueberall: false }), signal: AbortSignal.timeout(TIMEOUT_MS) })).status;
+    } catch (e) { status = 0; }
+    // 401: the session was over already
+    if (status === 204 || status === 200 || status === 401) {
+      setAccount(false);
+      location.assign('/anmelden/');
+      return;
+    }
+    data.signOut = { id: 'signout', head: 'Abmelden hat nicht geklappt' + (status ? ' (Fehler ' + status + ')' : ''),
+      detail: 'Du bist noch angemeldet. Bitte noch einmal versuchen.\n\nAnfrage: POST /_api/konto/abmelden' + (status ? '\nStatus: ' + status : '\nKeine Antwort.') };
+    paintNotice();
+  }
 
   // ---------- sign of a project ----------
   // It follows from the name alone, so it is the same on every page and stays when other projects come or go.
@@ -423,6 +512,7 @@
           heading(p, of, crumbs[crumbs.length - 1][0])]),
         chk || null,
         el('div', { c: 'tools', k: 'tools' }, [
+          account.on ? accountGroup() : null,
           toolLink('info', 'Über Projektseite', '/_seite/ueber.html', route().view === 'ueber'),
           toolButton(dark ? 'sun' : 'moon', dark ? 'Helle Ansicht' : 'Dunkle Ansicht', 'theme'),
         ])]),
@@ -519,9 +609,9 @@
   function paintNotice() {
     let box = doc.getElementById('stale');
     const at = route().view;
-    const n = PAGE !== 'shell' ? staleNotice() : sec.actionNotice() || staleNotice()
+    const n = data.signOut || (PAGE !== 'shell' ? staleNotice() : sec.actionNotice() || staleNotice()
       // the security pages say it in their own place
-      || (data.failure || data.stale || at === 'security' || at === 'allsec' || at === 'notfound' ? null : sec.loadNotice());
+      || (data.failure || data.stale || at === 'security' || at === 'allsec' || at === 'notfound' ? null : sec.loadNotice()));
     if (!n) { if (box) box.remove(); return; }
     const { id, head, detail } = n;
     const next = el('div', {}, [
@@ -537,15 +627,17 @@
   // ---------- what waits for the user ----------
   /** Open lists first, then open mockups, each in the order of the tiles. */
   function waiting(projects) {
-    const lists = projects.filter((p) => p.liste).map((p) => ({ p, kind: 'changelog', what: 'Liste', label: 'Liste von ' + str(p.ordner) + ' prüfen' }));
+    const lists = projects.filter((p) => p.liste).map((p) => ({ p, kind: 'changelog', atPc: atPc(p), what: atPc(p) ? 'Liste, am PC bestätigen' : 'Liste', label: 'Liste von ' + str(p.ordner) + ' prüfen' }));
     const mocks = projects.map((p) => [p, mockupNumbers(p)]).filter(([, z]) => z && z.open > 0)
       .map(([p, z]) => ({ p, kind: 'mockups', what: z.open === 1 ? 'Mockup' : z.open + ' Mockups', label: (z.open === 1 ? 'Mockup' : z.open + ' Mockups') + ' von ' + str(p.ordner) + ' ansehen' }));
     return [...sec.urgent(everyProject()), ...lists, ...mocks];
   }
   /** The entries that do not fit are hidden by fitWait and stay reachable in the box behind "weitere". */
   function waitBar(all) {
-    const links = () => all.map((x) => el('li', { k: x.kind + ' ' + str(x.p.pfad) }, [el('a', { c: 'todo' + (x.urgent ? ' urgent' : ''), a: { href: hrefOf(x.p) + x.kind + '/', 'aria-label': x.label, 'data-kind': x.kind } },
-      [x.urgent ? icon('urgent') : null, el('span', { c: 'tn', t: str(x.p.ordner) }), el('span', { c: 'tw', t: x.what }), icon('go', 'arrow')])]));
+    const words = (x) => [x.urgent ? icon('urgent') : null, el('span', { c: 'tn', t: str(x.p.ordner) }), el('span', { c: 'tw', t: x.what })];
+    // what is done on the PC is said, not offered as a button
+    const links = () => all.map((x) => el('li', { k: x.kind + ' ' + str(x.p.pfad) }, [x.atPc ? el('span', { c: 'todo atpc' }, words(x))
+      : el('a', { c: 'todo' + (x.urgent ? ' urgent' : ''), a: { href: hrefOf(x.p) + x.kind + '/', 'aria-label': x.label, 'data-kind': x.kind } }, [...words(x), icon('go', 'arrow')])]));
     const more = all.length ? el('li', { c: 'morebox', k: 'morebox', a: { hidden: '' } },
       [el('button', { c: 'todo more', k: 'more', a: { type: 'button', 'data-act': 'more', 'aria-expanded': String(ui.popOpen), 'aria-controls': 'pop' } })]) : null;
     return el('section', { c: 'wait' + (all.length ? ' on' : ''), k: 'wait', a: { 'aria-label': 'Wartet auf dich' } }, [
@@ -586,9 +678,12 @@
       return el('span', { c: cls + ' leer', k: kind, a: { 'data-row': kind } }, [el('span', { c: 'zt' }, [el('b', {}, [label()])]),
         el('span', { c: 'viz' }, [el('span', { c: 'minus', t: '–', a: { role: 'img', 'aria-label': NONE[kind] } })])]);
     }
-    const f = facts(kind, p), note = f.waits ? 'wartet auf dich' : f.note;
-    return el('a', { c: cls, k: kind, a: { href: hrefOf(p) + kind + '/', 'data-row': kind } }, [
-      el('span', { c: 'zt' }, [el('b', {}, [label(), icon('go')]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
+    const f = facts(kind, p), here = kind === 'changelog' && atPc(p);
+    const note = f.waits ? (here ? AT_PC : 'wartet auf dich') : f.note;
+    // a list without any version yet has no page to go to
+    const link = !(here && !p.changelog);
+    return el(link ? 'a' : 'span', { c: cls, k: kind, a: { href: link ? hrefOf(p) + kind + '/' : null, 'data-row': kind } }, [
+      el('span', { c: 'zt' }, [el('b', {}, [label(), link ? icon('go') : null]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
       el('span', { c: 'viz' }, [f.parts ? numbers(f.parts) : el('span', { c: 'nothing', t: 'keine Zahlen' })])]);
   }
   const byName = (a, b) => str(a.ordner).localeCompare(str(b.ordner), 'de', { sensitivity: 'base' });
@@ -638,7 +733,7 @@
   }
 
   function project(p) {
-    const open = !!p.liste;
+    const open = !!p.liste && !atPc(p);
     let mocks, log, road;
     if (p.mockups) {
       const z = mockupNumbers(p), waits = !!(z && z.open > 0);
@@ -647,12 +742,15 @@
         z ? numbers(mockupParts(z)) : null,
         shot(p), el('span', { c: 'act' + (waits ? ' pri' : ''), k: 'act', t: 'Öffnen' })]);
     } else mocks = noMockups();
-    if (p.changelog || p.liste) {
+    if (atPc(p) && !p.changelog) {
+      log = el('section', { c: 'area area-changelog absent' + enter(), k: 'atpc' }, [el('h2', { t: LABEL.changelog }), lead('Noch keine Version', AT_PC), numbers(logParts(p))]);
+    } else if (p.changelog || p.liste) {
       const newest = newestOf(p);
       const lines = newest ? list(newest.zeilen).slice(0, 3) : [];
       log = area('changelog', p, [
         newest ? lead(versionName(newest.v), channelName(newest.kanal) + (newest.datum ? ' · ' + niceDate(newest.datum) : '')) : lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.'),
         numbers(logParts(p)),
+        atPc(p) ? el('p', { c: 'atpc', k: 'atpc', t: 'Eine Liste ' + AT_PC + '.' }) : null,
         lines.length ? el('ul', { c: 'peek', k: 'peek' }, lines.map((s) => el('li', { t: plain(calm(s)) })))
           : newest ? hint('Im Changelog steht noch kein Eintrag.') : null,
         // both labels keep their room, so the button never changes its size
@@ -668,7 +766,7 @@
         el('span', { c: 'act', k: 'act', t: 'Öffnen' })]);
     } else road = noRoadmap();
     // what is at risk stands above the three areas
-    return [sec.card(p), el('div', { c: 'trio', k: 'trio' }, [mocks, log, road])];
+    return [originLine(p), sec.card(p), el('div', { c: 'trio', k: 'trio' }, [mocks, log, road])].filter(Boolean);
   }
 
   // ---------- the roadmap of a project: open first, then in progress, then done ----------
@@ -764,8 +862,8 @@
   function changelog(p) {
     // a list opened while reading: laid over the page, so nothing moves. A real page load, the address then is the list's.
     const due = p.liste ? el('div', { c: 'due', k: 'due', a: { role: 'status' } }, [
-      el('p', { t: 'Für dieses Projekt wartet eine Liste auf deine Bestätigung.' }),
-      el('a', { c: 'btn pri', t: 'Liste prüfen', a: { href: hrefOf(p) + 'changelog/' } })]) : null;
+      el('p', { t: atPc(p) ? 'Für dieses Projekt wartet eine Liste auf dich, am PC bestätigen.' : 'Für dieses Projekt wartet eine Liste auf deine Bestätigung.' }),
+      atPc(p) ? null : el('a', { c: 'btn pri', t: 'Liste prüfen', a: { href: hrefOf(p) + 'changelog/' } })]) : null;
     if (!p.changelog) return [noChangelog(), due].filter(Boolean);
     const all = list(data.log && data.log.versionen).filter(Boolean);
     if (!all.length) {
@@ -828,10 +926,12 @@
     // the choice of the overview completes the address before it is read
     if (at.view === 'overview' && ov) ov.state();
     const signature = [location.pathname, location.search, data.projectsText, data.logText, data.roadText, pictureCount,
-      data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature()].join('\u0001');
+      data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature(), account.on,
+      // "vor 2 Minuten" grows older by itself
+      list(data.projects).some((x) => x.herkunft) && Math.floor(Date.now() / 60000)].join('\u0001');
     if (data.failure || data.stale || (PAGE === 'shell' && (sec.actionNotice() || sec.loadNotice()))) needVersion();
     paintNotice();
-    if (PAGE !== 'shell') { paintFrame([['Projekte', '/'], ['Über Projektseite', location.pathname]]); return; }
+    if (PAGE !== 'shell') { paintFrame([['Projekte', '/'], [PAGE === 'konto' ? 'Konto' : 'Über Projektseite', location.pathname]]); return; }
     if (signature === lastSignature) return;
     lastSignature = signature;
 
@@ -1127,9 +1227,12 @@
       else if (act === 'copy') copyProblem(button);
       else if (act === 'more') setPop(!ui.popOpen);
       else if (act === 'dismiss') {
-        if (button.dataset.id === 'stale') ui.staleClosed = true; else sec.dismiss(button.dataset.id);
+        if (button.dataset.id === 'signout') data.signOut = null;
+        else if (button.dataset.id === 'stale') ui.staleClosed = true;
+        else sec.dismiss(button.dataset.id);
         paintNotice();
       } else if (act === 'check') sec.check();
+      else if (act === 'signout') signOut();
       else if (act === 'group') showGroup(button.dataset.group, button.getAttribute('aria-expanded') !== 'true');
       else if (act === 'jump') {
         const key = button.dataset.group;
@@ -1209,6 +1312,8 @@
     return loadVersion().then((v) => { version = v; });
   }
   async function aboutPage() {
+    const where = doc.getElementById('where');
+    if (where && account.on) where.textContent = 'Erreichbar ist sie nur mit Anmeldung.';
     const line = doc.getElementById('version');
     if (line) line.textContent = version ? version : 'Entwicklungsstand ohne Versionsnummer';
     const holder = doc.getElementById('ofl');
@@ -1225,7 +1330,7 @@
   // ---------- start ----------
   // security has its own request and its own rhythm
   const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
-  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, byName, row, nameLink, mockupNumbers, hrefOf, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
+  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
   render();
   if (PAGE === 'shell') {
     refresh().then(schedule);
@@ -1234,5 +1339,5 @@
     foot.hidden = false;
     bars.place();
   }
-  if (PAGE === 'ueber') needVersion().then(aboutPage);
+  if (PAGE !== 'shell') askAccount().then(() => { if (PAGE === 'ueber') needVersion().then(aboutPage); });
 })();

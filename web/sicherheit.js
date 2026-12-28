@@ -677,16 +677,22 @@ window.ProjektSicherheit = function (H) {
       detail ? copyButton(headline + ' (' + name + ')') : button]);
   }
 
+  /** A collected project has no source code here: what was not searched for is said, never "nothing found". */
+  const searchedOnPc = (p, e) => !!p.herkunft && !(e && e.secrets.stand === 'ok');
+  const ON_PC = 'Schlüssel im Code: wird am PC geprüft.';
   function summary(p, s) {
-    const e = s.e, has = !!e.geprueft;
+    const e = s.e, has = !!e.geprueft, onPc = searchedOnPc(p, e);
+    const own = (texts) => (onPc ? texts.filter((t) => !t.includes('Schlüssel')) : texts);
+    const gaps = own(e.gaps), hints = own(e.hints);
     const scope = [e.pakete || !e.images ? count(e.pakete, 'Paket', 'Pakete') : '', e.images ? count(e.images, 'Image', 'Images') : ''].filter(Boolean).join(', ') + ' angesehen';
     return el('section', { c: 'sum report' + (isStale(s.kind) || S.fail ? ' warnframe' : ''), k: 'sum', a: { 'aria-label': 'Stand der Prüfung' } }, [
       el('div', { c: 'counts', k: 'counts' }, [
         ...GROUPS.map((g) => el('span', { c: 'ct t-' + g + (s.z[g] ? '' : ' zero'), k: g }, [icon(g), el('b', { t: has ? String(s.z[g]) : '–' }), el('span', { t: many[g](s.z[g]) })])),
         el('span', { c: 'seen', k: 'seen', t: has ? scope : 'noch nichts angesehen' })]),
       stateLine(p.ordner, s),
-      e.gaps.length ? el('div', { c: 'gaps', k: 'gaps' }, [el('b', { t: 'Nicht geprüft werden konnte:' }), el('ul', {}, e.gaps.map((g) => el('li', { t: g })))]) : null,
-      e.hints.length ? details(p.ordner + ' hinweise', 'Hinweise (' + e.hints.length + ')', el('ul', {}, e.hints.map((h) => el('li', { t: h }))), 'hints') : null]);
+      onPc ? el('p', { c: 'gaps onpc', k: 'onpc', t: ON_PC }) : null,
+      gaps.length ? el('div', { c: 'gaps', k: 'gaps' }, [el('b', { t: 'Nicht geprüft werden konnte:' }), el('ul', {}, gaps.map((g) => el('li', { t: g })))]) : null,
+      hints.length ? details(p.ordner + ' hinweise', 'Hinweise (' + hints.length + ')', el('ul', {}, hints.map((h) => el('li', { t: h }))), 'hints') : null]);
   }
 
   /** The security page of one project. */
@@ -695,7 +701,7 @@ window.ProjektSicherheit = function (H) {
     if (s.kind === 'loading') return skeleton();
     if (s.kind === 'unread' && !s.e) return [loadProblem()];
     if (s.kind === 'none') {
-      const searched = s.e.secrets.stand === 'ok' ? ' Nach Schlüsseln im Code wurde gesucht, gefunden wurde keiner.' : '';
+      const searched = searchedOnPc(p, s.e) ? ' ' + ON_PC : s.e.secrets.stand === 'ok' ? ' Nach Schlüsseln im Code wurde gesucht, gefunden wurde keiner.' : '';
       return [stateCard('shield', 'Nichts zu prüfen', 'In ' + name + ' gibt es keine Paketliste und kein Container-Image.' + searched)];
     }
     if (!s.e && s.kind === 'gone') return [stateCard('warn', 'Der Prüfdienst ist nicht erreichbar', 'Für ' + name + ' liegt kein Ergebnis vor. Bitte nachsehen, ob der Dienst „pruefer“ läuft.', [checkActs()])];
@@ -748,11 +754,13 @@ window.ProjektSicherheit = function (H) {
       if (s.e && s.e.gaps.length) gaps.push({ p, gaps: s.e.gaps });
     }
     const bad = gone || missing.length > 0 || !!S.fail;
+    const onPc = projects.some((p) => searchedOnPc(p, view(p.ordner).e));
     const title = S.fail ? 'Das Ergebnis konnte nicht neu gelesen werden' : gone ? 'Der Prüfdienst ist nicht erreichbar'
-      : missing.length ? 'Nicht vollständig: ' + count(missing.length, 'Projekt', 'Projekte') : gaps.length ? 'Alle Projekte geprüft, nicht alles war prüfbar' : 'Alle Projekte sind vollständig geprüft';
+      : missing.length ? 'Nicht vollständig: ' + count(missing.length, 'Projekt', 'Projekte') : gaps.length ? 'Alle Projekte geprüft, nicht alles war prüfbar'
+        : onPc ? 'Alle Projekte geprüft. Schlüssel im Code werden am PC gesucht' : 'Alle Projekte sind vollständig geprüft';
     const d = S.data && S.data.letzte;
     // the green sign only if nothing at all was left out
-    const mark = bad ? 'warn' : gaps.length ? 'shield' : 'good';
+    const mark = bad ? 'warn' : gaps.length || onPc ? 'shield' : 'good';
     const chips = missing.map(({ p, text }) => el('li', { k: p.ordner }, [projectChip(p, text)]));
     const more = el('li', { c: 'morebox', k: 'morebox', a: { hidden: '' } }, [el('button', { c: 'btn more-chips', k: 'more', a: { type: 'button', 'data-act': 'missing', 'aria-expanded': String(!!ui.missOpen) } })]);
     return el('section', { c: 'allsum' + (bad ? ' warnframe' : ''), k: 'allsum', a: { 'aria-label': 'Vollständigkeit' } }, [

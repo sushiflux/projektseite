@@ -152,7 +152,7 @@ window.ProjektUebersicht = function (H) {
     return el('div', { c: 'table', k: 'table', a: { role: 'table', 'aria-label': 'Projekte' } }, [rowHead(),
       el('ul', { c: 'tiles v-zeilen', k: 'list', a: { role: 'rowgroup' } }, rest.map((p) => item(p, { role: 'presentation' },
         el('div', { c: 'tile' + marks(p, reason), a: { role: 'row' } }, [
-          el('div', { c: 'cell namecell', k: 'name', a: { role: 'cell' } }, [el('h2', {}, [H.nameLink(p)]), agoNote(p)]),
+          el('div', { c: 'cell namecell', k: 'name', a: { role: 'cell' } }, [el('h2', {}, [H.nameLink(p)]), agoNote(p), H.originNote(p)]),
           ...rowsOf(p).map((node, i) => el('div', { c: 'cell', k: AREAS[i], a: { role: 'cell' } }, [node]))]))))]);
   }
 
@@ -160,7 +160,7 @@ window.ProjektUebersicht = function (H) {
   function tilesView({ rest, reason }) {
     return el('ul', { c: 'tiles v-kacheln', k: 'list', a: { 'aria-label': 'Projekte' } }, rest.map((p) => item(p, {},
       el('article', { c: 'tile' + marks(p, reason) }, [
-        el('div', { c: 'bbrand', k: 'brand' }, [el('h2', {}, [H.nameLink(p)]), agoNote(p), flag(reason.get(p.pfad))]),
+        el('div', { c: 'bbrand', k: 'brand' }, [el('h2', {}, [H.nameLink(p)]), agoNote(p), H.originNote(p), flag(reason.get(p.pfad))]),
         el('div', { c: 'barea', k: 'areas' }, rowsOf(p))]))));
   }
 
@@ -179,7 +179,7 @@ window.ProjektUebersicht = function (H) {
   }
   function lead(p, w) {
     if (!w) return ago(p) ? 'Hier hast du zuletzt gearbeitet.' : 'Hier wartet gerade nichts.';
-    if (w.kind === 'changelog') return 'Eine Liste wartet darauf, dass du sie prüfst.';
+    if (w.kind === 'changelog') return w.atPc ? 'Eine Liste wartet darauf, dass du sie am PC bestätigst.' : 'Eine Liste wartet darauf, dass du sie prüfst.';
     if (w.kind === 'mockups') { const n = openMockups(p); return n === 1 ? 'Ein Mockup wartet auf deine Wahl.' : n + ' Mockups warten auf deine Wahl.'; }
     const n = (figures(p) || {}).dringend;
     return n === 1 ? 'Ein dringender Befund sollte behoben werden.' : n + ' dringende Befunde sollten behoben werden.';
@@ -193,18 +193,20 @@ window.ProjektUebersicht = function (H) {
   }
   function big(p, reason) {
     const w = reason.get(p.pfad);
-    const [to, words] = !w ? (p.roadmap ? ['roadmap/', 'Roadmap ansehen'] : ['', 'Projekt öffnen'])
-      : w.kind === 'sicherheit' ? ['sicherheit/', 'Befund ansehen'] : w.kind === 'changelog' ? ['changelog/', 'Liste prüfen'] : ['mockups/', 'Mockup ansehen'];
+    // what is confirmed on the PC has nothing to open here
+    const open = w && !w.atPc ? w : null;
+    const [to, words] = !open ? (p.roadmap ? ['roadmap/', 'Roadmap ansehen'] : ['', 'Projekt öffnen'])
+      : open.kind === 'sicherheit' ? ['sicherheit/', 'Befund ansehen'] : open.kind === 'changelog' ? ['changelog/', 'Liste prüfen'] : ['mockups/', 'Mockup ansehen'];
     const mark = w ? flag(w) : el('span', { c: 'flag last', k: 'flag', t: ago(p) ? 'zuletzt bearbeitet: ' + ago(p) : 'wartet nichts' });
     return item(p, {}, el('article', { c: 'tile' + marks(p, reason) }, [
-      el('div', { c: 'c-head', k: 'head' }, [el('h3', {}, [H.nameLink(p)]), mark]),
+      el('div', { c: 'c-head', k: 'head' }, [el('h3', {}, [H.nameLink(p)]), mark, H.originNote(p)]),
       el('p', { c: 'c-lead', k: 'lead', t: lead(p, w) }),
       next(p),
       el('div', { c: 'c-rows', k: 'rows' }, rowsOf(p).map((node) => describe(node, p, false))),
-      el('a', { c: 'btn c-go' + (w ? ' pri' : ''), k: 'go', t: words, a: { href: H.hrefOf(p) + to } })]));
+      el('a', { c: 'btn c-go' + (open ? ' pri' : ''), k: 'go', t: words, a: { href: H.hrefOf(p) + to } })]));
   }
   const small = (p, reason) => item(p, {}, el('article', { c: 'tile' + marks(p, reason) }, [
-    el('h3', {}, [H.nameLink(p)]), agoNote(p),
+    el('h3', {}, [H.nameLink(p)]), agoNote(p), H.originNote(p),
     el('div', { c: 'c-grid', k: 'rows' }, rowsOf(p).map((node) => describe(node, p, true)))]));
   const group = (key, text) => el('h2', { c: 'grp', k: 'h-' + key, t: text });
   function firstView({ top, rest, reason }) {

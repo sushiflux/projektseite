@@ -13,3 +13,6 @@
 
 # Generated from version.txt for the about page
 /web/version.json
+
+# Shared key for sending to Unraid, written by projektseite.ps1
+/.secrets/

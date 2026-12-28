@@ -1,0 +1,112 @@
+// The server image as Unraid runs it: first start, sign-in, restart, update, stop, size and memory.
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as h from './hilfen.js';
+
+const daten = () => 'pspt-img-start';
+before(() => { h.bauen(); }, { timeout: 25 * 60_000 });
+after(() => h.aufraeumen());
+
+test('Ohne ADRESSEN beendet sich der Container mit einem klaren Satz und lässt die Daten unberührt', async () => {
+  const v = h.datenordner('leer'), c = h.starte('leer', v, { env: {} });
+  await h.bis(() => !h.zustand(c).Running);
+  assert.equal(h.zustand(c).ExitCode, 1);
+  const log = await h.ausgabe(c);
+  assert.match(log, /Die Projektseite startet nicht:\s*\n- ADRESSEN fehlt/);
+  assert.doesNotMatch(log, /Zentrale bereit|Prüfer bereit/);
+  assert.equal(h.docker('run', '--rm', '--name', 'pspt-img-leer-blick', '--entrypoint', 'sh', '--mount', 'type=volume,source=' + v + ',target=/daten,volume-nocopy', h.IMAGE, '-c', 'ls -A /daten; stat -c %u:%g /daten').trim(), '99:100');
+});
+
+test('PUID und PGID: als root oder als ein anderer Teil startet die Seite nicht', async () => {
+  const v = h.datenordner('puid');
+  for (const [PUID, satz] of [['0', /PUID muss eine Zahl über 0/], ['101', /PUID=101 ist schon/], ['10001', /PUID=10001 ist schon/]]) {
+    const c = h.starte('puid', v, { env: { ADRESSEN: h.HOST, PUID } });
+    await h.bis(() => !h.zustand(c).Running);
+    assert.equal(h.zustand(c).ExitCode, 1, PUID);
+    assert.match(await h.ausgabe(c), satz);
+  }
+});
+
+test('Erster Start auf leerem Datenordner, Anmeldung, Neustart, neuer Container, anderer PUID, Anhalten', async (t) => {
+  const v = h.datenordner('start');
+  let c = h.starte('start', v);
+  await h.bereit(c);
+  let keks;
+
+  await t.test('Sauberes Startlog, gesund, Code im Log', async () => {
+    const log = await h.ausgabe(c);
+    assert.match(log, /Zentrale bereit/);
+    assert.match(log, /Prüfer bereit/);
+    assert.doesNotMatch(log, /\[(alert|emerg|crit|error)\]|Error|EACCES|EROFS|Permission denied|Hinweis: Für/i);
+    assert.ok(await h.code(c));
+    await h.bis(() => h.zustand(c).Health.Status === 'healthy', 40_000, 'gesund');
+  });
+
+  await t.test('Ohne Anmeldung gibt es nichts, mit ihr die Seite; fremde Namen werden abgewiesen', async () => {
+    const zu = h.frage(c, '/', { headers: { Accept: 'text/html' } });
+    assert.equal(zu.status, 302);
+    assert.match(zu.headers.location, /^\/anmelden\/(\?zurueck=|$)/);
+    assert.match(h.frage(c, '/alpha/', { headers: { Accept: 'text/html' } }).headers.location, /^\/anmelden\/\?zurueck=%2Falpha%2F$/);
+    assert.equal(h.frage(c, '/_api/projekte').status, 401);
+    assert.equal(h.frage(c, '/_seite/app.js').status, 401);
+    assert.equal(h.frage(c, '/anmelden/').status, 200);
+    keks = await h.einrichten(c);
+    for (const weg of ['/', '/_api/projekte', '/_seite/app.js', '/_seite/version.json']) assert.equal(h.frage(c, weg, { headers: { Cookie: keks } }).status, 200, weg);
+    assert.match(h.frage(c, '/_seite/version.json', { headers: { Cookie: keks } }).text, /"version":"v[\d.]+ \(<\/>\)"/);
+    assert.equal(h.frage(c, '/', { headers: { Host: 'boese.example', Cookie: keks } }).status, 421);
+    assert.equal(h.anmelden(c, 'falsches Passwort!!').status, 401);
+  });
+
+  await t.test('Neustart behält Konto und Daten', async () => {
+    h.exec(c, 'echo merken > /daten/projekte/.probe', { user: '99:100' });
+    h.docker('restart', c);
+    await h.bereit(c);
+    assert.equal(h.anmelden(c).status, 204);
+    assert.equal(h.frage(c, '/', { headers: { Cookie: keks } }).status, 200, 'die Sitzung gilt weiter');
+    assert.equal(h.exec(c, 'cat /daten/projekte/.probe', { user: '99:100' }).trim(), 'merken');
+  });
+
+  await t.test('Neuer Container auf demselben Datenordner (Update), ohne Nur-Lesen, mit Neustart', async () => {
+    h.docker('rm', '-f', c);
+    c = h.starte('start', v, { nurLesen: false });
+    await h.bereit(c);
+    assert.equal(h.anmelden(c).status, 204);
+    assert.equal((await h.ausgabe(c)).includes('Einrichtungscode'), false);
+    // socket and names are left over in /tmp now
+    h.docker('restart', c);
+    await h.bereit(c);
+    assert.equal(h.anmelden(c).status, 204);
+  });
+
+  await t.test('Geänderter PUID übernimmt alle Ordner samt Inhalt', async () => {
+    h.docker('rm', '-f', c);
+    c = h.starte('start', v, { env: { ADRESSEN: h.HOST, PUID: '1500', PGID: '1500' } });
+    await h.bereit(c);
+    assert.equal(h.anmelden(c).status, 204);
+    assert.equal(h.exec(c, 'stat -c %u:%g /daten /daten/zentrale /daten/projekte', { user: '0' }).trim(), '1500:1500\n1500:1500\n1500:1500');
+    assert.equal(h.exec(c, 'cat /daten/projekte/.probe', { user: '10001:1500' }).trim(), 'merken');
+    assert.equal(h.exec(c, 'stat -c %u:%g /daten/zentrale/konto.json', { user: '1500:1500' }).trim(), '1500:1500');
+  });
+
+  await t.test('Anhalten dauert unter 10 Sekunden und endet ohne Fehler', async () => {
+    const start = Date.now();
+    h.docker('stop', '-t', '10', c);
+    const ms = Date.now() - start;
+    t.diagnostic('Anhalten: ' + ms + ' ms');
+    assert.ok(ms < 10_000, ms + ' ms');
+    assert.equal(h.zustand(c).ExitCode, 0);
+  });
+});
+
+test('Größe des Images und Speicher im Leerlauf', async (t) => {
+  const v = h.datenordner('mass'), c = h.starte('mass', v);
+  await h.bereit(c);
+  await h.warte(8000);
+  const groesse = Number(h.docker('image', 'inspect', h.IMAGE, '--format', '{{.Size}}')) / 1e6;
+  const [speicher] = h.docker('stats', '--no-stream', '--format', '{{.MemUsage}}', c).split(' / ');
+  const rss = h.prozesse(c).filter((p) => p.VmRSS).map((p) => `${p.Cmd.split(' ').slice(0, 3).join(' ')}: ${Math.round(parseInt(p.VmRSS) / 1024)} MB`);
+  t.diagnostic(`Image: ${Math.round(groesse)} MB (ungepackt), Speicher des Containers: ${speicher}`);
+  rss.forEach((z) => t.diagnostic(z));
+  assert.ok(groesse < 800, String(groesse));
+  assert.ok(parseFloat(speicher) < 400 && /MiB/.test(speicher), speicher);
+});

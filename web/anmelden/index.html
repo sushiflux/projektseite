@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anmelden · Projekte</title>
+<link rel="icon" href="/anmelden/zeichen.svg" type="image/svg+xml">
+<link rel="preload" href="/anmelden/schrift.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/anmelden/anmelden.css">
+<link rel="stylesheet" href="/anmelden/feld.css">
+<script src="/anmelden/theme.js"></script>
+<script src="/anmelden/feld.js" defer></script>
+<script src="/anmelden/anmelden.js" defer></script>
+</head>
+<body>
+<svg class="shapes left" viewBox="0 0 1000 1000" preserveAspectRatio="xMinYMax meet" aria-hidden="true" focusable="false"><path d="M-120 1000V680a320 320 0 0 1 640 0V1000H330V680a130 130 0 0 0-260 0V1000z"/></svg>
+<svg class="shapes right" viewBox="0 0 1000 1000" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false"><path d="M760 120a520 520 0 1 1 0 1040a520 520 0 0 1 0-1040zm0 270a250 250 0 1 0 0 500a250 250 0 1 0 0-500z"/><path d="M300 1000a260 260 0 0 1 520 0z"/></svg>
+<main class="column">
+<h1 class="wordmark">Projektseite</h1>
+<p class="claim">Alle deine Projekte an einem Ort.</p>
+<section class="card" id="card" aria-busy="true">
+<div class="cardhead">
+<h2 id="step">Einen Moment</h2>
+<button class="mode" id="mode" type="button" aria-label="Dunkle Ansicht"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/></svg></button>
+</div>
+<form id="form" method="post" novalidate>
+<p class="intro" id="intro">Die Seite wird vorbereitet.</p>
+<input class="off-screen" type="text" name="username" autocomplete="username" value="Projektseite" tabindex="-1" aria-hidden="true" readonly>
+<div class="field" id="f-code" hidden>
+<label for="code">Einrichtungscode</label>
+<input id="code" name="code" type="text" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="code-msg">
+<p class="msg" id="code-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-passwort" hidden>
+<label for="passwort">Passwort</label>
+<div class="inwrap"><input id="passwort" name="password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="passwort-msg">
+<button class="eye" type="button" aria-label="Passwort anzeigen" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12S6 5.5 12 5.5s9.500 6.500 9.500 6.500-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 20L20 4"/></svg></button></div>
+<p class="msg" id="passwort-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-wiederholung" hidden>
+<label for="wiederholung">Passwort wiederholen</label>
+<input id="wiederholung" name="password-repeat" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="wiederholung-msg">
+<p class="msg" id="wiederholung-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-zweiter" hidden>
+<label for="zweiter">Code aus deiner App oder ein Ersatzcode</label>
+<input id="zweiter" name="totp" type="text" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="zweiter-msg">
+<p class="msg" id="zweiter-msg" aria-live="polite"></p>
+</div>
+<button class="btn pri swap" id="go" type="submit" hidden><span class="l1">Anmelden</span><span class="l2" aria-hidden="true"><i class="spin"></i></span></button>
+<button class="btn plain" id="back" type="button" hidden>Zurück</button>
+<button class="btn pri" id="reload" type="button" hidden>Neu laden</button>
+</form>
+<div id="problem"></div>
+</section>
+</main>
+<p class="version" id="version"></p>
+<noscript><p class="noscript">Die Anmeldung braucht JavaScript.</p></noscript>
+</body>
+</html>

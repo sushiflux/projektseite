@@ -13,6 +13,7 @@ import { startMock as createMock, sampleProjects, sampleRoadmap, urgentSecurity,
 import security from './sicherheit.check.mjs';
 import house from './haus.check.mjs';
 import overview from './uebersicht.check.mjs';
+import account from './konto.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -130,7 +131,7 @@ async function inspect(page, label) {
         const ratio = Math.max(0, ...paints.map((ink) => (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05)));
         if (ratio < 3) out.contrast.push((el.className.baseVal || el.className) + ' shape ' + ratio.toFixed(2));
       }
-      if (el.matches('button, a.btn, a.todo, a.back, a.area, a.zl, a.name, a.sg, a.ico, a.house, a.allf, a.pchip, a.src, summary, .vlist a, .crumbs a') && !el.closest('details:not([open]) > :not(summary)')) {
+      if (el.matches('button, a.btn, a.todo, a.back, a.area, a.zl, a.name, a.sg, a.ico, a.house, a.allf, a.pchip, a.src, a.acctl, summary, .vlist a, .crumbs a') && !el.closest('details:not([open]) > :not(summary)')) {
         const box = el.getBoundingClientRect();
         if (box.height < 44 || box.width < 44) out.small.push((words || el.getAttribute('aria-label') || el.className) + ' ' + Math.round(box.width) + 'x' + Math.round(box.height));
       }
@@ -1045,6 +1046,7 @@ const tools = { describe, test, assert, open, startMock, ready, refresh, boxes, 
 security.register(tools);
 house.register(tools);
 overview.register(tools);
+account.register(tools);
 
 describe('sign', { concurrency: true }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];

@@ -127,8 +127,8 @@ test('Programme, die annehmen und schweigen, halten die Seite nicht auf', async 
   for (const slug of ['alpha', 'beta', 'übung']) melden(slug, port, 'a');
   start = Date.now();
   assert.ok((await uebersicht()).every((p) => p.liste === null));
-  const dauer = Date.now() - start;
-  assert.ok(dauer < 3 * ohne + 2000, `${dauer} ms, ohne Dateien ${ohne} ms`);
+  const dauer = Date.now() - start; // the limit in listen.js is 3 seconds for all of them together
+  assert.ok(dauer < 3 * ohne + 4000, `${dauer} ms, ohne Dateien ${ohne} ms`);
 });
 
 test('Gefälschte Anmeldungen: das Programm dahinter wird nie gefragt', async () => {

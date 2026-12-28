@@ -757,3 +757,56 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .run{flex-basis:calc(100% - 60px)}
 .filter{flex-direction:column;width:100%}.filter .sg{justify-items:start;padding:0 18px}.filter .sg[aria-current]::after{inset:0 auto 0 0;width:3px;height:auto}
 }
+
+/* ---- the account group in the head: where there is a sign-in. Name and sign-out share one frame ---- */
+.acct{display:flex;flex:none;align-self:center;margin-right:4px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(179,206,214,.55);height:40px;align-items:center}
+.acctl,.acctx{display:flex;align-items:center;justify-content:center;gap:8px;min-width:48px;height:48px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--plate-ink);font-weight:700;font-size:16px}
+.acctl{border-radius:6px 0 0 6px}
+.acctx{position:relative;padding:0;border-radius:0 6px 6px 0}
+.acctx::before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:1px;background:rgba(179,206,214,.55)}
+.acctl:hover,.acctx:hover{background:var(--plate-2)}
+.acctl[aria-current]{background:linear-gradient(var(--accent),var(--accent)) bottom 4px left/100% 3px no-repeat,var(--plate-2)}
+.acctl:focus-visible,.acctx:focus-visible{outline-offset:-4px}
+@media(max-width:759px){.acctl span{display:none}.acctl{padding:0}}
+/* on a phone the name of a project needs the room; the about page is reached from the account page there */
+@media(max-width:479px){.top .tools .acct~a.ico{display:none}}
+
+/* ---- where a state comes from (a server that collects the projects) ---- */
+.origin{display:flex;align-items:center;gap:5px;min-width:0;color:var(--dim);font-size:15px;line-height:16px}
+.origin span{min-width:0;overflow-wrap:anywhere}
+.origin.warnt,.srchead svg,.source.warnframe .srchead{color:var(--warn)}
+.origin.warnt{font-weight:700}
+.origin svg{width:14px;height:14px}
+.namecell .origin{position:relative;margin-top:-2px}
+.namecell h2:has(~ .origin) .name{min-height:44px}
+.namecell .ago~.origin{margin-top:0}
+.bbrand .origin{display:block;text-align:center}.bbrand .origin svg{display:inline;margin-right:5px;vertical-align:-2px}
+.v-small .origin{padding:0 6px 4px}
+.c-head .origin{width:100%}
+.source{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-bottom:var(--gap);color:var(--dim)}
+.source.warnframe{padding:6px 16px;border:2px dashed var(--warn);border-radius:8px;background:var(--panel)}
+.srchead{display:flex;align-items:center;gap:8px;min-height:32px;font-weight:600}.srchead svg{width:18px;height:18px}
+.source details{flex:1;min-width:200px;color:var(--ink)}.source summary{display:flex;align-items:center;gap:6px;min-height:48px;cursor:pointer}
+.source pre{margin:0 0 8px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.4 ui-monospace,'Cascadia Mono',Consolas,monospace}
+.todo.atpc{background:transparent;box-shadow:inset 0 0 0 1px rgba(155,225,248,.5);color:var(--plate-ink)}
+.pop .todo.atpc{box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink)}
+.todo.atpc .tw{white-space:normal}
+p.atpc{color:var(--accent-ink);font-weight:700}
+.gaps.onpc{color:var(--ink);font-weight:600}
+@media(min-width:2200px){.origin{font-size:18px;line-height:20px}}
+
+/* ---- the account page ---- */
+.konto form{display:flex;flex-direction:column;gap:8px;align-items:stretch;max-width:520px}
+.konto .btn{align-self:flex-start}
+.konto .acts{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;margin:0}
+.konto .done{min-height:46px;color:var(--ink);font-weight:700}
+.konto .lead b{font-size:24px;font-weight:700}
+.zfsetup,.zfcodes{display:flex;flex-direction:column;gap:10px}
+.qr svg{width:min(260px,100%);height:auto;aspect-ratio:1;border-radius:6px}
+.secret{font:700 18px/1.5 ui-monospace,'Cascadia Mono',Consolas,monospace;overflow-wrap:anywhere;user-select:all}
+.codes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,196px),1fr));gap:6px}
+.codes li{padding:8px 10px;border:1px solid var(--line);border-radius:6px;font:700 16px/1.3 ui-monospace,'Cascadia Mono',Consolas,monospace;user-select:all;overflow-wrap:anywhere}
+.nokonto{padding:24px;font-weight:700}
+.konto .spin{display:block;width:20px;height:20px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%}
+.konto .swap.busy .l1{visibility:hidden}.konto .swap.busy .l2{visibility:visible}
+#f-zfcode .msg{min-height:41px}

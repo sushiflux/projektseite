@@ -174,6 +174,8 @@ async function bibliotheken(p, d, dringlich) {
 
 /** Passwords and keys. When this fails the last result stays, and the failure is said. */
 async function geheimes(p, d, { quelle, alt }) {
+  // switched off: the result says nothing about keys, the page then tells that they are searched on the PC
+  if (!d.geheimnisse) return null;
   try {
     const g = await d.geheimnisse.pruefe(quelle, p.ordner);
     if (g.stand === 'ok') p.hinweise.push('Passwörter und Schlüssel: Gesucht wird in den Dateien, die Git kennt, nicht in ihrer Vergangenheit.');
@@ -231,9 +233,9 @@ export async function pruefeProjekt(p, d, eigene, woher) {
   const geheimnisse = await geheimes(p, d, woher);
   if (!p.pruefbar) {
     // without packages there is nothing to check, unless a password turned up
-    const da = geheimnisse.funde.length > 0;
+    const da = !!geheimnisse?.funde.length;
     return { stand: da ? 'ok' : 'nichts', geprueft: jetzt(), fehler: null, luecken_im_blick: da ? saetze(p.luecken) : [], hinweise: saetze(da ? p.hinweise : [...p.luecken, ...p.hinweise]), umfang: { pakete: 0, images: 0 },
-      zahlen: zahlen([], geheimnisse.funde), funde: [], geheimnisse, lizenzen: { stand: 'nichts', geprueft: 0, funde: [] } };
+      zahlen: zahlen([], geheimnisse?.funde ?? []), funde: [], geheimnisse, lizenzen: { stand: 'nichts', geprueft: 0, funde: [] } };
   }
   const dringlich = await d.dringlichkeit(), amt = await d.bsi();
   p.luecken.push(...dringlich.luecken);
@@ -243,5 +245,5 @@ export async function pruefeProjekt(p, d, eigene, woher) {
   const funde = sortiert([...a.funde, ...k.funde, ...b.funde, ...c, ...await laufzeiten(p, d)]), lizenzen = await lizenzliste(p, d, eigene);
   for (const f of funde) for (const m of f.meldungen) { const w = m.cve ? amt.zu(m.cve) : null; m.bsi = w ? { id: w.id, titel: kurz(w.titel), stufe: w.stufe } : null; }
   if (funde.length > GRENZEN.funde) p.luecken.push(`Nur die ersten ${GRENZEN.funde} von ${funde.length} Funden werden gezeigt.`);
-  return { stand: 'ok', geprueft: jetzt(), fehler: null, luecken_im_blick: saetze(p.luecken), hinweise: saetze(p.hinweise), umfang: { pakete: a.anzahl + k.anzahl, images: b.anzahl }, zahlen: zahlen(funde, geheimnisse.funde), funde: funde.slice(0, GRENZEN.funde), geheimnisse, lizenzen };
+  return { stand: 'ok', geprueft: jetzt(), fehler: null, luecken_im_blick: saetze(p.luecken), hinweise: saetze(p.hinweise), umfang: { pakete: a.anzahl + k.anzahl, images: b.anzahl }, zahlen: zahlen(funde, geheimnisse?.funde ?? []), funde: funde.slice(0, GRENZEN.funde), geheimnisse, lizenzen };
 }

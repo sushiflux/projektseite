@@ -1,0 +1,81 @@
+# Builds the server image and pushes it to the registry, only for a version tag. The channel comes from the tag's ending
+# (-nightly, -beta, none for a release); a line "platform: ..." in the tag's message without unraid, docker or all skips it.
+name: Image
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: image-${{ github.ref }}
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+
+      - name: Kanal, Ziel und Version bestimmen
+        id: stand
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          # checkout turns an annotated tag into a plain one, so its message is fetched again
+          git fetch --force --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
+          ziele=$(git tag -l --format='%(contents)' "$TAG" | sed -n 's/^platform:[[:space:]]*//p' | tr -d ' \r' | head -n 1)
+          case ",${ziele:-all}," in
+            *,all,*|*,unraid,*|*,docker,*) bauen=ja ;;
+            *) bauen=nein ;;
+          esac
+          case "$TAG" in
+            *-nightly) kanal=nightly; soll="$(sed -n 2p version.txt | tr -d '\r')-nightly"; weitere="nightly" ;;
+            *-beta) kanal=beta; soll="$(sed -n 2p version.txt | tr -d '\r')-beta"; weitere="beta" ;;
+            *-*) echo "Unbekannte Endung im Tag $TAG" >&2; exit 1 ;;
+            *) kanal=release; soll="$(sed -n 1p version.txt | tr -d '\r')"; weitere="latest beta nightly" ;;
+          esac
+          # an old version must never be carried over to a new commit
+          [ "${soll#v}" = "${TAG#v}" ] || { echo "Der Tag $TAG passt nicht zu version.txt ($soll)" >&2; exit 1; }
+          bild=ghcr.io/sushiflux/projektseite
+          {
+            echo "bauen=$bauen"
+            echo "kanal=$kanal"
+            echo "zeit=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo 'marken<<ENDE'
+            for m in "$TAG" $weitere; do echo "$bild:$m"; done
+            echo 'ENDE'
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.stand.outputs.bauen == 'ja'
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.stand.outputs.bauen == 'ja'
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.stand.outputs.bauen == 'ja'
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.stand.outputs.marken }}
+          build-args: |
+            KANAL=${{ steps.stand.outputs.kanal }}
+            VERSION=${{ github.ref_name }}
+            REVISION=${{ github.sha }}
+            CREATED=${{ steps.stand.outputs.zeit }}
+          # attestations would carry the whole event, including the pusher's mail address, into a public image
+          provenance: false
+          sbom: false

@@ -14,9 +14,9 @@ const found = existsSync(source) && /const SEITE_CSP = "([^"]+)"/.exec(readFileS
 export const CSP = found ? found[1]
   : "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// mockup pages have their own, looser policy; it is read from the server's configuration as well
-const conf = join(root, 'server', 'nginx.conf');
-const mockupRule = existsSync(conf) && /map \$uri \$regel_mockup \{[^}]*?\n\s*default "([^"]+)";/.exec(readFileSync(conf, 'utf8'));
+// mockup pages have their own, looser policy; it is read from the server's configuration as well, wherever its part lies
+const mockupRule = [join(root, 'server', 'teile', 'grund.conf'), join(root, 'server', 'nginx.conf')].filter((f) => existsSync(f))
+  .map((f) => /map \$uri \$regel_mockup \{[^}]*?\n\s*default "([^"]+)";/.exec(readFileSync(f, 'utf8'))).find(Boolean);
 export const MOCKUP_CSP = mockupRule ? mockupRule[1]
   : "default-src 'none'; script-src 'self' 'unsafe-inline' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-modals";
 
@@ -154,6 +154,21 @@ export function brands(projects, kinds) {
   return { projects: list, files };
 }
 
+/** An account as the server of a container has it. */
+export const sampleAccount = (extra) => ({ eingerichtet: true, angemeldet: true, zweiter: false, passwort: 'ein langes passwort', code: '123456', einrichtung: 'ABCD-EFGH-IJKL-MNOP', warten: 0, bodies: [], ...extra });
+/** Where the states of the sample projects come from: fresh, quiet for long, failed, and unknown. */
+export function sampleOrigin() {
+  const from = (quelle, hours, extra) => ({ quelle, stand: ago(hours), geprueft: ago(0.02), fehler: null, ...extra });
+  return {
+    apfelkiste: from('pc', 0.04),
+    'bergblick-verwaltungsportal': from('github', 80),
+    'müller': from('github', 30, { geprueft: ago(30) }),
+    nordlicht: from('pc', 3, { fehler: 'GitHub antwortet nicht (Fehler 502 beim Lesen von CHANGELOG.md).' }),
+    sternwarte: from('github', 0.5),
+    zeitwerk: from('pc', 26, { geprueft: ago(26) }),
+  };
+}
+
 /** Without anything urgent, so the head of the overview holds only lists and mockups. */
 export function sampleSecurity() {
   return securityOf({
@@ -200,22 +215,43 @@ addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e
  * Starts the mock. state (all optional, may be changed at any time):
  * projects, versions, open { slug: {kanal, zeilen} }, fail 'folder' | 'http' | null, failChangelog, down, version,
  * security (answer of /_api/sicherheit), secFail (a status, 'text' or 'hang'), checkStatus (of the start of a check),
- * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale), zentraleFrom (a generated one).
+ * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale), zentraleFrom (a generated one),
+ * konto (null: as on the PC, without any account; else see sampleAccount), herkunft { slug: {quelle, stand, …} },
+ * asked (every request below /_api/konto/).
  */
 export async function startMock(initial = {}) {
   const state = { projects: sampleProjects(), versions: sampleVersions(), open: {}, fail: null, failChangelog: false, down: false, version: 'v2026.12.1.0.1',
-    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, files: {}, pictures: [], ...initial };
+    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, files: {}, pictures: [],
+    konto: null, herkunft: null, asked: [], ...initial };
   const send = (res, status, type, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
     res.end(body);
   };
   const json = (res, status, value) => send(res, status, TYPES['.json'], JSON.stringify(value));
-  const projects = () => state.projects.map((p) => ({ ...p, liste: state.open[decodeURIComponent(p.pfad)] || null }));
+  const projects = () => state.projects.map((p) => ({ ...p, liste: state.open[decodeURIComponent(p.pfad)] || null,
+    ...(state.herkunft ? { herkunft: state.herkunft[decodeURIComponent(p.pfad)] || null } : {}) }));
+  const anmelden = join(web, 'anmelden');
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://mock');
     let path;
     try { path = decodeURIComponent(url.pathname); } catch { send(res, 404, 'text/plain', 'Nicht gefunden.'); return; }
+
+    if (path.startsWith('/_api/konto/')) {
+      const name = path.slice('/_api/konto/'.length);
+      state.asked.push(name);
+      if (!state.konto) return send(res, 404, 'text/plain', 'Nicht gefunden.');
+      return account(state.konto, name, req, res);
+    }
+    if (path === '/anmelden/version.json') {
+      return state.version ? json(res, 200, { version: state.version }) : send(res, 404, 'text/plain', 'Nicht gefunden.');
+    }
+    if (path === '/anmelden/' || path.startsWith('/anmelden/')) {
+      const file = normalize(join(anmelden, path.slice('/anmelden/'.length) || 'index.html'));
+      if (!file.startsWith(anmelden) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
+      const type = TYPES[extname(file)] || 'application/octet-stream';
+      return send(res, 200, type, readFileSync(file), type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {});
+    }
 
     if (path.startsWith('/_api/')) {
       if (state.down) { req.socket.destroy(); return; }
@@ -281,12 +317,61 @@ export async function startMock(initial = {}) {
     }
     if (state.zentrale && rest === '/mockups/') return send(res, 200, TYPES['.html'], ZENTRALE, { 'Content-Security-Policy': MOCKUP_CSP });
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
-    if (rest === '/changelog/' && p && p.liste) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Changelog prüfen</title><h1 id="stub">Changelog prüfen</h1>');
+    // a server collects the projects: it has no list to open, only the versions
+    if (rest === '/changelog/' && p && p.liste && !p.herkunft) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Changelog prüfen</title><h1 id="stub">Changelog prüfen</h1>');
     if (rest === '/roadmap/') return shell(p && p.roadmap ? 200 : 404);
     if (rest !== '/' && rest !== '/changelog/' && rest !== '/sicherheit/') return send(res, 404, 'text/plain', 'Nicht gefunden.');
     const onlyChecked = rest === '/sicherheit/' && Object.keys(state.security.projekte || {}).some((n) => n.toLowerCase() === m[1]);
     return shell(p || onlyChecked ? 200 : 404);
   });
+
+  /** The answers of the account service, in the shapes of the real one. */
+  function account(k, name, req, res) {
+    const no = (status, fehler, text, more) => json(res, status, { fehler, text, ...more });
+    const done = () => { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); };
+    if (name === 'stand') {
+      return json(res, 200, { eingerichtet: k.eingerichtet, angemeldet: k.angemeldet, zweiter: k.angemeldet && k.zweiter, regeln: { laenge: 12 } });
+    }
+    if (req.method !== 'POST') return no(405, 'anfrage', 'Diese Adresse nimmt nur POST an.');
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return no(415, 'anfrage', 'Diese Adresse nimmt nur JSON an.');
+    if (req.headers.origin !== 'http://' + req.headers.host) return no(403, 'herkunft', 'Fremde Herkunft.');
+    let text = '';
+    req.setEncoding('utf8');
+    req.on('data', (part) => { text += part; });
+    req.on('end', () => {
+      const body = JSON.parse(text);
+      k.bodies.push({ name, body });
+      if (k.warten) return no(429, 'warten', 'Zu viele Versuche. Bitte warte kurz.', { warten: k.warten });
+      const wrong = () => no(401, 'anmeldung', 'Die Anmeldung hat nicht geklappt. Bitte prüfe deine Eingabe.');
+      const code = (value) => (value === k.code ? '' : value ? 'Der Code stimmt nicht oder wurde schon benutzt.' : 'Bitte gib den Code aus deiner Authenticator-App ein.');
+      if (name === 'einrichten') {
+        if (body.code !== k.einrichtung) return no(400, 'code', 'Der Einrichtungscode stimmt nicht. Er steht im Log des Containers.');
+        Object.assign(k, { eingerichtet: true, angemeldet: true, passwort: body.passwort });
+        return done();
+      }
+      if (name === 'anmelden') {
+        if (body.passwort !== k.passwort) return wrong();
+        if (k.zweiter && code(body.zweiter)) return no(401, 'zweiter', code(body.zweiter));
+        k.angemeldet = true;
+        return done();
+      }
+      if (name === 'abmelden') { k.angemeldet = false; return done(); }
+      if (!k.angemeldet) return no(401, 'sitzung', 'Bitte melde dich an.');
+      const given = name === 'passwort' ? body.alt : body.passwort;
+      if (given !== k.passwort) return wrong();
+      if (name === 'zweiter/beginnen') return json(res, 200, { geheimnis: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', adresse: 'otpauth://totp/Projektseite%3Aexample.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Projektseite&algorithm=SHA1&digits=6&period=30' });
+      if (name === 'zweiter/bestaetigen') {
+        if (body.zweiter !== k.code) return no(400, 'zweiter', 'Der Code stimmt nicht. Bitte prüfe auch die Uhrzeit des Handys.');
+        k.zweiter = true;
+        return json(res, 200, { ersatz: Array.from({ length: 10 }, (x, i) => 'ABCD-EFGH-IJKL-MNO' + 'PQRSTUVWXY'[i]) });
+      }
+      if (k.zweiter && code(body.zweiter)) return no(401, 'zweiter', code(body.zweiter));
+      if (name === 'zweiter/aus') { k.zweiter = false; return done(); }
+      if (name === 'passwort') { k.passwort = body.neu; return done(); }
+      return no(404, 'adresse', 'Nicht gefunden.');
+    });
+    return undefined;
+  }
 
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   const address = `http://127.0.0.1:${server.address().port}`;

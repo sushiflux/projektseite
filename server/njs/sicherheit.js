@@ -1,8 +1,8 @@
 // Result of the checker: read from its volume, every field checked, and only passed on through /_api/sicherheit.
 import fs from 'fs';
+import betrieb from './betrieb.js';
 
 const ORDNER = '/ergebnis';
-const PRUEFER = 'http://pruefer:8080';
 const MAX_DATEI = 4 * 1024 * 1024; // the container has 64 MB
 const ALT = 48 * 3600 * 1000;
 const FRIST = 3000; // ms; reading all projects can keep the only worker busy for over a second
@@ -126,7 +126,7 @@ const pruefbar = (p) => !!p && p.stand !== 'nichts';
 async function frage(weg, einstellung) {
   let uhr; // a running timer keeps the connection busy, the next request on it would wait for its end
   const frist = new Promise((fertig) => { uhr = setTimeout(() => { uhr = null; fertig(null); }, FRIST); });
-  try { return await Promise.race([ngx.fetch(PRUEFER + weg, einstellung), frist]); } catch (fehler) { return null; } finally { if (uhr !== null) clearTimeout(uhr); } // clearing one that has fired kills the worker
+  try { return await Promise.race([ngx.fetch(betrieb.pruefer() + weg, einstellung), frist]); } catch (fehler) { return null; } finally { if (uhr !== null) clearTimeout(uhr); } // clearing one that has fired kills the worker
 }
 
 /** true while a check runs, false when not, null when the checker does not answer. */

@@ -1,0 +1,50 @@
+/* The sign-in page: one centred column on a petrol ground that is the same in light and dark. It stands alone, without
+   the styles of the other pages, because only its own folder is reachable without a session. */
+@font-face{font-family:'Sofia Sans Semi Condensed';font-weight:1 1000;font-display:block;src:url(schrift.woff2) format('woff2')}
+:root{--panel:#fff;--ink:#0b2026;--dim:#4a606a;--line:#d3dde0;--edge:#6d868f;--accent-ink:#065f7d;--focus:#0a7ea4;--warn:#8f4a1c;--urgent-ink:#a2201a}
+:root[data-m=dark]{--panel:#122d37;--ink:#e8f3f6;--dim:#a6bfc8;--line:#2f515d;--edge:#71919b;--accent-ink:#9be1f8;--focus:#9be1f8;--warn:#e9b58c;--urgent-ink:#ffa79e}
+*,*::before,*::after{box-sizing:border-box}
+html{color-scheme:light;scrollbar-width:none;background:#0a2c37;-webkit-text-size-adjust:100%}html[data-m=dark]{color-scheme:dark}html::-webkit-scrollbar{display:none}
+body{position:relative;display:flex;flex-direction:column;min-height:100vh;margin:0;overflow-x:hidden;font:400 17px/1.35 'Sofia Sans Semi Condensed',Bahnschrift,'Segoe UI',sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;
+background:radial-gradient(70% 55% at 50% 0,rgba(58,160,190,.45) 0,rgba(58,160,190,.12) 55%,transparent 100%),linear-gradient(180deg,#104554,#0a2c37 55%,#061c24)}
+h1,h2,p{margin:0;font:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.off-screen{position:fixed;left:-9999px;top:0;opacity:0}
+.shapes{position:fixed;bottom:0;z-index:0;width:min(62vw,96vh);height:min(62vw,96vh);pointer-events:none;fill:rgba(155,225,248,.055);stroke:rgba(155,225,248,.14);stroke-width:1.25}
+.shapes path{vector-effect:non-scaling-stroke}
+.shapes.right{right:0}.shapes.left{left:0;width:min(40vw,62vh);height:min(40vw,62vh)}
+/* the top of the column is fixed by the height of the usual form: a message or a further step only grows downward */
+.column{position:relative;z-index:1;width:min(440px,100%);margin:0 auto;padding:max(24px,calc(50vh - 270px)) 16px 24px;text-align:center}
+.wordmark{color:#f3f9fb;font-size:46px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+.wordmark::after{content:'';display:block;width:56px;height:3px;margin:12px auto 0;background:#9be1f8}
+.claim{margin:12px 0 22px;color:#cbe3ea;font-size:19px}
+.card{padding:8px 22px 22px;border-radius:8px;background:color-mix(in srgb,var(--panel) 96%,transparent);box-shadow:0 0 0 1px rgba(155,225,248,.16),0 30px 60px -28px rgba(0,0,0,.8);text-align:left;backdrop-filter:blur(14px)}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px}
+.cardhead h2{font-size:23px;font-weight:700}
+.mode{display:grid;place-items:center;flex:none;width:48px;height:48px;margin-right:-12px;padding:0;border:0;border-radius:6px;background:none;color:var(--ink);cursor:pointer}
+.mode svg,.eye svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:square}
+.mode svg{width:22px;height:22px}.mode .sun,:root[data-m=dark] .mode .moon{display:none}:root[data-m=dark] .mode .sun{display:block}
+form{display:flex;flex-direction:column;gap:6px}
+.intro{margin-bottom:8px;color:var(--dim)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:48px;min-height:48px;padding:0 18px;border:1px solid var(--edge);border-radius:6px;background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{border-color:var(--accent-ink);background:var(--accent-ink);color:var(--panel)}
+.btn.pri:hover{background:color-mix(in oklab,var(--accent-ink),var(--ink) 18%)}
+.btn.plain{border-color:transparent}
+form>.btn{width:100%;margin-top:4px;font-size:18px}
+.btn[aria-disabled=true]{cursor:default;opacity:.65}
+.swap{display:inline-grid;align-content:center;justify-items:center}.swap>span{grid-area:1/1}.swap .l2{visibility:hidden}
+.swap.done .l1,.swap.busy .l1{visibility:hidden}.swap.done .l2,.swap.busy .l2{visibility:visible}
+.problembox .btn{font-size:16px}
+.spin{display:block;width:20px;height:20px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:turn 1s linear infinite}@keyframes turn{to{rotate:360deg}}
+.version{position:relative;z-index:1;margin-top:auto;padding:8px 16px 16px;color:#b3ced6;font-size:15px;text-align:center;min-height:45px}
+.noscript{position:relative;z-index:1;padding:16px;color:#fff;text-align:center}
+@media(min-width:2200px){
+body{font-size:20px}.column{width:560px;padding-top:max(24px,calc(50vh - 340px))}
+.wordmark{font-size:62px}.claim{font-size:24px}.cardhead h2{font-size:28px}.field input{min-height:56px;font-size:21px}.eye{height:56px}form>.btn{min-height:56px;font-size:21px}.field .msg{font-size:18px;min-height:25px}
+}
+@media(max-width:479px){.wordmark{font-size:40px}.card{padding-inline:18px}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+/* what the server says about a code can take two lines */
+#f-code .msg,#f-zweiter .msg{min-height:41px}

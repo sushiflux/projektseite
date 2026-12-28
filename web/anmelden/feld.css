@@ -1,0 +1,20 @@
+/* Fields, buttons and the box for a problem, shared by the sign-in page and the account page. The colours come from the
+   page that loads this file. */
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label{font-weight:700}
+.inwrap{position:relative;display:flex}
+.field input{width:100%;min-width:0;min-height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:18px}
+.field input[aria-invalid=true]{border-color:var(--urgent-ink);box-shadow:inset 0 0 0 1px var(--urgent-ink)}
+.inwrap input{padding-right:52px}
+.eye{position:absolute;top:0;right:0;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
+.eye svg{width:22px;height:22px}.eye[aria-pressed=true]{color:var(--accent-ink)}
+.eye[aria-pressed=false] .off{display:none}
+/* the line of a message keeps its room, so nothing below moves when it comes */
+.field .msg{min-height:21px;color:var(--urgent-ink);font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.problembox{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:14px;padding:10px 14px 12px;border:2px solid var(--warn);border-radius:6px;background:var(--panel);text-align:left}
+.problembox .phead{font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.problembox details{align-self:stretch}
+.problembox summary{display:flex;align-items:center;min-height:48px;color:var(--accent-ink);font-weight:600;cursor:pointer}
+.problembox pre{margin:0 0 8px;font:15px/1.4 ui-monospace,'Cascadia Mono',Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+/* the eye of the page does this job; a second one of the browser would stand beside it */
+.field input::-ms-reveal{display:none}
