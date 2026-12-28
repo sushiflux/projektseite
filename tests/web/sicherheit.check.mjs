@@ -1,0 +1,648 @@
+// Headless checks of everything security: the fourth row, the head, the check button, the security page of a project
+// and the page across all projects. Runs as part of check.mjs, which hands over its helpers.
+import { sampleProjects, sampleSecurity, urgentSecurity, securityOf, checked, finding, report, ago } from './mock.mjs';
+
+const clone = (data) => structuredClone(data);
+const later = (data) => ({ ...data, letzte: ago(0), pruefer: 'bereit' });
+
+/** A whole check run on the page that is open: it starts, finds something, fails and loses its service. Nothing moves. */
+async function still(page, mock, { boxes, refresh, inspect, selector, label }) {
+  const { default: assert } = await import('node:assert/strict');
+  const calm = await boxes(page, selector);
+  const base = mock.state.security;
+  const show = async (data, running) => {
+    mock.state.security = data;
+    await refresh(page);
+    await page.waitForFunction((r) => !!document.querySelector('.chk .when.going') === r, running);
+  };
+  await show({ ...clone(base), pruefer: 'laeuft' }, true);
+  assert.deepEqual(await boxes(page, selector), calm, label + ': moved when a check started');
+  await inspect(page, label + ' running');
+  const found = later(clone(base));
+  found.projekte.Sternwarte = checked([finding('dringend', 'foto-kit'), finding('luecke', 'zip-lesen'), finding('update', 'React')]);
+  await show(found, false);
+  await page.waitForTimeout(50);
+  assert.deepEqual(await boxes(page, selector), calm, label + ': moved when a check found something');
+  const broken = later(clone(base));
+  broken.projekte.Apfelkiste = { ...broken.projekte.Apfelkiste, stand: 'fehler', fehler: 'Die Images konnten nicht gelesen werden.' };
+  broken.projekte.Zeitwerk = { ...broken.projekte.Zeitwerk, alt: true, geprueft: ago(100) };
+  await show(broken, false);
+  await page.waitForTimeout(50);
+  assert.deepEqual(await boxes(page, selector), calm, label + ': moved when a check failed');
+  await inspect(page, label + ' failed');
+  await show({ ...clone(base), pruefer: 'weg' }, false);
+  await page.waitForTimeout(50);
+  assert.deepEqual(await boxes(page, selector), calm, label + ': moved when the checking service went away');
+  await inspect(page, label + ' service away');
+  await show(base, false);
+}
+
+function register({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot }) {
+  const rows = (page) => page.$$eval('.tiles .tile', (tiles) => Object.fromEntries(tiles.map((t) => {
+    const row = t.querySelector('[data-row="sicherheit"]');
+    return [t.querySelector('.nm').textContent, {
+      link: row.getAttribute('href'), note: row.querySelector('small')?.textContent || '',
+      words: [...row.querySelectorAll('.w, .minus')].map((e) => e.textContent),
+      parts: [...row.querySelectorAll('.shares i')].map((e) => e.className),
+      bar: row.querySelector('.shares')?.className || '',
+    }];
+  })));
+  const openPage = async (state, path, options) => {
+    const mock = await startMock(state);
+    const v = await open(mock, options);
+    v.page.on('dialog', (d) => { v.problems.push('dialog: ' + d.message()); d.dismiss(); });
+    await v.go(path);
+    await ready(v.page);
+    return { mock, v, page: v.page };
+  };
+  const finish = async ({ mock, v }, ignore) => {
+    assert.deepEqual(ignore ? v.problems.filter((p) => !ignore.test(p)) : v.problems, []);
+    await v.done();
+    await mock.close();
+  };
+
+  describe('security: rows and head', { concurrency: true }, () => {
+    test('the fourth row of a tile in every state, and only a full result says that all is well', async () => {
+      const security = urgentSecurity();
+      const t = await openPage({ security }, '/');
+      const { page, mock } = t;
+      let got = await rows(page);
+      assert.deepEqual(got.Apfelkiste.words, ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      assert.deepEqual(got.Apfelkiste.parts, ['k-dringend', 'k-luecke', 'k-ende', 'k-update']);
+      assert.equal(got.Apfelkiste.link, '/apfelkiste/sicherheit/');
+      assert.deepEqual(got['Bergblick-Verwaltungsportal'].words, ['Alles gut, nichts gefunden']);
+      assert.deepEqual(got['Bergblick-Verwaltungsportal'].parts, ['k-good']);
+      assert.deepEqual(got['Müller'].words, ['Prüfung gescheitert']);
+      assert.match(got['Müller'].note, /^Stand \d\d\.\d\d\.$/);
+      assert.match(got['Müller'].bar, /stale/);
+      assert.deepEqual(got.Nordlicht.words, ['Noch nie geprüft']);
+      assert.match(got.Nordlicht.bar, /empty/);
+      assert.deepEqual(got['Probe;P'], { link: null, note: '', words: ['–'], parts: [], bar: '' });
+      assert.equal(got.Sternwarte.note, 'vor 5 Tagen');
+      assert.deepEqual(got.Sternwarte.words, ['0 dringend', '1 Lücke']);
+      assert.match(got.Sternwarte.bar, /stale/);
+      assert.deepEqual(got.Zeitwerk.words, ['1 dringend', '1 Update']);
+
+      // an old or failed result without findings never reads as fine
+      mock.state.security = securityOf({ Apfelkiste: checked([], { alt: true, geprueft: ago(100) }), 'Bergblick-Verwaltungsportal': checked([], { stand: 'fehler', geprueft: null }),
+        'Müller': checked([], { stand: 'etwas Neues' }), Zeitwerk: checked([], { stand: 'fehler' }) });
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.tiles [data-row="sicherheit"]').textContent.includes('veraltet'));
+      got = await rows(page);
+      assert.deepEqual(got.Apfelkiste.words, ['Stand veraltet']);
+      assert.deepEqual(got['Bergblick-Verwaltungsportal'], { link: '/bergblick-verwaltungsportal/sicherheit/', note: 'noch nie gelungen', words: ['Prüfung gescheitert'], parts: ['k-update'], bar: 'shares stale' });
+      assert.deepEqual(got['Müller'].words, ['Prüfung gescheitert']);
+      assert.doesNotMatch(await page.textContent('.tiles'), /Alles gut/);
+
+      // the service is away
+      mock.state.security = { ...sampleSecurity(), pruefer: 'weg' };
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.chk .when').textContent === 'Prüfer nicht erreichbar');
+      got = await rows(page);
+      assert.deepEqual(got['Bergblick-Verwaltungsportal'].words, ['Prüfer nicht erreichbar']);
+      assert.doesNotMatch(await page.textContent('.tiles'), /Alles gut/);
+
+      // while a check runs the bars are grey, the words stay
+      mock.state.security = { ...urgentSecurity(), pruefer: 'laeuft' };
+      await refresh(page);
+      await page.waitForSelector('.chk .when.going');
+      got = await rows(page);
+      assert.deepEqual(got.Apfelkiste.parts, ['k-run']);
+      assert.deepEqual(got.Apfelkiste.words, ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      await finish(t);
+    });
+
+    for (const width of [360, 390, 1440, 1920]) {
+      test(`parts that could not be checked: never „Alles gut“, and nothing moves, ${width} px`, async () => {
+        const names = sampleProjects().map((p) => p.ordner);
+        const results = (gaps) => securityOf(Object.fromEntries(names.map((n) => [n, n === 'Zeitwerk'
+          ? checked([finding('dringend', 'foto-kit'), finding('update', 'React')], { luecken_im_blick: gaps })
+          : checked([], { luecken_im_blick: gaps })])));
+        const t = await openPage({ security: results([]) }, '/', { width });
+        const { page, mock, v } = t;
+        const sizes = () => boxes(page, '.tiles .tile, .tiles .zl, .tiles .zt, .tiles .viz');
+        const full = await sizes();
+        assert.match(await page.textContent('.tiles'), /Alles gut/);
+        mock.state.security = results(['Indirekt benutzte .NET-Pakete sind nicht geprüft.']);
+        await refresh(page);
+        await page.waitForFunction(() => document.querySelector('.tiles').textContent.includes('teils ungeprüft'));
+        assert.deepEqual(await sizes(), full, 'the note moved something');
+        const got = await rows(page);
+        assert.deepEqual([got.Apfelkiste.words, got.Apfelkiste.note, got.Apfelkiste.parts], [['Nichts gefunden'], 'teils ungeprüft', ['k-part']]);
+        assert.deepEqual([got.Zeitwerk.words, got.Zeitwerk.note], [['1 dringend', '1 Update'], 'teils ungeprüft']);
+        assert.doesNotMatch(await page.textContent('.tiles'), /Alles gut/);
+        assert.equal(await page.locator('.tiles [data-row="sicherheit"] :is(.i-good, .k-good, .fine, .warnt)').count(), 0);
+        const label = (name) => page.locator('.tiles .tile', { has: page.locator('.nm', { hasText: name }) }).locator('[data-row="sicherheit"]').getAttribute('aria-label');
+        assert.match(await label('Apfelkiste'), /^Sicherheit: Nichts gefunden, teils ungeprüft, geprüft (heute|gestern)\. Der Grund steht auf der Sicherheitsseite\.$/);
+        assert.match(await label('Zeitwerk'), /^Sicherheit: 1 dringend, 1 Update, teils ungeprüft, /);
+        await inspect(page, 'partly checked ' + width); await shot(page, width + '-light-partial');
+
+        // the page of the project and its security page
+        await v.go('/apfelkiste/');
+        await ready(page);
+        const card = page.locator('main .area-sicherheit');
+        assert.deepEqual(await card.locator('.w').allTextContents(), ['Nichts gefunden']);
+        assert.equal(await card.locator('small').textContent(), 'teils ungeprüft');
+        assert.match(await card.getAttribute('aria-label'), /teils ungeprüft/);
+        assert.equal(await page.locator('main :is(.i-good, .k-good, .fine)').count(), 0);
+        await inspect(page, 'partly checked project ' + width);
+        await v.go('/apfelkiste/sicherheit/');
+        await ready(page);
+        assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
+        assert.match(await page.textContent('.sstate p'), /nicht geprüft werden/);
+        assert.match(await page.textContent('.gaps'), /Indirekt benutzte \.NET-Pakete/);
+        assert.equal(await page.locator('main :is(.i-good, .fine)').count(), 0);
+        await inspect(page, 'partly checked security ' + width);
+
+        // across all projects, with and without findings
+        await v.go('/sicherheit/');
+        await ready(page);
+        assert.equal(await page.textContent('.allsum h2'), 'Alle Projekte geprüft, nicht alles war prüfbar');
+        assert.equal(await page.locator('.allsum .i-good').count(), 0);
+        await inspect(page, 'partly checked all ' + width);
+        mock.state.security = securityOf(Object.fromEntries(names.map((n) => [n, checked([], { luecken_im_blick: ['Ein Teil fehlt.'] })])));
+        await refresh(page);
+        await page.waitForSelector('.sstate');
+        assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
+        assert.match(await page.textContent('.sstate p'), /nicht geprüft werden/);
+        assert.equal(await page.locator('main :is(.i-good, .fine)').count(), 0);
+        await finish(t);
+      });
+    }
+
+    test('the head: urgent projects first, the way to all findings, when it was checked last', async () => {
+      const t = await openPage({ security: urgentSecurity(), open: { sternwarte: { kanal: 'nightly', zeilen: 3 } } }, '/', { width: 1920 });
+      const { page, mock } = t;
+      const entries = await page.$$eval('.wait .todos a', (els) => els.map((e) => [e.getAttribute('href'), e.classList.contains('urgent'), e.textContent]));
+      assert.deepEqual(entries.slice(0, 3).map((e) => [e[0], e[1]]), [['/apfelkiste/sicherheit/', true], ['/zeitwerk/sicherheit/', true], ['/sternwarte/changelog/', false]]);
+      assert.match(entries[0][2], /Apfelkiste.*2 dringend/);
+      assert.equal(await page.getAttribute('.chk .allf', 'href'), '/sicherheit/');
+      assert.equal(await page.getAttribute('.chk .allf', 'aria-label'), 'Alle Befunde');
+      assert.equal(await page.textContent('.chk .when'), '1 Prüfung gescheitert');
+      const ok = securityOf({ Apfelkiste: checked() }, { letzte: ago(0) });
+      mock.state.security = ok;
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.chk .when').textContent === 'Eben geprüft');
+      mock.state.security = { ...ok, letzte: ago(24 * 6) };
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.chk .when').textContent === 'Vor 6 Tagen geprüft');
+      await finish(t);
+    });
+
+    for (const width of [390, 1080, 1440]) {
+      test(`many urgent entries and lists that come later never make the head grow, ${width} px`, async () => {
+        const t = await openPage({ security: securityOf({}) }, '/', { width });
+        const { page, mock } = t;
+        const head = async () => Math.round((await page.locator('.top').boundingBox()).height);
+        const height = await head();
+        const names = sampleProjects().map((p) => p.ordner);
+        mock.state.security = securityOf(Object.fromEntries(names.map((n) => [n, checked([finding('dringend', 'foto-kit')])])));
+        mock.state.open = Object.fromEntries(sampleProjects().map((p) => [decodeURIComponent(p.pfad), { kanal: 'nightly', zeilen: 1 }]));
+        await refresh(page);
+        await page.waitForSelector('.wait .more');
+        await page.waitForFunction(() => document.querySelectorAll('.wait .todos a.urgent').length === 7);
+        assert.equal(await head(), height);
+        await page.click('.wait .more');
+        assert.equal(await page.locator('.pop a.urgent').count(), 7);
+        assert.equal(await page.locator('.pop a').count(), await page.locator('.wait .todos a').count());
+        await inspect(page, 'urgent ' + width);
+        await finish(t);
+      });
+    }
+
+    test('„Jetzt prüfen“: it runs, nothing jumps, the result comes by itself', async () => {
+      const t = await openPage({ security: urgentSecurity() }, '/');
+      const { page, mock, v } = t;
+      const calm = await boxes(page, '.top .chk, .top .now, .top .when, .tiles .tile, .tiles .zl');
+      await page.click('.chk .now');
+      await page.waitForSelector('.chk .when.going');
+      assert.deepEqual(mock.state.posts.map((p) => p.origin), [mock.address]);
+      assert.equal(await page.getAttribute('.chk .now', 'aria-busy'), 'true');
+      assert.equal(await page.textContent('.chk .when'), 'Prüfung läuft');
+      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Jetzt prüfen');
+      assert.deepEqual(await boxes(page, '.top .chk, .top .now, .top .when, .tiles .tile, .tiles .zl'), calm);
+      // a second press does not start a second check
+      await page.click('.chk .now', { force: true });
+      assert.equal(mock.state.posts.length, 1);
+      mock.state.security = securityOf({ Apfelkiste: checked() }, { letzte: ago(0) });
+      await page.waitForFunction(() => document.querySelector('.chk .when').textContent === 'Eben geprüft', null, { timeout: 5000 });
+      assert.equal(await page.getAttribute('.chk .now', 'aria-busy'), null);
+      // a check that is running already is as good as a new one
+      mock.state.checkStatus = 409;
+      await page.click('.chk .now');
+      await page.waitForFunction(() => !document.querySelector('.notice'));
+      assert.equal(mock.state.posts.length, 2);
+      await finish(t, /409/);
+    });
+
+    test('a check that cannot start says so in its own notice, to be copied', async () => {
+      const t = await openPage({ security: urgentSecurity(), checkStatus: 503 }, '/', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
+      const { page, mock } = t;
+      const calm = await boxes(page, '.top, .tiles .tile');
+      await page.click('.chk .now');
+      await page.waitForSelector('.notice');
+      assert.match(await page.textContent('.notice .head'), /nicht gestartet.*Prüfdienst ist nicht erreichbar.*503/);
+      assert.deepEqual(await boxes(page, '.top, .tiles .tile'), calm);
+      await inspect(page, 'check notice');
+      await page.click('.notice .swap');
+      await page.waitForSelector('.notice .swap.done');
+      assert.match(await page.evaluate(() => navigator.clipboard.readText()), /POST \/_api\/sicherheit\/pruefen.*Status: 503/s);
+      await page.click('.notice [data-act="dismiss"]');
+      await page.waitForSelector('.notice', { state: 'detached' });
+      mock.state.checkStatus = 403;
+      await page.click('.chk .now');
+      await page.waitForSelector('.notice');
+      assert.match(await page.textContent('.notice .head'), /abgelehnt.*403/);
+      await page.click('.notice [data-act="dismiss"]');
+      await page.route('**/_api/sicherheit/pruefen', (route) => route.abort());
+      await page.click('.chk .now');
+      await page.waitForSelector('.notice');
+      assert.match(await page.textContent('.notice .head'), /keine Verbindung/);
+      assert.equal(await page.getAttribute('.chk .now', 'aria-busy'), null);
+      await finish(t, /503|403|ERR_FAILED/);
+    });
+
+    for (const [name, secFail] of [['an error', 500], ['no JSON', 'text'], ['no answer', 'hang']]) {
+      test(`security ${name}: the rest of the page works as before`, async () => {
+        const t = await openPage({ secFail }, '/');
+        const { page, mock } = t;
+        assert.equal(await page.locator('.tiles .tile').count(), 7);
+        assert.equal(await page.locator('.tiles [data-row="changelog"]').count(), 7);
+        assert.doesNotMatch(await page.textContent('.tiles'), /Alles gut/);
+        if (secFail === 'hang') assert.match(await page.textContent('.tiles [data-row="sicherheit"]'), /wird gelesen/);
+        else {
+          await page.waitForSelector('.notice');
+          assert.match(await page.textContent('.notice .head'), /Sicherheitsprüfung konnte nicht geladen werden/);
+          assert.match(await page.textContent('.tiles [data-row="sicherheit"]'), /Nicht lesbar/);
+          await inspect(page, 'security unreadable');
+          mock.state.secFail = null;
+          await refresh(page);
+          await page.waitForSelector('.notice', { state: 'detached' });
+          await page.waitForFunction(() => document.querySelector('.tiles [data-row="sicherheit"]').textContent.includes('Lücke'));
+          mock.state.secFail = secFail;
+        }
+        await page.click('a.zl[data-row="changelog"] >> nth=0');
+        await ready(page);
+        assert.equal(await page.locator('.rtext h2').count(), 1);
+        await finish(t, /500|sicherheit/);
+      });
+    }
+  });
+
+  describe('security: pages', { concurrency: true }, () => {
+    test('the about page names the two checking tools and links their sources', async () => {
+      const mock = await startMock();
+      const v = await open(mock);
+      await v.go('/_seite/ueber.html');
+      for (const [name, repo] of [['OSV-Scanner von Google', 'google/osv-scanner'], ['Trivy von Aqua Security', 'aquasecurity/trivy']]) {
+        const entry = v.page.locator('details', { has: v.page.locator('summary', { hasText: name }) });
+        await entry.locator('summary').click();
+        assert.match(await entry.locator('summary').textContent(), /Apache License 2\.0/);
+        assert.equal(await entry.locator('a').getAttribute('href'), 'https://github.com/' + repo);
+        assert.equal(await entry.locator('a').getAttribute('rel'), 'noopener noreferrer');
+      }
+      await inspect(v.page, 'about with licences');
+      await finish({ mock, v });
+    });
+
+    test('the page of a project: one card per program, what to do, reports and sources', async () => {
+      const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/sicherheit/', { width: 1920 });
+      const { page } = t;
+      assert.equal(await page.title(), 'Sicherheit · Apfelkiste · Projekte');
+      assert.equal(await page.getAttribute('.crumbs li:last-child a', 'href'), '/apfelkiste/');
+      assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
+      // updates follow as a compact list
+      assert.deepEqual(await page.locator('.uplist h3').allTextContents(), ['React', 'Tailwind CSS', 'TypeScript', 'Vite']);
+      assert.equal(await page.textContent('.ups h2'), '4 Updates');
+      assert.equal(await page.locator('.uplist .ver').first().textContent(), '2.4.13.0.0');
+      assert.ok((await page.locator('.cards').boundingBox()).y < (await page.locator('.ups').boundingBox()).y);
+      assert.deepEqual(await page.$$eval('.counts .ct', (els) => els.map((e) => e.textContent)), ['2dringend', '1Lücke', '1Support endet', '4Updates']);
+      assert.match(await page.textContent('.counts .seen'), /64 Pakete, 2 Images angesehen/);
+      assert.match(await page.textContent('.gaps'), /Nicht geprüft werden konnte:.*Indirekt benutzte \.NET-Pakete/);
+      const card = (name) => page.locator('.card', { has: page.locator('h2', { hasText: name }) });
+      assert.equal(await card('farb-helfer').locator('.pl').textContent(), 'Diese Version ist als Schadpaket gemeldet.');
+      assert.equal(await card('farb-helfer').locator('.do').textContent(), 'Paket entfernen');
+      assert.equal(await card('foto-kit').locator('.pl').textContent(), '2 bekannte Lücken, höchste Stufe kritisch. Wird schon ausgenutzt. In 2.4.3 behoben.');
+      assert.equal(await card('zip-lesen').locator('.pl').textContent(), 'Bekannte Lücke, Stufe hoch. Ab 2.4.3 behoben.');
+      assert.equal(await card('zip-lesen').locator('.do').textContent(), 'Auf 2.4.3 aktualisieren');
+      assert.equal(await card('zip-lesen').locator('.ver').textContent(), '2.4.12.4.3');
+      assert.match(await card('foto-kit').locator('.used').textContent(), /Benutzt in server\/package-lock\.json, Image beispiel-server/);
+      assert.match(await card('Node.js').locator('.pl').textContent(), /Seit dem 30\.04\.2026 gibt es keine Sicherheitsupdates mehr\./);
+
+      const first = card('foto-kit').locator('.reps > .rep');
+      assert.match(await first.locator('.rm').textContent(), /Wird schon ausgenutzt.*Stufe kritisch.*CVE-2026-10001/);
+      assert.equal(await first.locator('.rt').getAttribute('lang'), 'en');
+      const link = first.locator('a.src');
+      assert.equal(await link.getAttribute('href'), 'https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+      const more = card('foto-kit').locator('.reps summary');
+      assert.equal(await more.textContent(), '1 weitere Meldung');
+      await more.click();
+      assert.equal(await card('foto-kit').locator('.scroll .rt').isVisible(), true);
+      // what was unfolded stays unfolded
+      await refresh(page);
+      await page.waitForTimeout(100);
+      assert.equal(await card('foto-kit').locator('.scroll .rt').isVisible(), true);
+      await inspect(page, 'security page unfolded');
+      await finish(t);
+    });
+
+    test('one program, different kinds in different projects: count and way out come from the highest', async () => {
+      // the real case: a database image with a hole and no repaired image in two projects, a plain update in a third
+      const hole = (programm, extra) => finding('luecke', programm, { art: 'image', ziel: null, wo: ['docker-compose.yml'],
+        meldungen: [report({ titel: 'busybox 1.0.0-r1: heap overflow', behoben: '1.0.0-r2' })], ...extra });
+      const security = securityOf({
+        Apfelkiste: checked([hole('datenbank', { version: '18-alpine' })]),
+        Zeitwerk: checked([hole('datenbank', { version: '19.0-alpine' })]),
+        Sternwarte: checked([finding('update', 'datenbank', { art: 'image', version: '18', ziel: '19' })]),
+      });
+      const t = await openPage({ security }, '/sicherheit/', { width: 1920 });
+      const { page, v } = t;
+      assert.equal(await page.locator('.xr').count(), 1);
+      assert.equal(await page.locator('.up').count(), 0);
+      assert.equal(await page.textContent('.xh p'), 'Lücke in 2 Projekten');
+      assert.equal(await page.textContent('.xb .do'), 'Noch kein repariertes Image');
+      assert.equal(await page.textContent('.xb p:not(.do)'), 'Bekannte Lücke im Image, Stufe hoch. Ein Image mit Reparatur ist noch nicht bekannt.');
+      // the version of a package inside the image is never offered as a version of the image
+      assert.doesNotMatch(await page.textContent('.xb'), /19|1\.0\.0/);
+      const chips = (sel) => page.locator(sel + ' .pchip').evaluateAll((els) => els.map((e) => e.querySelector('.pn').textContent + ' ' + e.querySelector('b').textContent));
+      assert.deepEqual(await chips('.xps > .xp'), ['Apfelkiste 18-alpine', 'Zeitwerk 19.0-alpine']);
+      assert.equal(await page.textContent('.also > p'), 'Update in 1 Projekt');
+      assert.deepEqual(await chips('.also'), ['Sternwarte 18 → 19']);
+      await inspect(page, 'mixed');
+      // under "Updates" the program counts where it is only out of date
+      await page.click('.filter a >> text=Updates');
+      assert.equal(await page.locator('.xr').count(), 0);
+      assert.equal(await page.textContent('.up .um'), 'Docker-Image · in 1 Projekt');
+      assert.equal(await page.textContent('.up .ver'), '19');
+      // the page of a project with the hole says the same
+      await v.go('/apfelkiste/sicherheit/');
+      await ready(page);
+      assert.equal(await page.textContent('.card .do'), 'Noch kein repariertes Image');
+      assert.equal(await page.textContent('.card .ver'), '18-alpine');
+      assert.equal(await page.textContent('.card .rf > span'), 'Paket repariert ab 1.0.0-r2');
+      await finish(t);
+    });
+
+    test('no version is recommended against a hole unless it is known to repair it', async () => {
+      const open = report({ id: 'GHSA-none', behoben: null, titel: 'Not fixed yet' });
+      const security = securityOf({
+        Apfelkiste: checked([
+          finding('luecke', 'ohne', { ziel: '9.9.9', meldungen: [open] }),
+          finding('luecke', 'halb', { ziel: '3.3.3', meldungen: [report({ id: 'a' }), open] }),
+          // two versions of one program: the hole has no way out, the other one only an update
+          finding('luecke', 'doppelt', { version: '1.0.0', ziel: null, meldungen: [open] }),
+          finding('update', 'doppelt', { version: '2.0.0', ziel: '2.5.0' }),
+          finding('luecke', 'bild', { art: 'image', version: '2-alpine', ziel: '3-alpine' }),
+        ]),
+        Zeitwerk: checked([finding('update', 'ohne', { version: '8.0.0', ziel: '9.9.9' })]),
+      });
+      const t = await openPage({ security }, '/apfelkiste/sicherheit/');
+      const { page, v } = t;
+      const card = (name) => page.locator('.card', { has: page.locator('h2', { hasText: name }) });
+      const said = async (name) => [await card(name).locator('.do').textContent(), await card(name).locator('.ver').allTextContents()];
+      assert.deepEqual(await said('ohne'), ['Noch keine reparierte Version', ['2.4.1']]);
+      assert.deepEqual(await said('halb'), ['Noch nicht für alle Lücken repariert', ['2.4.1']]);
+      assert.deepEqual(await said('doppelt'), ['Noch keine reparierte Version', ['1.0.0', 'Update:2.0.02.5.0']]);
+      assert.deepEqual(await said('bild'), ['Auf Image 3-alpine wechseln', ['2-alpine3-alpine']]);
+      assert.match(await card('ohne').locator('.pl').textContent(), /Noch keine reparierte Version bekannt\./);
+      assert.equal(await card('ohne').locator('.rf > span').textContent(), 'Noch nicht repariert');
+      assert.doesNotMatch(await card('ohne').textContent(), /9\.9\.9|aktualisieren/);
+      await v.go('/sicherheit/');
+      await ready(page);
+      const row = page.locator('.xr', { has: page.locator('h2', { hasText: 'ohne' }) });
+      assert.equal(await row.locator('.xh p').textContent(), 'Lücke in 1 Projekt');
+      assert.equal(await row.locator('.do').textContent(), 'Noch keine reparierte Version');
+      assert.doesNotMatch(await row.locator('.xb').textContent(), /9\.9\.9/);
+      assert.equal(await row.locator('.also > p').textContent(), 'Update in 1 Projekt');
+      await finish(t);
+    });
+
+    test('only while developing, hints and other programs', async () => {
+      const security = securityOf({
+        Apfelkiste: checked([
+          finding('luecke', 'pruef-werkzeug', { art: 'sonstige', dev: true }),
+          finding('update', 'bau-helfer', { dev: true }),
+          finding('update', 'gemischt', { dev: false }),
+          finding('update', 'Microsoft.AspNetCore.Identity.EntityFrameworkCore', { art: 'nuget', version: '10.0-alpine (9dd98219c969)', ziel: '11.0', wo: Array.from({ length: 9 }, (x, i) => 'tests/Teil' + i + '/Teil' + i + '.csproj') }),
+        ], { hinweise: ['10 weitere Lücken in Images zählen nicht.', 'Ausgelassen: tests/fixtures'] }),
+        Zeitwerk: checked([finding('update', 'gemischt', { dev: true })]),
+      });
+      const t = await openPage({ security }, '/apfelkiste/sicherheit/', { width: 390 });
+      const { page, v } = t;
+      assert.equal(await page.textContent('.card .ch small'), 'Programm');
+      assert.equal(await page.textContent('.card .dev'), 'Nur beim Entwickeln benutzt');
+      // without packages only the images are named
+      assert.equal(await page.textContent('.counts .seen'), '64 Pakete, 2 Images angesehen');
+      t.mock.state.security = securityOf({ Apfelkiste: checked([finding('luecke', 'nur-image', { art: 'image' })], { umfang: { pakete: 0, images: 4 } }) });
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.counts .seen').textContent === '4 Images angesehen');
+      t.mock.state.security = security;
+      await refresh(page);
+      await page.waitForSelector('.uplist');
+      const up = (name) => page.locator('.up', { has: page.locator('h3', { hasText: name }) });
+      assert.equal(await up('bau-helfer').locator('.um').textContent(), 'npm-Paket · nur beim Entwickeln benutzt');
+      assert.equal(await up('gemischt').locator('.um').textContent(), 'npm-Paket');
+      assert.equal(await up('Identity').locator('small').textContent(), '(9dd98219c969)');
+      // hints are folded away until asked for
+      assert.equal(await page.locator('.hints li').first().isVisible(), false);
+      assert.equal(await page.textContent('.hints summary'), 'Hinweise (2)');
+      await page.click('.hints summary');
+      assert.equal(await page.locator('.hints li').count(), 2);
+      await up('Identity').locator('summary').click();
+      await inspect(page, 'dev and hints');
+      await v.go('/');
+      await ready(page);
+      assert.doesNotMatch(await page.textContent('body'), /Lücken in Images/);
+      await v.go('/sicherheit/');
+      await ready(page);
+      assert.doesNotMatch(await page.textContent('main'), /Lücken in Images/);
+      assert.match(await page.locator('.xr .xh small').textContent(), /Programm · nur beim Entwickeln benutzt/);
+      assert.equal(await up('gemischt').locator('.um').textContent(), 'npm-Paket · in 2 Projekten');
+      assert.deepEqual(await up('gemischt').locator('.pchip b').allTextContents(), ['2.4.1', '2.4.1, nur beim Entwickeln benutzt']);
+      await inspect(page, 'dev across projects');
+      await finish(t);
+    });
+
+    test('text from outside stays text, and only https becomes a link', async () => {
+      const bad = '<img src=x onerror="document.title=\'broken\'"><script>document.title="broken"</script>';
+      const sources = ['javascript:document.title="broken"', 'JAVASCRIPT://https://x', 'data:text/html,x', 'http://example.org/x', '//example.org/x', 'https://name:secret@example.org/x', 'https://', ' https://example.org/x', 42];
+      const security = securityOf({ Apfelkiste: checked([
+        finding('dringend', bad, { art: bad, version: bad, ziel: bad, wo: [bad], meldungen: sources.map((quelle, i) => report({ id: 'ID-' + i, cve: i ? null : bad, titel: bad + i, behoben: bad, quelle })) }),
+        finding('ende', '__proto__', { ende: bad, art: 'image' }),
+        finding('<b>fett</b>', 'constructor', { meldungen: [report({ stufe: bad, quelle: 'https://example.org/"><img src=x>' })] }),
+      ], { luecken_im_blick: [bad], hinweise: [bad], fehler: bad }), __proto__x: checked([], { stand: 'fehler', fehler: bad }) });
+      security.projekte.Sternwarte = checked([], { stand: 'fehler', fehler: bad });
+      const t = await openPage({ security }, '/apfelkiste/sicherheit/');
+      const { page } = t;
+      const clean = async (label) => {
+        await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
+        assert.equal(await page.locator('main img, main script, main b b, header img').count(), 0, label);
+        const hrefs = await page.$$eval('a[href]', (els) => els.map((e) => e.getAttribute('href')));
+        assert.deepEqual(hrefs.filter((h) => !/^(\/(?!\/)|https:\/\/example\.org\/)/.test(h)), [], label);
+        assert.doesNotMatch(await page.title(), /broken/, label);
+      };
+      await clean('project page');
+      assert.equal(await page.locator('.card .nosrc').count(), sources.length);
+      assert.match(await page.textContent('.cards'), /<img src=x onerror=/);
+      await inspect(page, 'foreign text');
+      await t.v.go('/sicherheit/');
+      await ready(page);
+      await clean('all page');
+      await t.v.go('/sternwarte/sicherheit/');
+      await ready(page);
+      await clean('failed project');
+      assert.match(await page.textContent('.sline pre'), /<img src=x/);
+      await finish(t);
+    });
+
+    test('150 programs, 40 reports on one, very long names: stays quick and usable', async () => {
+      const groups = ['dringend', 'luecke', 'ende', 'update'];
+      const many = Array.from({ length: 149 }, (x, i) => finding(groups[i % 4], 'paket-' + String(i).padStart(3, '0') + (i % 30 ? '' : '-mit-einem-wirklich-sehr-langen-namen-ohne-trennstellen'.repeat(2))));
+      const reports = Array.from({ length: 40 }, (x, i) => report({ id: 'GHSA-' + i, cve: 'CVE-2026-' + (20000 + i), titel: 'A long report title number ' + i + ' that describes the problem in more words than fit on one line', quelle: 'https://osv.dev/vulnerability/GHSA-' + i }));
+      many.push(finding('dringend', 'sehr-viel', { meldungen: reports, wo: Array.from({ length: 30 }, (x, i) => 'dienst-' + i + '/package-lock.json') }));
+      const security = securityOf({ Apfelkiste: checked(many, { umfang: { pakete: 12345, images: 30 } }) });
+      for (const width of [1440, 390]) {
+        const t = await openPage({ security }, '/apfelkiste/sicherheit/', { width });
+        const { page } = t;
+        assert.equal(await page.locator('.card').count() + await page.locator('.up').count(), 150);
+        assert.equal(await page.locator('.up').count(), 37);
+        assert.ok((await page.locator('.ups').boundingBox()).height < 37 * (width > 1000 ? 45 : 130), 'the updates stay compact');
+        const card = page.locator('.card', { has: page.locator('h2', { hasText: 'sehr-viel' }) });
+        const before = (await card.boundingBox()).height;
+        assert.equal(await card.locator('.reps summary').textContent(), '39 weitere Meldungen');
+        await card.locator('.reps summary').click();
+        assert.equal(await card.locator('.scroll li').count(), 39);
+        assert.ok((await card.locator('.scroll').boundingBox()).height <= 361, 'the unfolded reports scroll inside the card');
+        assert.ok((await card.boundingBox()).height < before + 440);
+        await card.locator('.used summary').click();
+        await inspect(page, 'large ' + width);
+        await shot(page, width + '-light-large');
+        await t.v.go('/sicherheit/');
+        await ready(page);
+        assert.equal(await page.locator('.xr').count() + await page.locator('.up').count(), 150);
+        await inspect(page, 'large all ' + width);
+        await finish(t);
+      }
+    });
+
+    test('across all projects: by program, incomplete checks on top, the choice in the address', async () => {
+      const t = await openPage({ security: urgentSecurity() }, '/sicherheit/', { width: 1920 });
+      const { page } = t;
+      assert.equal(await page.title(), 'Sicherheit aller Projekte · Projekte');
+      assert.equal(await page.locator('.chk .allf').count(), 0);
+      const first = page.locator('.xr').first();
+      assert.equal(await first.locator('h2').textContent(), 'foto-kit');
+      assert.equal(await first.locator('.xh p').textContent(), 'Dringend in 2 Projekten');
+      assert.deepEqual(await first.locator('.xp a').evaluateAll((els) => els.map((e) => [e.getAttribute('href'), e.querySelector('.pn').textContent, e.querySelector('b').textContent])),
+        [['/apfelkiste/sicherheit/', 'Apfelkiste', '2.4.1'], ['/zeitwerk/sicherheit/', 'Zeitwerk', '2.3.0']]);
+      assert.match(await page.textContent('.allsum h2'), /^Nicht vollständig: \d Projekte$/);
+      const chips = await page.$$eval('.chips .pchip', (els) => els.map((e) => e.querySelector('.pn').textContent + ': ' + e.querySelector('b').textContent));
+      assert.ok(chips.some((c) => /^Müller: Prüfung gescheitert, Stand/.test(c)), String(chips));
+      assert.ok(chips.includes('Nordlicht: noch nie geprüft') && chips.includes('Sternwarte: Stand ist 5 Tage alt'), String(chips));
+      assert.match(await page.textContent('.gapbox summary'), /Was nicht geprüft werden konnte \(1\)/);
+      const y = (await page.locator('.filter').boundingBox()).y;
+      assert.ok((await page.locator('.allsum').boundingBox()).y < y);
+
+      await page.evaluate(() => { window.sameDocument = true; });
+      await page.click('.filter a >> text=Updates');
+      assert.match(page.url(), /\/sicherheit\/\?nur=update$/);
+      assert.equal(await page.locator('.xr').count(), 0);
+      assert.ok((await page.locator('.uplist h3').allTextContents()).includes('React'));
+      assert.equal(await page.getAttribute('.filter a[aria-current]', 'href'), '/sicherheit/?nur=update');
+      assert.equal((await page.locator('.filter').boundingBox()).y, y);
+      await page.click('.filter a >> text=Lücken');
+      assert.deepEqual(await page.locator('.xr h2').allTextContents(), ['zip-lesen']);
+      assert.equal(await page.evaluate(() => window.sameDocument), true);
+      await page.reload();
+      await ready(page);
+      assert.deepEqual(await page.locator('.xr h2').allTextContents(), ['zip-lesen']);
+      await page.goBack();
+      await page.waitForFunction(() => location.search === '?nur=update' && document.querySelector('.uplist .up'));
+      await t.v.go('/sicherheit/?nur=irgendwas');
+      await ready(page);
+      assert.equal(await page.textContent('.filter a[aria-current]'), 'Alle');
+      assert.ok(await page.locator('.xr').count() >= 4 && await page.locator('.up').count() >= 4);
+      await finish(t);
+    });
+
+    test('the page across all projects: nothing found, nothing checked yet, nothing to check', async () => {
+      const names = sampleProjects().map((p) => p.ordner);
+      const all = (value) => securityOf(Object.fromEntries(names.map((n) => [n, value])));
+      const t = await openPage({ security: all(checked()) }, '/sicherheit/');
+      const { page, mock } = t;
+      assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
+      assert.equal(await page.textContent('.allsum h2'), 'Alle Projekte sind vollständig geprüft');
+      assert.match(await page.textContent('.chips'), /7 Projekte, zuletzt geprüft heute|7 Projekte, zuletzt geprüft gestern/);
+      await inspect(page, 'all good');
+      mock.state.security = securityOf({});
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.sstate h2').textContent === 'Noch nie geprüft');
+      mock.state.security = all(checked([], { alt: true, geprueft: ago(100) }));
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.sstate h2').textContent === 'Bisher nichts gefunden');
+      await page.click('.more-chips');
+      assert.equal(await page.locator('.chips .pchip').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 7);
+      await inspect(page, 'all old');
+      mock.state.security = all(checked([], { stand: 'nichts' }));
+      await refresh(page);
+      await page.waitForFunction(() => document.querySelector('.sstate h2').textContent === 'Nichts zu prüfen');
+      await finish(t);
+    });
+
+    test('the states of a project page: never, failed, old, service away, nothing to check, all fine', async () => {
+      const t = await openPage({ security: sampleSecurity() }, '/nordlicht/sicherheit/');
+      const { page, mock, v } = t;
+      const at = async (path) => { await v.go(path); await ready(page); };
+      assert.equal(await page.textContent('.sstate h2'), 'Noch nie geprüft');
+      assert.equal(await page.locator('.sstate [data-act="check"]').count(), 1);
+      await inspect(page, 'never');
+      await at('/probe%3Bp/sicherheit/');
+      assert.equal(await page.textContent('.sstate h2'), 'Nichts zu prüfen');
+      await at('/bergblick-verwaltungsportal/sicherheit/');
+      assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
+      assert.match(await page.textContent('.sline'), /Geprüft (heute|gestern) um \d\d:\d\d Uhr\..*nächste Prüfung/);
+      await inspect(page, 'good');
+      await at('/m%C3%BCller/sicherheit/');
+      assert.equal(await page.textContent('.sline .st'), 'Die letzte Prüfung ist gescheitert.');
+      assert.match(await page.getAttribute('.sum', 'class'), /warnframe/);
+      // what the last good run found stays, here one update
+      assert.equal(await page.locator('.up').count(), 1);
+      await page.click('.sline summary');
+      assert.match(await page.textContent('.sline pre'), /Container-Images konnten nicht gelesen werden.*Die Ergebnisse darunter sind vom/s);
+      assert.equal(await page.locator('.sline [data-act="copy"]').count(), 1);
+      await inspect(page, 'failed');
+      await at('/sternwarte/sicherheit/');
+      assert.match(await page.textContent('.sline .st'), /^Dieser Stand ist 5 Tage alt/);
+      assert.equal(await page.locator('.sline [data-act="check"]').count(), 1);
+      await inspect(page, 'old');
+      mock.state.security = { ...sampleSecurity(), pruefer: 'weg' };
+      await at('/bergblick-verwaltungsportal/sicherheit/');
+      assert.equal(await page.textContent('.sline .st'), 'Der Prüfdienst ist nicht erreichbar.');
+      assert.doesNotMatch(await page.textContent('main'), /Nichts gefunden$/);
+      assert.equal(await page.textContent('.sstate h2'), 'Beim letzten gelungenen Mal nichts gefunden');
+      await at('/nordlicht/sicherheit/');
+      assert.equal(await page.textContent('.sstate h2'), 'Der Prüfdienst ist nicht erreichbar');
+      // a project the check knows that has no tile still has its page
+      mock.state.security = securityOf({ 'Nur-Code': checked([finding('dringend', 'foto-kit')]) });
+      await at('/nur-code/sicherheit/');
+      assert.equal(await page.locator('.card').count(), 1);
+      await finish(t);
+    });
+
+    test('the page of a project shows the security row', async () => {
+      const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/');
+      const { page } = t;
+      const row = page.locator('main .area-sicherheit');
+      assert.equal(await row.getAttribute('href'), '/apfelkiste/sicherheit/');
+      assert.deepEqual(await row.locator('.w').allTextContents(), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      await row.click();
+      await ready(page);
+      assert.equal(new URL(page.url()).pathname, '/apfelkiste/sicherheit/');
+      await finish(t);
+    });
+  });
+}
+
+export default { register, still };

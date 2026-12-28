@@ -1,0 +1,15 @@
+# Local developer notes (not part of the repository)
+/CLAUDE.md
+
+# Private notes, backed up separately, never committed
+/intern/
+
+# Local run state
+/.run/
+/.logs/
+
+# Local settings, written by projektseite.ps1
+/.env
+
+# Generated from version.txt for the about page
+/web/version.json

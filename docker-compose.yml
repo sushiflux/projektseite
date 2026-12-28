@@ -1,0 +1,105 @@
+# The web server of the Projektseite and its checker. The web server also works alone. Private paths stand only in .env, which projektseite.ps1 writes.
+name: projektseite
+
+services:
+  projektseite:
+    image: nginx:alpine
+    container_name: ${PROJEKTSEITE_NAME:-projektseite}-web
+    labels:
+      description: "Projektseite: zeigt Mockups und Changelogs aller Projekte unter einer festen Adresse, nur an diesem PC."
+    restart: unless-stopped
+    entrypoint: ["nginx", "-c", "/server/nginx.conf", "-g", "daemon off;"]
+    user: "101:101" # nginx in the image
+    ports:
+      - "127.0.0.1:${PROJEKTSEITE_PORT:-80}:80"
+    volumes:
+      # create_host_path: false, so a missing folder is an error and not an empty folder made by Docker
+      - { type: bind, source: "${PROJEKTE_ORDNER:?fehlt, bitte mit projektseite.ps1 starten}", target: /projekte, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${LISTEN_ORDNER:?fehlt, bitte mit projektseite.ps1 starten}", target: /listen, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: "${WEB_ORDNER:-./web}", target: /web, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./server, target: /server, read_only: true, bind: { create_host_path: false } }
+      # nocopy: the folder gets its owner from the checker's image, whichever container comes first
+      - { type: volume, source: ergebnis, target: /ergebnis, read_only: true, volume: { nocopy: true } }
+    networks: [default, intern]
+    read_only: true
+    tmpfs:
+      - /tmp:size=4m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    memswap_limit: 64m
+    pids_limit: 16
+    stop_grace_period: 5s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "--header", "Host: projekte", "http://127.0.0.1/_api/status"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+      start_interval: 500ms
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+
+  # Reads the projects, looks for known vulnerabilities and updates, and writes one result file. No port, no Docker access.
+  pruefer:
+    image: ${PROJEKTSEITE_NAME:-projektseite}-pruefer
+    build:
+      context: ./pruefer
+    container_name: ${PROJEKTSEITE_NAME:-projektseite}-pruefer
+    labels:
+      description: "Prüfer der Projektseite: sucht täglich Sicherheitslücken und Updates in allen Projekten, liest nur, ohne offenen Port."
+    restart: unless-stopped
+    init: true
+    volumes:
+      - { type: bind, source: "${PROJEKTE_ORDNER:?fehlt, bitte mit projektseite.ps1 starten}", target: /projekte, read_only: true, bind: { create_host_path: false } }
+      - { type: volume, source: ergebnis, target: /ergebnis }
+      - { type: volume, source: datenbank, target: /datenbank }
+    networks: [aussen, intern]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    memswap_limit: 1g
+    cpus: 2
+    pids_limit: 128
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8080/stand"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 500ms
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+
+volumes:
+  ergebnis:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-ergebnis
+    labels:
+      description: "Ergebnis der Sicherheitsprüfung aller Projekte, schreibt der Prüfer, liest der Webserver."
+  datenbank:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-datenbank
+    labels:
+      description: "Datenbanken der bekannten Sicherheitslücken für den Prüfer, werden täglich erneuert und dürfen gelöscht werden."
+
+networks:
+  default:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-netz
+    labels:
+      description: "Netz der Projektseite."
+  # Between the web server and the checker only, without a way out
+  intern:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-intern
+    internal: true
+    labels:
+      description: "Verbindung zwischen Webserver und Prüfer der Projektseite, ohne Internet."
+  # The checker's own way to the internet: databases, package registries, image registries
+  aussen:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-aussen
+    labels:
+      description: "Weg des Prüfers der Projektseite ins Internet."

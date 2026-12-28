@@ -1,0 +1,25 @@
+#!/bin/sh
+# Resets the prompt counter and backs up the git-ignored intern/ folder: when the local git config key "intern.sync" holds a
+# command (set per clone, never part of this repository), "<command> save <repo root>" runs in the background and logs to
+# .run/intern-sync.log. This hook never fails and never blocks the commit.
+
+repo_root=$(git rev-parse --show-toplevel) || exit 0
+mkdir -p "$repo_root/.run"
+printf '{\n  "prompts": 0\n}\n' > "$repo_root/.run/devbuild.json"
+
+# Only this clone's own config: a global or system key must never decide what runs here
+sync_cmd=$(git config --local --get intern.sync 2>/dev/null) || sync_cmd=""
+if [ -n "$sync_cmd" ] && [ -d "$repo_root/intern" ]; then
+    (
+        # The tool must not inherit the git variables of this repository
+        unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+        {
+            printf '%s save\n' "$(date '+%Y-%m-%d %H:%M:%S')"
+            # The value is a command with quoted words: eval splits it into words
+            eval "set -- $sync_cmd" && "$@" save "$repo_root"
+            printf 'exit code %s\n' "$?"
+        } >> "$repo_root/.run/intern-sync.log" 2>&1
+    ) </dev/null >/dev/null 2>&1 &
+fi
+
+exit 0

@@ -1,0 +1,1005 @@
+// Projektseite front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
+// page. What belongs to security is in sicherheit.js.
+// Everything that comes from the server is put into the page as text only.
+(function () {
+  'use strict';
+
+  const doc = document, root = doc.documentElement, body = doc.body;
+  const top = doc.getElementById('top'), main = doc.getElementById('main'), foot = doc.getElementById('foot');
+  const PAGE = body.dataset.page || 'shell';
+  const POLL_MS = 15000, TIMEOUT_MS = 8000;
+
+  // ---------- icons (line icons after Tabler), fixed strings only ----------
+  const svg = (d) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" stroke-linejoin="miter">' + d + '</svg>';
+  const ICONS = {
+    chev: svg('<path d="M9 6l6 6-6 6"/>'),
+    left: svg('<path d="M19 12H6M11 6.5L5.5 12l5.5 5.5"/>'),
+    go: svg('<path d="M5 12h13M13 6.5l5.5 5.5-5.5 5.5"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11.5v4.5"/><path d="M12 8h.01" stroke-width="2.4"/>'),
+    sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>'),
+    moon: svg('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'),
+    folder: svg('<path d="M5 5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'),
+    warn: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01" stroke-width="2.6"/>'),
+    image: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/><path d="M15 9h.01" stroke-width="2.6"/>'),
+    x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+    urgent: svg('<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5"/><path d="M12 16.500h.01" stroke-width="2.8"/>'),
+    home: svg('<path d="M3 11.5L12 4l9 7.500"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>'),
+  };
+
+  /**
+   * Element builder. p: c class, t text, a attributes, k stable key (kept across refreshes).
+   */
+  function el(tag, p, kids) {
+    const e = doc.createElement(tag);
+    p = p || {};
+    if (p.c) e.className = p.c;
+    if (p.t !== undefined) e.textContent = p.t;
+    if (p.k !== undefined) e.setAttribute('data-k', p.k);
+    if (p.a) for (const [name, value] of Object.entries(p.a)) if (value !== null && value !== undefined && value !== false) e.setAttribute(name, value);
+    for (const kid of kids || []) if (kid || kid === 0) e.append(kid);
+    return e;
+  }
+  /** Only for the fixed drawings of this file, never for text from a project. */
+  function fixed(markup) {
+    const holder = doc.createElement('template');
+    holder.innerHTML = markup;
+    return holder.content.firstChild;
+  }
+  function icon(name, cls) {
+    const node = fixed(ICONS[name]);
+    if (cls) node.setAttribute('class', cls);
+    return node;
+  }
+
+  // ---------- small helpers ----------
+  const str = (v) => (v === null || v === undefined ? '' : String(v));
+  const list = (v) => (Array.isArray(v) ? v : []);
+  const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  const norm = (s) => safeDecode(s).normalize('NFC').toLowerCase();
+  const sameOriginPath = (s) => typeof s === 'string' && s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\');
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const clock = (d) => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+
+  // ---------- where we are ----------
+  function route() {
+    if (PAGE !== 'shell') return { view: PAGE };
+    const parts = location.pathname.split('/').filter(Boolean);
+    if (!parts.length) return { view: 'overview' };
+    if (parts[0].startsWith('_') || parts[0].startsWith('.')) return { view: 'notfound' };
+    // the page across all projects goes before a project folder of the same name
+    if (parts.length === 1) return norm(parts[0]) === 'sicherheit' ? { view: 'allsec' } : { view: 'project', slug: norm(parts[0]) };
+    if (parts.length === 2 && parts[1] === 'changelog') return { view: 'changelog', slug: norm(parts[0]) };
+    if (parts.length === 2 && parts[1] === 'sicherheit') return { view: 'security', slug: norm(parts[0]) };
+    return { view: 'notfound' };
+  }
+
+  // ---------- data ----------
+  const data = { projects: null, projectsText: '', log: null, logText: '', failure: null, stale: null, since: null };
+  let version = null;
+  const findProject = (slug) => list(data.projects).find((p) => norm(str(p.pfad)) === slug) || null;
+  const bare = (name) => ({ ordner: name, pfad: encodeURIComponent(name.normalize('NFC').toLowerCase()), mockups: null, changelog: null, roadmap: null, liste: null });
+  /** The tiles plus what only the security check knows, in the order of the tiles. */
+  const everyProject = () => {
+    const known = new Set(list(data.projects).map((p) => str(p.ordner)));
+    return sorted([...list(data.projects), ...sec.names().filter((n) => !known.has(n)).map(bare)]);
+  };
+
+  class Failure extends Error {
+    constructor(kind, url, status, message) {
+      super(message || kind);
+      this.kind = kind; this.url = url; this.status = status || 0; this.detail = message || '';
+    }
+  }
+
+  async function getJson(url) {
+    let res, text;
+    try {
+      res = await fetch(url, { cache: 'no-store', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      text = await res.text();
+    } catch (e) {
+      throw new Failure('net', url, 0, str(e && e.message));
+    }
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) { json = null; }
+    if (!res.ok) throw new Failure(json && json.fehler === 'ordner' ? 'ordner' : 'http', url, res.status, json ? str(json.text) : '');
+    if (!json || typeof json !== 'object') throw new Failure('format', url, res.status, 'Die Antwort ist kein JSON.');
+    return { json, text };
+  }
+
+  let busy = false, again = false, timer = 0;
+  async function refresh() {
+    if (PAGE !== 'shell' || route().view === 'notfound') return;
+    if (busy) { again = true; return; }
+    busy = true;
+    try {
+      const got = await getJson('/_api/projekte');
+      if (!Array.isArray(got.json.projekte)) throw new Failure('format', '/_api/projekte', 200, 'In der Antwort fehlt die Liste „projekte“.');
+      data.projects = got.json.projekte;
+      data.projectsText = got.text;
+      const at = route();
+      if (at.view === 'changelog') {
+        const p = findProject(at.slug);
+        if (p && p.changelog) {
+          const url = '/_api/changelog/' + p.pfad;
+          const log = await getJson(url);
+          if (!Array.isArray(log.json.versionen)) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „versionen“.');
+          data.log = log.json;
+          data.logText = log.text;
+        } else {
+          data.log = null;
+          data.logText = '';
+        }
+      }
+      data.failure = null;
+      data.stale = null;
+      data.since = new Date();
+      ui.staleClosed = false;
+    } catch (e) {
+      const failure = e instanceof Failure ? e : new Failure('format', '', 0, str(e && e.message));
+      // keep what is already on the screen; only a first load turns into a state of its own
+      if (hasContent()) data.stale = failure;
+      else data.failure = failure;
+    } finally {
+      busy = false;
+    }
+    render();
+    if (again) { again = false; refresh(); }
+  }
+
+  /** Is there something on screen for the current page that must stay when an update fails? */
+  function hasContent() {
+    const at = route();
+    if (!data.projects) return false;
+    if (at.view !== 'changelog') return true;
+    const p = findProject(at.slug);
+    return !p || !p.changelog || !!(data.log && norm(str(data.log.pfad)) === at.slug);
+  }
+
+  function schedule() {
+    clearTimeout(timer);
+    if (PAGE !== 'shell' || doc.visibilityState !== 'visible') return;
+    timer = setTimeout(async () => { await refresh(); schedule(); }, POLL_MS);
+  }
+
+  // ---------- view state that is not part of the address ----------
+  // waitRows and twoMockups: how much room the head and the tiles keep, fixed once so that later news move nothing
+  const ui = { popOpen: false, open: {}, shown: null, staleClosed: false, entered: false, waitRows: null, twoMockups: false, twoSecurity: false, missRows: 0, missOpen: false };
+
+  // ---------- project facts ----------
+  const CHANNEL = { release: 'Release', beta: 'Beta β', nightly: 'Nightly α' };
+  const CHANNEL_SHORT = { release: 'Release', beta: 'Beta', nightly: 'Nightly' };
+  const ORDER = ['release', 'beta', 'nightly'];
+  const channelName = (ch) => CHANNEL[ch] || str(ch);
+  const channelShort = (ch) => CHANNEL_SHORT[ch] || str(ch);
+  const niceDate = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(str(d)) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : str(d));
+  const versionName = (v) => (/^vNEXT/i.test(str(v)) ? 'Nächste Version' : str(v));
+  const hrefOf = (p) => '/' + str(p.pfad) + '/';
+  const newestOf = (p) => (p.changelog && p.changelog.neueste) || null;
+
+  // ---------- sign of a project ----------
+  // It follows from the name alone, so it is the same on every page and stays when other projects come or go.
+  const SIGN_SEED = 682;
+  // drawings on 48 x 48, fixed strings only; "h" is the lighter second shade
+  const SIGNS = [
+    '<path d="M4 34a20 20 0 0 1 40 0z"/>',
+    '<path class="h" d="M14 38a15 15 0 0 1 30 0z"/><path d="M2 38a13 13 0 0 1 26 0z"/>',
+    '<path d="M8 42V24a16 16 0 0 1 32 0V42H30V24a6 6 0 0 0-12 0V42z"/>',
+    '<path d="M8 40C8 18 20 8 40 8C40 30 28 40 8 40z"/>',
+    '<circle class="h" cx="31" cy="24" r="13"/><circle cx="18" cy="24" r="13"/>',
+    '<path fill-rule="evenodd" d="M24 5a19 19 0 1 1 0 38a19 19 0 0 1 0-38zm0 11a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/>',
+    '<path d="M24 4C33 15 38 22 38 30a14 14 0 0 1-28 0C10 22 15 15 24 4z"/>',
+    '<path class="h" d="M3 17q10.500-10 21 0t21 0v9q-10.500 10-21 0t-21 0z"/><path d="M3 30q10.500-10 21 0t21 0v9q-10.500 10-21 0t-21 0z"/>',
+    '<ellipse cx="24" cy="36" rx="18" ry="7"/><ellipse class="h" cx="24" cy="23" rx="13" ry="6"/><ellipse cx="24" cy="12" rx="8" ry="5"/>',
+    '<path d="M6 8H42A36 34 0 0 1 6 42z"/>',
+    '<circle class="h" cx="24" cy="13" r="8"/><path d="M5 25H43A19 18 0 0 1 5 25z"/>',
+    '<path d="M24 24V5A19 19 0 0 0 24 43z"/><path class="h" d="M27 5a19 19 0 0 1 0 38z"/>',
+  ].map((d) => '<svg xmlns="http://www.w3.org/2000/svg" class="sign" viewBox="0 0 48 48" aria-hidden="true" focusable="false">' + d + '</svg>');
+  /** The same number for the same text, today and on every device. */
+  function hash(text, seed) {
+    let h = seed >>> 0;
+    for (const c of text.normalize('NFC')) { h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 13; }
+    return h >>> 0;
+  }
+  const sign = (p) => fixed(SIGNS[hash(str(p.ordner), SIGN_SEED) % SIGNS.length]);
+
+  /** Bold, code and link marks of a changelog line, built from text nodes only. */
+  function rich(text) {
+    return str(text).split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]*\))/).filter(Boolean).map((part) => {
+      let m;
+      if ((m = /^\*\*([^*]+)\*\*$/.exec(part))) return el('b', { t: m[1] });
+      if ((m = /^`([^`]+)`$/.exec(part))) return el('code', { t: m[1] });
+      if ((m = /^\[([^\]]+)\]\([^)]*\)$/.exec(part))) return doc.createTextNode(m[1]);
+      return doc.createTextNode(part);
+    });
+  }
+  const plain = (text) => rich(text).map((n) => n.textContent).join('');
+  /** The small pictures in front of a line are left out, the words stay. */
+  const calm = (text) => str(text).replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '');
+
+  function mockupNumbers(p) {
+    const z = p.mockups && p.mockups.zahlen;
+    if (!z) return null;
+    // older data files of the Mockup-Zentrale do not know "in Bearbeitung": then both are null
+    const sorted = z.bau !== null && z.bau !== undefined && z.fertig !== null && z.fertig !== undefined;
+    return { all: Number(z.alle) || 0, open: Number(z.offen) || 0, building: sorted ? Number(z.bau) || 0 : null, done: sorted ? Number(z.fertig) || 0 : null };
+  }
+
+  // ---------- numbers: one bar with the words below it, the same everywhere ----------
+  // A part is { n, word, s }: s is the state, o open, b in progress, f done, r a total not told apart.
+  function mockupParts(z) {
+    if (z.building === null) return [{ n: z.open, word: 'offen', s: 'o' }, { n: z.all - z.open, shown: z.all, word: 'gesamt', s: 'r' }];
+    return [{ n: z.open, word: 'offen', s: 'o' }, { n: z.building, word: 'in Bearbeitung', s: 'b' }, { n: z.done, word: 'abgeschlossen', s: 'f' }];
+  }
+  /** Open is a list that waits; done are the versions with a number. */
+  const logParts = (p) => [{ n: p.liste ? 1 : 0, word: 'offen', s: 'o' }, { n: newestOf(p) ? 1 + list(p.changelog.davor).length : 0, word: 'abgeschlossen', s: 'f' }];
+  const roadParts = (z) => [{ n: Number(z.offen) || 0, word: 'offen', s: 'o' }, { n: Number(z.arbeit) || 0, word: 'in Bearbeitung', s: 'b' }, { n: Number(z.fertig) || 0, word: 'abgeschlossen', s: 'f' }];
+
+  /** The bar is decoration, the words below it carry every number. A zero steps back. */
+  function numbers(parts) {
+    const shares = parts.filter((x) => x.n > 0).map((x) => {
+      const part = el('i', { c: 's-' + x.s });
+      part.style.flexGrow = String(x.n);
+      return part;
+    });
+    const words = parts.map((x) => {
+      const n = x.shown === undefined ? x.n : x.shown;
+      return el('span', { c: 'w s-' + x.s + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', x.word]);
+    });
+    return el('span', { c: 'bars' }, [el('span', { c: 'shares', a: { 'aria-hidden': 'true' } }, shares), el('span', { c: 'words w' + parts.length }, words)]);
+  }
+
+  // ---------- shared pieces ----------
+  const toolButton = (name, label, act, extra) => el('button', { c: 'ico', k: act, a: Object.assign({ type: 'button', 'aria-label': label, title: label, 'data-act': act }, extra) }, [icon(name)]);
+  const toolLink = (name, label, href, current) => el('a', { c: 'ico', k: href, a: { href, 'aria-label': label, title: label, 'aria-current': current ? 'page' : null } }, [icon(name)]);
+
+  /** The way to the overview, the same button on every page. On the overview it marks the current page. */
+  const HOME = 'Alle Projekte';
+  const houseButton = (current) => el('a', { c: 'house', k: 'house', a: { href: '/', 'aria-label': HOME, 'data-tip': HOME, 'aria-current': current ? 'page' : null } }, [icon('home')]);
+
+  /** Header, footer and window title. crumbs: [name, address] from the overview down to this page; the last one is the title.
+      extra: of: words for screen readers behind the title, chk: the check state and its button. */
+  function paintFrame(crumbs, p, wait, extra) {
+    const { of, chk } = extra || {};
+    const dark = root.dataset.m === 'dark';
+    // the overview itself is the house, so the path between starts behind it
+    const parents = crumbs.slice(1, -1).map(([name, to], i) => el('li', { k: 'crumb' + i }, [el('a', { a: { href: to } }, [icon('left'), el('span', { t: name })])]));
+    top.classList.toggle('home', crumbs.length < 2);
+    children(top, el('div', {}, [
+      el('div', { c: 'bar', k: 'bar' }, [
+        houseButton(location.pathname === '/'),
+        el('div', { c: 'way', k: 'way' }, [
+          parents.length ? el('nav', { c: 'crumbs', k: 'crumbs', a: { 'aria-label': 'Pfad' } }, [el('ol', {}, parents)]) : null,
+          el('h1', { c: 'title', k: 'title', a: { 'aria-label': of ? crumbs[crumbs.length - 1][0] + ' ' + of : null } }, [p ? sign(p) : null, el('span', { t: crumbs[crumbs.length - 1][0] })])]),
+        chk || null,
+        el('div', { c: 'tools', k: 'tools' }, [
+          toolLink('info', 'Über Projektseite', '/_seite/ueber.html', route().view === 'ueber'),
+          toolButton(dark ? 'sun' : 'moon', dark ? 'Helle Ansicht' : 'Dunkle Ansicht', 'theme'),
+        ])]),
+      wait || null]));
+    if (!foot.firstChild) {
+      foot.append(el('span', {}, ['Mit ', el('span', { c: 'heart', t: '♥', a: { role: 'img', 'aria-label': 'Liebe' } }), ' gemacht']));
+    }
+    const title = crumbs.map((c) => c[0]).reverse().join(' · ');
+    if (doc.title !== title) doc.title = title;
+  }
+
+  // ---------- keeping the page still while it updates ----------
+  const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-k') : null);
+  function patch(old, fresh) {
+    if (old.nodeType !== 1) {
+      if (old.nodeValue !== fresh.nodeValue) old.nodeValue = fresh.nodeValue;
+      return;
+    }
+    for (const a of [...old.attributes]) if (a.name !== 'style' && !fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
+    for (const a of [...fresh.attributes]) if (a.name !== 'style' && old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+    // a style attribute may not be written under the policy of the server; the only size in use is this one
+    if (fresh.style && old.style.flexGrow !== fresh.style.flexGrow) old.style.flexGrow = fresh.style.flexGrow;
+    children(old, fresh);
+  }
+  /** Brings the children of old in line with fresh while keeping existing nodes (focus, scroll, loaded pictures). */
+  function children(old, fresh) {
+    const want = [...fresh.childNodes];
+    const keys = new Set(want.map(keyOf).filter(Boolean));
+    for (const n of [...old.childNodes]) { const k = keyOf(n); if (k && !keys.has(k)) n.remove(); }
+    want.forEach((w, i) => {
+      const cur = old.childNodes[i] || null;
+      const k = keyOf(w);
+      if (cur && cur.nodeName === w.nodeName && keyOf(cur) === k) { patch(cur, w); return; }
+      const found = k && [...old.childNodes].find((n) => keyOf(n) === k && n.nodeName === w.nodeName);
+      if (found) { old.insertBefore(found, cur); patch(found, w); } else old.insertBefore(w, cur);
+    });
+    while (old.childNodes.length > want.length) old.lastChild.remove();
+  }
+
+  // ---------- problems ----------
+  /** Headline, details behind an arrow and a button that copies everything. */
+  function problem(p) {
+    const en = p.en;
+    const pre = el('pre', { t: p.detail });
+    const details = el('details', { k: 'details', a: { open: ui.open[p.id] ? '' : null, 'data-open': p.id } }, [
+      el('summary', {}, [icon('chev'), en ? 'Details' : 'Einzelheiten']), pre]);
+    const copy = el('button', { c: 'btn swap', k: 'copy', a: { type: 'button', 'data-act': 'copy', 'data-head': p.head } },
+      [el('span', { c: 'l1', t: en ? 'Copy' : 'Kopieren' }), el('span', { c: 'l2', t: en ? 'Copied' : 'Kopiert', a: { 'aria-hidden': 'true' } })]);
+    const reload = el('button', { c: 'btn pri', k: 'reload', t: en ? 'Try again' : 'Neu laden', a: { type: 'button', 'data-act': 'reload' } });
+    return el('section', { c: 'surface state problem', k: 'problem', a: { role: 'alert', lang: en ? 'en' : null } }, [
+      icon('warn', 'mood'),
+      el('h2', { t: p.head }), p.text ? el('p', { t: p.text }) : null, details,
+      el('div', { c: 'acts' }, [copy, reload])]);
+  }
+
+  function describe(f) {
+    const tech = 'Anfrage: ' + f.url + (f.status ? '\nStatus: ' + f.status : '') + (f.detail ? '\nMeldung: ' + f.detail : '');
+    if (f.kind === 'ordner') {
+      return {
+        id: 'ordner', head: 'Der Projektordner konnte nicht gelesen werden (Fehler ' + f.status + ')',
+        detail: 'Der Webserver läuft, kommt aber nicht an deinen Projekte-Ordner heran.\n\nBitte prüfen:\n1. Gibt es den Ordner noch?\n2. Darf Docker auf das Laufwerk zugreifen?\n3. Danach neu starten: projektseite.ps1 restart\n\n' + tech,
+      };
+    }
+    if (f.kind === 'net') {
+      return {
+        id: 'net', en: true, head: 'The Projektseite server is not reachable',
+        text: 'This page keeps trying and comes back by itself.',
+        detail: 'Please check:\n1. Is Docker running?\n2. Is the container "projektseite-web" running? Start it with: projektseite.ps1 start\n3. Then reload this page.\n\nRequest: ' + f.url + (f.detail ? '\nMessage: ' + f.detail : ''),
+      };
+    }
+    return {
+      id: 'http', en: true,
+      head: f.kind === 'http' ? 'The page could not be loaded (error ' + f.status + ')' : 'The server sent an unreadable answer',
+      detail: 'Please look at the log with: projektseite.ps1 logs\n\nRequest: ' + f.url + (f.status ? '\nStatus: ' + f.status : '') + (f.detail ? '\nMessage: ' + f.detail : ''),
+    };
+  }
+
+  /** The update failed while something is on screen. */
+  function staleNotice() {
+    const f = data.stale;
+    if (!f || ui.staleClosed) return null;
+    const reason = f.kind === 'net' ? 'keine Verbindung zum Webserver' : f.kind === 'ordner' ? 'Projekte-Ordner nicht lesbar, Fehler ' + f.status : f.status && f.kind === 'http' ? 'Fehler ' + f.status : 'unlesbare Antwort';
+    const head = 'Die Anzeige konnte nicht aktualisiert werden (' + reason + ')';
+    const detail = 'Du siehst den Stand von ' + (data.since ? clock(data.since) : '?') + ' Uhr. Die Seite versucht es von selbst weiter.\n\nAnfrage: ' + f.url + (f.status ? '\nStatus: ' + f.status : '') + (f.detail ? '\nMeldung: ' + f.detail : '');
+    return { id: 'stale', head, detail };
+  }
+
+  /** One notice laid over the page, so nothing moves: what the user just asked for goes first. */
+  function paintNotice() {
+    let box = doc.getElementById('stale');
+    const at = route().view;
+    const n = PAGE !== 'shell' ? staleNotice() : sec.actionNotice() || staleNotice()
+      // the security pages say it in their own place
+      || (data.failure || data.stale || at === 'security' || at === 'allsec' || at === 'notfound' ? null : sec.loadNotice());
+    if (!n) { if (box) box.remove(); return; }
+    const { id, head, detail } = n;
+    const next = el('div', {}, [
+      el('button', { c: 'corner', k: 'close', a: { type: 'button', 'data-act': 'dismiss', 'data-id': id, 'aria-label': 'Meldung schließen' } }, [icon('x')]),
+      el('p', { c: 'head', k: 'head' }, [icon('warn'), el('span', { t: head })]),
+      el('details', { k: 'details ' + id, a: { open: ui.open[id] ? '' : null, 'data-open': id } }, [el('summary', {}, [icon('chev'), 'Einzelheiten']), el('pre', { t: detail })]),
+      el('button', { c: 'btn swap', k: 'copy', a: { type: 'button', 'data-act': 'copy', 'data-head': head } }, [el('span', { c: 'l1', t: 'Kopieren' }), el('span', { c: 'l2', t: 'Kopiert', a: { 'aria-hidden': 'true' } })]),
+    ]);
+    if (!box) { box = el('aside', { c: 'notice', a: { id: 'stale', role: 'alert' } }); body.append(box); }
+    children(box, next);
+  }
+
+  // ---------- what waits for the user ----------
+  /** Open lists first, then open mockups, each in the order of the tiles. */
+  function waiting(projects) {
+    const lists = projects.filter((p) => p.liste).map((p) => ({ p, kind: 'changelog', what: 'Liste', label: 'Liste von ' + str(p.ordner) + ' prüfen' }));
+    const mocks = projects.map((p) => [p, mockupNumbers(p)]).filter(([, z]) => z && z.open > 0)
+      .map(([p, z]) => ({ p, kind: 'mockups', what: z.open === 1 ? 'Mockup' : z.open + ' Mockups', label: (z.open === 1 ? 'Mockup' : z.open + ' Mockups') + ' von ' + str(p.ordner) + ' ansehen' }));
+    return [...sec.urgent(everyProject()), ...lists, ...mocks];
+  }
+  /** The entries that do not fit are hidden by fitWait and stay reachable in the box behind "weitere". */
+  function waitBar(all) {
+    const links = () => all.map((x) => el('li', { k: x.kind + ' ' + str(x.p.pfad) }, [el('a', { c: 'todo' + (x.urgent ? ' urgent' : ''), a: { href: hrefOf(x.p) + x.kind + '/', 'aria-label': x.label, 'data-kind': x.kind } },
+      [x.urgent ? icon('urgent') : null, el('span', { c: 'tn', t: str(x.p.ordner) }), el('span', { c: 'tw', t: x.what }), icon('go', 'arrow')])]));
+    const more = all.length ? el('li', { c: 'morebox', k: 'morebox', a: { hidden: '' } },
+      [el('button', { c: 'todo more', k: 'more', a: { type: 'button', 'data-act': 'more', 'aria-expanded': String(ui.popOpen), 'aria-controls': 'pop' } })]) : null;
+    return el('section', { c: 'wait' + (all.length ? ' on' : ''), k: 'wait', a: { 'aria-label': 'Wartet auf dich' } }, [
+      el('p', { k: 'count' }, all.length ? [el('b', { t: String(all.length) }), el('span', { t: all.length === 1 ? 'wartet auf dich' : 'warten auf dich' })] : [el('span', { t: 'Nichts wartet auf dich' })]),
+      el('div', { c: 'slot', k: 'slot' }, [
+        el('ul', { c: 'todos', k: 'todos' }, [...links(), more]),
+        all.length ? el('div', { c: 'pop', k: 'pop', a: { id: 'pop', hidden: ui.popOpen ? null : '' } }, [el('ul', {}, links())]) : null])]);
+  }
+
+  // ---------- overview ----------
+  const LABEL = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap' };
+  const NONE = { mockups: 'Keine Mockups', changelog: 'Kein Changelog', roadmap: 'Keine Roadmap' };
+  const exists = (kind, p) => (kind === 'changelog' ? !!(p.changelog || p.liste) : !!p[kind]);
+  /** Number parts, the short note beside the label and whether something waits for the user. */
+  function facts(kind, p) {
+    if (kind === 'mockups') {
+      const z = mockupNumbers(p);
+      return { parts: z && mockupParts(z), note: z && z.building !== null ? z.all + ' gesamt' : '', waits: !!(z && z.open > 0) };
+    }
+    if (kind === 'changelog') {
+      const newest = newestOf(p);
+      return { parts: logParts(p), note: newest ? versionName(newest.v) : 'noch keine Version', waits: !!p.liste };
+    }
+    const z = p.roadmap.zahlen;
+    // open roadmap items wait for nobody
+    return { parts: z && roadParts(z), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', waits: false };
+  }
+  /** One area of a project inside its tile. There is no roadmap page, so that row is no link. */
+  function row(kind, p) {
+    const cls = 'zl' + (kind === 'roadmap' ? ' road' : '');
+    if (!exists(kind, p)) {
+      return el('span', { c: cls + ' leer', k: kind, a: { 'data-row': kind } }, [el('span', { c: 'zt' }, [el('b', { t: LABEL[kind] })]),
+        el('span', { c: 'viz' }, [el('span', { c: 'minus', t: '–', a: { role: 'img', 'aria-label': NONE[kind] } })])]);
+    }
+    const f = facts(kind, p), link = kind !== 'roadmap', note = f.waits ? 'wartet auf dich' : f.note;
+    const kids = [
+      el('span', { c: 'zt' }, [el('b', {}, [LABEL[kind], link ? icon('go') : null]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
+      el('span', { c: 'viz' }, [f.parts ? numbers(f.parts) : el('span', { c: 'nothing', t: 'keine Zahlen' })])];
+    return link ? el('a', { c: cls, k: kind, a: { href: hrefOf(p) + kind + '/', 'data-row': kind } }, kids) : el('span', { c: cls, k: kind, a: { 'data-row': kind } }, kids);
+  }
+  function tile(p) {
+    return el('li', { c: ui.entered ? '' : 'enter', k: str(p.pfad) }, [el('article', { c: 'tile' }, [
+      el('h2', {}, [el('a', { c: 'name', a: { href: hrefOf(p) } }, [sign(p), el('span', { c: 'nm', t: str(p.ordner) })])]),
+      row('mockups', p), row('changelog', p), row('roadmap', p), sec.row(p)])]);
+  }
+
+  function sorted(projects) {
+    return [...projects].sort((a, b) => str(a.ordner).localeCompare(str(b.ordner), 'de', { sensitivity: 'base' }));
+  }
+
+  function overview() {
+    const projects = sorted(data.projects);
+    if (!projects.length) {
+      return [el('section', { c: 'surface state', k: 'empty' }, [
+        icon('folder', 'mood'),
+        el('h2', { t: 'Noch kein Projekt' }),
+        el('p', { t: 'Ein Projekt erscheint hier von selbst. Dafür reicht eine dieser beiden Sachen in seinem Ordner im Projekte-Ordner.' }),
+        el('ul', {}, [el('li', {}, [el('b', { t: 'Mockups' }), el('code', { t: 'intern\\mockups\\index.html' })]), el('li', {}, [el('b', { t: 'Changelog' }), el('code', { t: 'CHANGELOG*.md' })])])])];
+    }
+    return [el('ul', { c: 'tiles', k: 'tiles', a: { 'aria-label': 'Projekte' } }, projects.map(tile))];
+  }
+
+  /** Placeholders with the size of the real content. */
+  const ph = (cls) => el('span', { c: 'ph ' + cls });
+  const waitSkeleton = () => el('section', { c: 'wait skel rows1', k: 'wait', a: { 'aria-hidden': 'true' } }, [el('p', {}, [ph('count')]), el('div', { c: 'slot' }, [el('ul', { c: 'todos' })])]);
+  function skeleton(view) {
+    if (view === 'overview') {
+      const line = () => el('span', { c: 'zl' }, [el('span', { c: 'zt' }, [ph('line w30')]), el('span', { c: 'viz' }, [ph('line w100')])]);
+      return [el('ul', { c: 'tiles skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [0, 1, 2, 3, 4, 5, 6, 7].map(() => el('li', {}, [el('span', { c: 'tile' }, [
+        el('span', { c: 'name' }, [ph('sign'), ph('line w50')]), line(), line(), line(), line()])])))];
+    }
+    const block = () => el('div', { c: 'area ph-block' }, [ph('line w50'), ph('line w70'), ph('line w30')]);
+    if (view === 'changelog') return [el('div', { c: 'rsplit skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block()])];
+    return [el('div', { c: 'trio skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block(), block()])];
+  }
+
+  // ---------- one project ----------
+  const enter = () => (ui.entered ? '' : ' enter');
+  const lead = (big, small) => el('p', { c: 'lead', k: 'lead' }, [el('b', { t: big }), small ? el('small', { t: small }) : null]);
+  const hint = (text) => el('p', { c: 'hint', k: 'hint', t: text });
+  const area = (kind, p, content) => el(kind === 'roadmap' ? 'section' : 'a', { c: 'area area-' + kind + enter(), k: kind, a: { href: kind === 'roadmap' ? null : hrefOf(p) + kind + '/' } },
+    [el('h2', {}, [LABEL[kind], kind === 'roadmap' ? null : icon('go')]), ...content]);
+  const absent = (kind, text) => el('section', { c: 'area area-' + kind + ' absent' + enter(), k: 'absent-' + kind }, [el('h2', { t: LABEL[kind] }), lead('–', NONE[kind]), hint(text)]);
+  const noChangelog = () => absent('changelog', 'Er erscheint von selbst, sobald eine Datei CHANGELOG.md im Projektordner liegt.');
+  const noMockups = () => absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
+  const noRoadmap = () => absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
+
+  function shot(p) {
+    const pic = p.mockups && p.mockups.bild;
+    const imgs = pic ? [['l', pic.hell], ['d', pic.dunkel || pic.hell]].filter(([, src]) => sameOriginPath(src))
+      .map(([cls, src]) => el('img', { c: cls, k: cls + src, a: { src, alt: '' } })) : [];
+    if (!imgs.length) return null;
+    return el('span', { c: 'shot', k: 'shot' }, [el('span', { c: 'none' }, [icon('image'), 'Kein Bild vorhanden']), ...imgs]);
+  }
+
+  function project(p) {
+    const open = !!p.liste;
+    let mocks, log, road;
+    if (p.mockups) {
+      const z = mockupNumbers(p), waits = !!(z && z.open > 0);
+      mocks = area('mockups', p, [
+        z ? lead(z.all + ' gesamt', !waits ? 'Keins wartet auf dich.' : count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich') : lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.'),
+        z ? numbers(mockupParts(z)) : null,
+        shot(p), el('span', { c: 'act' + (waits ? ' pri' : ''), k: 'act', t: 'Öffnen' })]);
+    } else mocks = noMockups();
+    if (p.changelog || p.liste) {
+      const newest = newestOf(p);
+      const lines = newest ? list(newest.zeilen).slice(0, 3) : [];
+      log = area('changelog', p, [
+        newest ? lead(versionName(newest.v), channelName(newest.kanal) + (newest.datum ? ' · ' + niceDate(newest.datum) : '')) : lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.'),
+        numbers(logParts(p)),
+        lines.length ? el('ul', { c: 'peek', k: 'peek' }, lines.map((s) => el('li', { t: plain(calm(s)) })))
+          : newest ? hint('Im Changelog steht noch kein Eintrag.') : null,
+        // both labels keep their room, so the button never changes its size
+        el('span', { c: 'act swap' + (open ? ' done pri' : ''), k: 'act' }, [
+          el('span', { c: 'l1', t: 'Lesen', a: { 'aria-hidden': String(open) } }), el('span', { c: 'l2', t: 'Liste prüfen', a: { 'aria-hidden': String(!open) } })]),
+      ]);
+    } else log = noChangelog();
+    if (p.roadmap) {
+      const z = p.roadmap.zahlen;
+      road = area('roadmap', p, [
+        z ? lead((Number(z.alle) || 0) + ' gesamt', 'So viele Schritte hat die Roadmap.') : lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.'),
+        z ? numbers(roadParts(z)) : null,
+        hint('Hier siehst du nur die Zahlen. Der Text steht in intern\\ROADMAP.md.')]);
+    } else road = noRoadmap();
+    return [el('div', { c: 'trio', k: 'trio' }, [mocks, log, road]), sec.card(p)];
+  }
+
+  // ---------- changelogs: versions left, text right ----------
+  /** The changes of a version, always below each other. "**Neu:** text" becomes a small heading with the text under it. */
+  function notes(v) {
+    const out = [];
+    let items = null;
+    for (const b of list(v.blocks)) {
+      if (!b) continue;
+      if (b.t === 'li') {
+        if (!items) out.push(items = el('ul'));
+        const m = /^\P{L}*\*\*([^*:]{1,24})(?::\*\*|\*\*:)\s*(.*)$/u.exec(str(b.s));
+        items.append(el('li', { c: b.tief ? 'deep' : '' }, m
+          ? [el('b', { c: 'cat', t: m[1].trim() }), el('p', {}, rich(m[2]))]
+          : [el('p', {}, rich(calm(b.s)))]));
+        continue;
+      }
+      items = null;
+      const head = b.t === 'h' ? 'h3' : b.t === 'sub' ? 'h4' : null;
+      out.push(el(head || 'p', {}, rich(head ? calm(b.s) : b.s)));
+    }
+    return out.length ? out : [el('p', { t: 'Zu dieser Version steht noch nichts da.' })];
+  }
+  const entryCount = (v) => list(v.blocks).filter((b) => b && b.t === 'li').length;
+  const metaOf = (v) => [channelShort(v.kanal), v.datum ? niceDate(v.datum) : '', str(v.ziel)].filter(Boolean).join(' · ');
+  const idOf = (v) => str(v.kanal) + ':' + str(v.v);
+
+  function logAddress(p, channel, id) {
+    const q = new URLSearchParams();
+    if (channel !== 'alle') q.set('kanal', channel);
+    if (id) q.set('v', id);
+    const s = q.toString();
+    return hrefOf(p) + 'changelog/' + (s ? '?' + s : '');
+  }
+
+  /** Content of the reading page. */
+  function changelog(p) {
+    // a list opened while reading: laid over the page, so nothing moves. A real page load, the address then is the list's.
+    const due = p.liste ? el('div', { c: 'due', k: 'due', a: { role: 'status' } }, [
+      el('p', { t: 'Für dieses Projekt wartet eine Liste auf deine Bestätigung.' }),
+      el('a', { c: 'btn pri', t: 'Liste prüfen', a: { href: hrefOf(p) + 'changelog/' } })]) : null;
+    if (!p.changelog) return [noChangelog(), due].filter(Boolean);
+    const all = list(data.log && data.log.versionen).filter(Boolean);
+    if (!all.length) {
+      return [el('section', { c: 'area absent', k: 'absent-version' }, [el('h2', { t: 'Noch keine Version' }), hint('Sobald im Changelog die erste Version steht, erscheint sie hier.')]), due].filter(Boolean);
+    }
+
+    const q = new URLSearchParams(location.search);
+    const channels = ORDER.filter((c) => list(p.changelog.kanaele).includes(c) || all.some((v) => v.kanal === c));
+    const channel = channels.includes(q.get('kanal')) ? q.get('kanal') : 'alle';
+    const shown = all.filter((v) => channel === 'alle' || v.kanal === channel);
+    // without a choice in the address the newest is shown and stays, also when a newer one arrives
+    const wanted = q.get('v') || (ui.shown && ui.shown.channel === channel ? ui.shown.id : null);
+    const chosen = shown.find((v) => idOf(v) === wanted) || shown[0] || null;
+    ui.shown = chosen ? { channel, id: idOf(chosen) } : null;
+    // on a phone the list and the text take turns
+    const reading = q.has('v') && shown.length > 0;
+
+    const filter = el('nav', { c: 'seg', k: 'filter', a: { 'aria-label': 'Kanal' } },
+      [['alle', 'Alle'], ...channels.map((c) => [c, channelShort(c)])].map(([key, name]) =>
+        el('a', { c: 'sg', k: key, t: name, a: { href: logAddress(p, key), 'data-push': 'filter', 'aria-current': key === channel ? 'true' : null } })));
+    const versions = el('ul', { c: 'vlist', k: 'vlist', a: { 'aria-label': 'Versionen' } }, shown.map((v) =>
+      el('li', { k: idOf(v) }, [el('a', { a: { href: logAddress(p, channel, idOf(v)), 'data-push': 'version', 'aria-current': v === chosen ? 'true' : null } }, [
+        el('b', { t: versionName(v.v) }), el('small', { t: channelShort(v.kanal) + ' · ' + (v.datum ? niceDate(v.datum) : count(entryCount(v), 'Änderung', 'Änderungen')) })])])));
+    const back = el('a', { c: 'back', k: 'back', a: { href: logAddress(p, channel), 'data-push': 'back' } }, [icon('left'), 'Alle Versionen']);
+    const text = chosen
+      ? el('article', { c: 'rtext', k: 'read ' + idOf(chosen) }, [back,
+        el('header', { c: 'vh' }, [el('h2', { t: versionName(chosen.v), a: { tabindex: '-1' } }), el('p', { t: metaOf(chosen) })]),
+        el('div', { c: 'body' }, notes(chosen))])
+      : el('article', { c: 'rtext', k: 'read none' }, [el('p', { c: 'empty', t: 'Im Kanal ' + channelName(channel) + ' steht noch nichts.' })]);
+    return [el('div', { c: 'rsplit' + (reading ? ' reading' : ''), k: 'split' }, [el('div', { c: 'side', k: 'side' }, [filter, versions]), text]), due].filter(Boolean);
+  }
+
+  // ---------- full page status screens (English) ----------
+  /** The full page screens have no head, the house stands where it always does. */
+  const lonelyHouse = () => el('div', { c: 'homeslot', k: 'homeslot' }, [houseButton(false)]);
+  function notFound() {
+    return [lonelyHouse(), el('section', { c: 'status', k: 'status', a: { lang: 'en' } }, [
+      el('p', { c: 'code', t: '404' }),
+      el('h1', { t: 'Page not found' }),
+      el('p', { t: 'There is no project at this address. It appears by itself once it has mockups or a changelog.' }),
+      el('p', { c: 'addr', t: safeDecode(location.pathname) }),
+      el('a', { c: 'btn pri', t: 'Back to all projects', a: { href: '/' } })])];
+  }
+
+  function crashed(error) {
+    body.classList.remove('log');
+    body.classList.add('bare');
+    const head = 'Something went wrong while showing this page';
+    main.replaceChildren(lonelyHouse(), problem({ id: 'crash', en: true, head, detail: str(error && error.stack ? error.stack : error) }));
+  }
+
+  // ---------- painting ----------
+  let lastSignature = null;
+  function render() {
+    try { draw(); } catch (e) { console.error(e); crashed(e); }
+  }
+
+  function draw() {
+    const at = route();
+    const signature = [location.pathname, location.search, data.projectsText, data.logText,
+      data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature()].join('\u0001');
+    if (data.failure || data.stale || (PAGE === 'shell' && (sec.actionNotice() || sec.loadNotice()))) needVersion();
+    paintNotice();
+    if (PAGE !== 'shell') { paintFrame([['Projekte', '/'], ['Über Projektseite', location.pathname]]); return; }
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+
+    let nodes, crumbs = [['Projekte', '/']], ready = false, wait = null;
+    let p = at.slug !== undefined && data.projects ? findProject(at.slug) : null;
+    // the security page also knows projects that have no tile, so it waits for the check before it says 404
+    const secView = at.view === 'security';
+    if (!p && secView && data.projects) p = sec.names().map(bare).find((x) => norm(x.pfad) === at.slug) || null;
+    const missing = at.view === 'notfound' || (at.slug !== undefined && data.projects && !p && (!secView || sec.settled()));
+    if (at.slug !== undefined && !missing) {
+      const name = p ? str(p.ordner) : at.slug;
+      crumbs.push([name, p ? hrefOf(p) : location.pathname]);
+      if (at.view === 'changelog') crumbs.push(['Changelog', location.pathname]);
+      if (secView) crumbs.push(['Sicherheit', location.pathname]);
+    }
+    if (at.view === 'allsec') crumbs.push(['Sicherheit aller Projekte', location.pathname]);
+
+    body.classList.toggle('bare', !!missing);
+    body.classList.toggle('log', at.view === 'changelog' && !missing);
+    if (missing) {
+      nodes = notFound();
+    } else if (data.failure) {
+      nodes = [problem(describe(data.failure))];
+    } else if (!data.projects || (at.view === 'changelog' && p && p.changelog && !(data.log && norm(str(data.log.pfad)) === at.slug))
+      // a moment for the check, so that the page is painted once; if it takes longer it is filled in later
+      || (at.view !== 'changelog' && !sec.settled())) {
+      nodes = secView || at.view === 'allsec' ? sec.skeleton() : skeleton(at.view);
+      if (at.view === 'overview') wait = waitSkeleton();
+    } else {
+      ready = true;
+      if (at.view === 'overview') {
+        nodes = overview();
+        if (data.projects.length) wait = waitBar(waiting(sorted(data.projects)));
+      }
+      else if (at.view === 'project') nodes = project(p);
+      else if (secView) nodes = sec.page(p);
+      else if (at.view === 'allsec') nodes = sec.all(everyProject());
+      else nodes = changelog(p);
+    }
+
+    const signed = (at.view === 'project' || secView) && !missing ? p : null;
+    paintFrame(crumbs, signed, wait, {
+      of: secView && p ? 'von ' + str(p.ordner) : '',
+      chk: ['overview', 'project', 'security', 'allsec'].includes(at.view) && !missing && !data.failure ? sec.head(at.view !== 'allsec') : null,
+    });
+    if (missing) doc.title = '404 Page not found';
+    main.setAttribute('aria-busy', String(!ready && !missing && !data.failure));
+
+    const focused = doc.activeElement;
+    const focusKey = focused && focused !== body && focused !== main ? focusId(focused) : null;
+    children(main, el('div', {}, nodes));
+    if (focusKey && (!doc.activeElement || doc.activeElement === body)) {
+      const again = [...doc.querySelectorAll('a[href],button,summary')].find((n) => focusId(n) === focusKey);
+      if (again) again.focus({ preventScroll: true });
+    }
+    fit();
+    if (ready && !ui.entered) { ui.entered = true; restoreScroll(); showCurrent(); }
+  }
+  const focusId = (n) => [n.tagName, n.getAttribute('href'), n.getAttribute('data-act'), n.tagName === 'SUMMARY' ? n.parentElement.getAttribute('data-open') + n.textContent : ''].join(' ');
+
+  // ---------- room that is fixed once ----------
+  const narrow = () => matchMedia('(max-width: 759px)').matches;
+  const linesOf = (nodes) => new Set([...nodes].filter((n) => !n.hidden).map((n) => n.offsetTop)).size;
+
+  /** The head keeps the lines it needs when the page has loaded, at most two (on a phone four). */
+  function fitWait() {
+    const bar = top.querySelector('.wait:not(.skel)');
+    if (!bar) return;
+    const entries = [...bar.querySelectorAll('.todos > li:not(.morebox)')], morebox = bar.querySelector('.morebox');
+    const all = bar.querySelectorAll('.todos > li');
+    for (const li of entries) li.hidden = false;
+    if (morebox) morebox.hidden = true;
+    if (ui.waitRows === null) ui.waitRows = Math.min(narrow() ? 4 : 2, Math.max(1, linesOf(all)));
+    bar.classList.remove('rows1', 'rows2', 'rows3', 'rows4');
+    bar.classList.add('rows' + ui.waitRows);
+    let shown = entries.length;
+    if (morebox && linesOf(all) > ui.waitRows) {
+      const button = morebox.firstChild;
+      const name = () => { button.textContent = shown ? '+' + (entries.length - shown) + ' weitere' : 'Alle ' + entries.length + ' ansehen'; };
+      morebox.hidden = false;
+      name();
+      while (shown > 0 && linesOf(all) > ui.waitRows) { entries[--shown].hidden = true; name(); }
+    }
+    if (shown === entries.length && ui.popOpen) setPop(false);
+  }
+
+  /** Words of a row that need two lines in one tile get that room in all of them, and keep it. */
+  function fitTiles() {
+    const grid = main.querySelector('.tiles:not(.skel)');
+    if (!grid) return;
+    ui.twoMockups = ui.twoMockups || [...grid.querySelectorAll('[data-row="mockups"] .words')].some((w) => linesOf(w.children) > 1);
+    ui.twoSecurity = ui.twoSecurity || [...grid.querySelectorAll('[data-row="sicherheit"] .words')].some((w) => linesOf(w.children) > 1);
+    grid.classList.toggle('two-mockups', ui.twoMockups);
+    grid.classList.toggle('two-security', ui.twoSecurity);
+  }
+
+  function fit() {
+    fitWait();
+    fitTiles();
+    if (PAGE === 'shell') sec.fit(main, narrow());
+    bars.place();
+  }
+  /** Another width, or the font has arrived for the first time: measure anew. */
+  let width = innerWidth;
+  function refit() {
+    ui.waitRows = null;
+    ui.twoMockups = false;
+    ui.twoSecurity = false;
+    ui.missRows = 0;
+    fit();
+  }
+
+  function showCurrent() {
+    const box = main.querySelector('.vlist');
+    const cur = box && box.querySelector('[aria-current]');
+    if (cur && box.scrollHeight > box.clientHeight) box.scrollTop += cur.getBoundingClientRect().top - box.getBoundingClientRect().top - 60;
+  }
+
+  // ---------- scroll position survives reload and back ----------
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const keepScroll = () => { try { history.replaceState(Object.assign({}, history.state, { y: scrollY }), ''); } catch (e) { /* too many calls */ } };
+  function restoreScroll() {
+    const y = history.state && history.state.y;
+    if (typeof y === 'number') scrollTo(0, y);
+  }
+  // also while scrolling: what is written during unload does not always reach the history entry
+  let scrollTimer = 0;
+  addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => { if (ui.entered) keepScroll(); }, 200);
+  }, { passive: true });
+
+  // ---------- slim scrollbars that take no room ----------
+  const bars = (function () {
+    const all = [];
+    function make(box) {
+      const thumb = el('div', { c: 'thumb', a: { 'aria-hidden': 'true' } });
+      let timer = 0, drag = null;
+      const size = () => (box
+        ? { view: box.clientHeight, full: box.scrollHeight, at: box.scrollTop, rect: box.getBoundingClientRect() }
+        : { view: innerHeight, full: root.scrollHeight, at: scrollY, rect: null });
+      const to = (y) => { if (box) box.scrollTop = y; else scrollTo(0, y); };
+      function place() {
+        const s = size();
+        if (s.full <= s.view + 1 || (box && !box.isConnected)) { thumb.classList.add('none'); return false; }
+        const h = Math.max(36, s.view * s.view / s.full);
+        const y = (s.rect ? s.rect.top : 0) + s.at * (s.view - h) / (s.full - s.view);
+        thumb.classList.remove('none');
+        thumb.style.height = h + 'px';
+        thumb.style.top = y + 'px';
+        thumb.style.left = s.rect ? (s.rect.right - 9) + 'px' : '';
+        return true;
+      }
+      function show() {
+        if (!place()) return;
+        thumb.classList.add('show');
+        clearTimeout(timer);
+        timer = setTimeout(() => { if (!drag) thumb.classList.remove('show'); }, 900);
+      }
+      thumb.addEventListener('pointerdown', (e) => { drag = { y: e.clientY, at: size().at }; thumb.setPointerCapture(e.pointerId); e.preventDefault(); });
+      thumb.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const s = size();
+        to(drag.at + (e.clientY - drag.y) * (s.full - s.view) / Math.max(1, s.view - thumb.offsetHeight));
+      });
+      thumb.addEventListener('pointerup', () => { drag = null; show(); });
+      body.append(thumb);
+      return { box, thumb, place, show };
+    }
+    const page = make(null);
+    const inner = new Map();
+    function place() {
+      // the list of versions and every unfolded list of reports; a folded one has no thumb
+      const boxes = [...main.querySelectorAll('.vlist, .scroll')].filter((box) => !box.closest('details:not([open])'));
+      for (const [box, bar] of inner) if (!boxes.includes(box)) { bar.thumb.remove(); inner.delete(box); }
+      for (const box of boxes) {
+        if (inner.has(box)) continue;
+        const bar = make(box);
+        inner.set(box, bar);
+        box.addEventListener('scroll', bar.show, { passive: true });
+      }
+      page.place();
+      inner.forEach((bar) => bar.place());
+    }
+    addEventListener('scroll', () => { page.show(); inner.forEach((bar) => bar.place()); }, { passive: true });
+    addEventListener('mousemove', (e) => {
+      if (e.clientX > innerWidth - 24) page.show();
+      inner.forEach((bar, box) => {
+        if (!box.isConnected) return;
+        const r = box.getBoundingClientRect();
+        if (e.clientX > r.right - 24 && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) bar.show();
+      });
+    });
+    return { place };
+  })();
+
+  // ---------- actions ----------
+  function setTheme(mode) {
+    root.dataset.m = mode;
+    const button = top.querySelector('[data-act="theme"]');
+    if (!button) return;
+    const dark = mode === 'dark', label = dark ? 'Helle Ansicht' : 'Dunkle Ansicht';
+    button.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  }
+
+  /** http://projekte/ is not a secure context, there navigator.clipboard does not exist. */
+  function legacyCopy(text) {
+    const area = el('textarea', { c: 'off-screen', a: { 'aria-hidden': 'true', tabindex: '-1', readonly: '' } });
+    area.value = text;
+    body.append(area);
+    area.select();
+    let ok = false;
+    try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
+    area.remove();
+    return ok;
+  }
+  async function writeClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* the old way below */ }
+    }
+    return legacyCopy(text);
+  }
+
+  async function copyProblem(button) {
+    const holder = button.closest('.problem, .notice, .report');
+    const pre = holder.querySelector('pre');
+    const extra = holder.querySelector('.state > p');
+    const text = [button.dataset.head, extra ? extra.textContent : '', pre.textContent,
+      'Version: ' + (version || 'unbekannt') + '\nAdresse: ' + location.href + '\nZeit: ' + new Date().toISOString()].filter(Boolean).join('\n\n');
+    const ok = await writeClipboard(text);
+    button.focus({ preventScroll: true });
+    if (ok) {
+      button.classList.add('done');
+      setTimeout(() => button.classList.remove('done'), 1800);
+    } else {
+      holder.querySelector('details').open = true;
+      getSelection().selectAllChildren(pre);
+    }
+  }
+
+  function setPop(on, focus) {
+    ui.popOpen = on;
+    const bar = top.querySelector('.wait.on');
+    if (!bar) return;
+    const more = bar.querySelector('.more');
+    bar.querySelector('.pop').hidden = !on;
+    more.setAttribute('aria-expanded', String(on));
+    if (focus) more.focus({ preventScroll: true });
+  }
+
+  /** A version or channel was chosen: a new history entry, without loading the page again. */
+  function push(link) {
+    const kind = link.dataset.push;
+    const chosen = ui.shown && ui.shown.id;
+    keepScroll();
+    history.pushState({}, '', link.getAttribute('href'));
+    ui.shown = null;
+    render();
+    if (narrow() && kind === 'version') {
+      scrollTo(0, 0);
+      const heading = main.querySelector('.rtext h2');
+      if (heading) heading.focus({ preventScroll: true });
+    } else if (narrow() && kind === 'back') {
+      const entry = [...main.querySelectorAll('.vlist a')].find((a) => chosen && new URL(a.href).searchParams.get('v') === chosen) || main.querySelector('.vlist a');
+      if (entry) { entry.focus(); }
+    }
+  }
+
+  doc.addEventListener('click', (e) => {
+    // before leaving: the way back shall come to the same spot, also right after scrolling
+    if (ui.entered && e.target.closest('a[href]')) keepScroll();
+    const button = e.target.closest('[data-act]');
+    if (button) {
+      const act = button.dataset.act;
+      if (act === 'theme') {
+        const mode = root.dataset.m === 'dark' ? 'light' : 'dark';
+        doc.cookie = 'clr-mode=' + mode + '; path=/; max-age=31536000; SameSite=Strict';
+        setTheme(mode);
+      } else if (act === 'reload') location.reload();
+      else if (act === 'copy') copyProblem(button);
+      else if (act === 'more') setPop(!ui.popOpen);
+      else if (act === 'dismiss') {
+        if (button.dataset.id === 'stale') ui.staleClosed = true; else sec.dismiss(button.dataset.id);
+        paintNotice();
+      } else if (act === 'check') sec.check();
+      else if (act === 'missing') {
+        ui.missOpen = !ui.missOpen;
+        button.setAttribute('aria-expanded', String(ui.missOpen));
+        fit();
+      }
+      return;
+    }
+    const link = e.target.closest('a[data-push]');
+    if (link && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      push(link);
+      return;
+    }
+    if (ui.popOpen && !e.target.closest('.wait')) setPop(false);
+  });
+  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.popOpen) setPop(false, true); });
+  doc.addEventListener('focusout', (e) => {
+    if (ui.popOpen && e.target.closest('.wait') && e.relatedTarget && !e.relatedTarget.closest('.wait')) setPop(false);
+  });
+  // "toggle" does not bubble
+  doc.addEventListener('toggle', (e) => { const id = e.target.dataset && e.target.dataset.open; if (id) ui.open[id] = e.target.open; bars.place(); }, true);
+  // a picture that cannot be loaded gives its place back to "Kein Bild vorhanden"
+  doc.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
+
+  addEventListener('popstate', () => { ui.shown = null; render(); restoreScroll(); refresh(); });
+  addEventListener('pagehide', keepScroll);
+  addEventListener('pageshow', (e) => { if (e.persisted) { setTheme(cookieMode()); refresh(); schedule(); if (sec) sec.refresh().then(sec.schedule); } });
+  // only a new width that stays is measured anew: a phone changes the height alone while scrolling, and a capture of the
+  // whole page changes the window for a moment
+  let sizeTimer = 0;
+  addEventListener('resize', () => {
+    bars.place();
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(() => {
+      if (innerWidth === width) return;
+      width = innerWidth;
+      refit();
+    }, 150);
+  });
+  doc.fonts.addEventListener('loadingdone', refit, { once: true });
+  const cookieMode = () => { const m = /(?:^|; )clr-mode=(light|dark)(?:;|$)/.exec(doc.cookie); return m ? m[1] : root.dataset.m; };
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.visibilityState === 'visible') {
+      // the confirm list may have switched light and dark meanwhile
+      if (cookieMode() !== root.dataset.m) setTheme(cookieMode());
+      refresh();
+      if (sec) sec.refresh();
+    }
+    schedule();
+    if (sec) sec.schedule();
+  });
+
+  // ---------- about page ----------
+  async function loadVersion() {
+    try {
+      const res = await fetch('/_seite/version.json', { cache: 'no-store' });
+      if (!res.ok) return null;
+      const v = await res.json();
+      return str(v.version || v.v) || null;
+    } catch (e) { return null; }
+  }
+  let versionAsked = false;
+  function needVersion() {
+    if (versionAsked) return Promise.resolve();
+    versionAsked = true;
+    return loadVersion().then((v) => { version = v; });
+  }
+  async function aboutPage() {
+    const line = doc.getElementById('version');
+    if (line) line.textContent = version ? version : 'Entwicklungsstand ohne Versionsnummer';
+    const holder = doc.getElementById('ofl');
+    if (!holder) return;
+    try {
+      const res = await fetch('/_seite/fonts/LICENSE');
+      if (!res.ok) throw new Error(String(res.status));
+      holder.textContent = await res.text();
+    } catch (e) {
+      holder.textContent = 'Der Lizenztext konnte nicht geladen werden (' + str(e.message) + '). Er liegt unter web/fonts/LICENSE.';
+    }
+  }
+
+  // ---------- start ----------
+  // security has its own request and its own rhythm
+  const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, sign, hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
+  render();
+  if (PAGE === 'shell') {
+    refresh().then(schedule);
+    sec.start();
+  } else {
+    foot.hidden = false;
+    bars.place();
+  }
+  if (PAGE === 'ueber') needVersion().then(aboutPage);
+})();

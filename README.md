@@ -1,0 +1,196 @@
+# Projektseite
+
+Eine lokale Webseite für alle Projekte in einem Projekte-Ordner: je Projekt eine Kachel, dahinter die Mockups und die
+Changelogs, immer unter derselben Adresse. Ein zweiter Dienst, der Prüfer, sucht täglich nach bekannten Sicherheitslücken und
+neueren Versionen. Beides ist nur an diesem PC erreichbar.
+
+## Adressen
+
+| Adresse | Inhalt |
+|---|---|
+| `http://projekte/` | alle Projekte |
+| `http://projekte/<projekt>/` | ein Projekt |
+| `http://projekte/<projekt>/mockups/` | die Mockup-Seite des Projekts |
+| `http://projekte/<projekt>/changelog/` | die offene Liste zum Bestätigen, sonst die bisherigen Changelogs |
+| `http://projekte/<projekt>/sicherheit/` | Lücken, Updates und Support-Ende des Projekts |
+| `http://projekte/sicherheit/` | dasselbe über alle Projekte, nach Programm |
+
+`<projekt>` ist der Ordnername in Kleinbuchstaben. Dieselben Seiten gibt es unter `http://projekte.localhost/`.
+
+## Voraussetzungen
+
+- Windows mit PowerShell
+- Docker mit Docker Compose
+- ein freier Port 80 (sonst ein anderer, siehe unten)
+- für den Prüfer rund 3 GB Platz in Docker und eine Internetverbindung
+
+## Start
+
+Im Ordner der Projektseite:
+
+```powershell
+.\projektseite.ps1 start
+```
+
+| Befehl | Wirkung |
+|---|---|
+| `start` | startet Webserver und Prüfer; läuft der Webserver schon, lädt er die Einstellungen neu. Ohne Befehl gilt `start`. |
+| `stop` | hält beide an, bis sie wieder gestartet werden |
+| `restart` | hält an und startet neu |
+| `status` | zeigt Zustand, Port, Speicher, ob der Webserver antwortet und was der Prüfer zuletzt tat |
+| `logs` | zeigt die letzten 100 Meldungen von beiden |
+
+| Schalter | Wirkung |
+|---|---|
+| `-Ausweichport` | nimmt für diesen einen Lauf den nächsten freien Port, wenn ein anderes Programm den festen belegt |
+| `-Folgen` | bei `logs`: zeigt neue Meldungen fortlaufend |
+
+Lässt sich der Prüfer nicht bauen oder starten, läuft die Seite ohne ihn weiter und sagt es.
+
+Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wurde mit `stop` angehalten.
+
+## Einstellungen (`.env`)
+
+`projektseite.ps1` legt die Datei selbst an; `.env.example` erklärt die Werte.
+
+| Wert | Bedeutung | Vorgabe |
+|---|---|---|
+| `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden | der Ordner über der Projektseite |
+| `LISTEN_ORDNER` | Ordner für die Anmeldungen offener Listen | `.projektseite/offen` im Benutzerordner |
+| `PROJEKTSEITE_PORT` | Port auf `127.0.0.1` | 80 |
+| `PORTLISTE` | optional: JSON-Datei `{ "projektseite": { "web": 80 } }`, hat Vorrang vor dem Port | leer |
+
+## Die Adresse `http://projekte/` (optional)
+
+Dafür braucht die hosts-Datei von Windows (`C:\Windows\System32\drivers\etc\hosts`) diese Zeile. Ändern kann sie nur ein
+Administrator:
+
+```text
+127.0.0.1 projekte
+```
+
+`http://projekte.localhost/` funktioniert ohne diesen Eintrag.
+
+## Wann ein Projekt erscheint
+
+Von selbst, sobald sein Ordner direkt im Projekte-Ordner eine Mockup-Seite oder eine Datei `CHANGELOG*.md` hat.
+Gelesen werden `CHANGELOG.md`, `CHANGELOG.beta.md` und `CHANGELOG.nightly.md`, jeweils der Teil unter `# Deutsch` oder
+`## Deutsch`. Ordner, deren Name mit `.` oder `_` beginnt, und verlinkte Ordner zählen nicht.
+
+## Was die Seite zeigt
+
+Jedes Projekt hat eine Kachel mit drei Zeilen. Jede Zeile ist gleich gebaut: ein Balken, darunter die Zahlen mit ihren
+Wörtern. Offen ist grau, in Bearbeitung gelb, abgeschlossen grün; eine Null tritt zurück.
+
+| Zeile | Zahlen | rechts daneben |
+|---|---|---|
+| Mockups | offen, in Bearbeitung, abgeschlossen | „N gesamt“ |
+| Changelog | offen (eine Liste wartet), abgeschlossen (Versionen mit Nummer) | die neueste Version |
+| Roadmap | offen, in Bearbeitung, abgeschlossen | „N gesamt“ |
+
+- „–“ steht da, wenn es den Bereich nicht gibt, „keine Zahlen“, wenn sich nichts zählen lässt.
+- Ältere Mockup-Seiten nennen nur offen und gesamt.
+- Wartet etwas auf dich, steht rechts „wartet auf dich“ statt der Zahl oder Version.
+- Die Roadmap-Zeile ist kein Link.
+
+Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit die Kacheln nie springen, behält
+der Kopf die Höhe, die er beim Laden hatte (höchstens zwei Zeilen, am Handy vier). Was später dazukommt und nicht passt,
+liegt hinter „weitere“.
+
+## Roadmap
+
+Die Kachel zählt den Stand aus `intern/ROADMAP.md`. Eine Roadmap allein erzeugt keine Kachel. Gezählt werden die
+Unterphasen, also Zeilen mit Kästchen und Nummer:
+
+```text
+- [x] 1.1 abgeschlossen
+- [~] 1.2 in Bearbeitung
+- [ ] 1.3 offen
+```
+
+Die Zeile darf auch mit `*`, `+`, `#` oder `|` beginnen. Die Nummer braucht mindestens einen Punkt. Nicht gezählt werden
+Kästchen ohne Nummer, durchgestrichene Einträge und Zeilen in Code-Blöcken; eine doppelte Nummer zählt einmal.
+Hat eine Überschrift wie `### 1.4 Titel` nirgends ein Kästchen, zeigt die Kachel „keine Zahlen“ statt einer halben Zählung.
+Dateien über 1 MB werden nicht gelesen.
+
+## Sicherheitsprüfung
+
+Der Prüfer sieht jeden Tag von selbst nach, dazu auf „Jetzt prüfen“. War der PC aus, holt er es beim nächsten Start nach. Er
+liest die Projekte nur, führt nichts aus ihnen aus und aktualisiert nie etwas.
+
+| Was | Woher |
+|---|---|
+| Lücken und Schadpakete in npm-, .NET-, Go-, Python- und weiteren Paketen | OSV-Scanner mit heruntergeladener Datenbank von osv.dev |
+| Lücken in Docker-Images (Dockerfile, Compose) | Trivy, liest die Images direkt aus der Registry |
+| wird eine Lücke schon ausgenutzt, wie wahrscheinlich ist das | CISA KEV und EPSS, beide als ganze Liste geladen |
+| neuere Versionen der direkt benutzten Pakete und der Images | npm, NuGet, PyPI, Go-Proxy, Image-Registry |
+| Ende der Unterstützung | endoflife.date |
+
+**Reihenfolge:** Dringend ist ein Schadpaket, eine ausgenutzte Lücke oder „kritisch“ mit einer reparierten Version. Was nur beim Entwickeln
+oder Testen benutzt wird, ist durch „kritisch“ allein nicht dringend. Ein Image zählt als ein Programm und nur mit ernsten Lücken, für die es
+eine Reparatur gibt.
+
+**Was den PC verlässt:** die Namen der direkt benutzten öffentlichen Pakete (an npm, NuGet, PyPI, Go-Proxy), die Namen der öffentlichen
+Images samt Tag (an ihre Registry) und Produktnamen wie „nodejs“ (an endoflife.date). Nicht dabei: indirekte Pakete, Versionen von
+Paketen, Funde, Projektnamen, eigene Pakete und Images, Paketlisten.
+
+**Was nicht geprüft wird,** steht auf der Seite des Projekts. Dazu gehören indirekte .NET-Pakete ohne `packages.lock.json`, C++-Bibliotheken ohne
+Sperrdatei und Android-Pakete ohne `gradle.lockfile`. Ausgelassen werden Ordner wie `node_modules`, `bin`, `dist`, `build`, `intern` und
+Testdaten (`fixtures`, `testdata`, `examples`, `spikes`).
+
+Gelingt eine Prüfung nicht, bleibt der letzte Stand mit seinem Datum stehen und ist als gescheitert gekennzeichnet. Der Prüfer
+versucht es nach 30 Minuten wieder, danach in wachsenden Abständen.
+
+OSV-Scanner und Trivy stehen unter Apache-2.0. Sie sind in `pruefer/Dockerfile` auf Version und Prüfsumme festgelegt.
+
+## Sicherheit
+
+- Ausgeliefert werden nur die Seiten selbst, Dateien aus den Mockup-Ordnern und die Inhalte der Changelogs. Punkt-Dateien
+  und Verknüpfungen nicht.
+- Von der Roadmap verlassen nur die Zahlen den Webserver, nie ihr Text.
+- Der Webserver hört nur auf `127.0.0.1`, weist fremde Hostnamen ab und bindet alle Ordner nur lesend ein.
+- Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
+- Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis
+  liegt nicht als Datei auf der Seite, starten lässt er sich nur von der Seite selbst.
+- Es gibt keine Anmeldung. Wer an diesem Windows-Konto sitzt, sieht die Seite.
+
+## Tests
+
+```powershell
+node --test --test-timeout=180000 "tests/server/*.test.js"   # oder: npm run test:server
+```
+
+Die Servertests brauchen Docker und starten eigene Test-Container mit erfundenen Projekten.
+
+```powershell
+node --test --test-timeout=240000 "tests/pruefer/*.test.js"   # oder: npm run test:pruefer
+```
+
+Die Tests des Prüfers bauen sein Image, benutzen den echten OSV-Scanner und eigene kleine Quellen auf diesem PC; aus dem Internet laden sie nur
+fehlende Images. Beide Gruppen dürfen gleichzeitig laufen und räumen nur Eigenes weg.
+
+| Variable | Bedeutung |
+|---|---|
+| `PROJEKTSEITE_PLAYWRIGHT` | Ordner des Pakets `playwright-core`, für die Browser-Tests des Servers |
+| `PROJEKTSEITE_BROWSER` | Programmdatei eines Chromium-Browsers, ebenfalls dafür |
+| `PROJEKTSEITE_NAMENSKOPIE` | optional: eine Kopie von `server/njs/name.js`, die Byte für Byte gleich sein soll |
+
+Ohne diese Variablen werden die betreffenden Tests übersprungen.
+
+Seitentests (ohne Webserver, unsichtbarer Browser):
+
+```powershell
+cd tests/web
+npm install
+npm test
+```
+
+| Variable | Bedeutung |
+|---|---|
+| `PLAYWRIGHT_FROM` | Ordner, der `playwright-core` schon hat (dann ohne `npm install`: `node check.mjs`) |
+| `PLAYWRIGHT_CHANNEL` | installierter Browser; ohne eigenen Playwright-Browser wird Edge genommen |
+| `PROJEKTSEITE_SHOTS` | Ordner für Bildschirmfotos |
+
+---
+
+© 2026 SushiFlux

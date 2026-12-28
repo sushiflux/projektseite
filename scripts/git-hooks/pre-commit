@@ -1,0 +1,55 @@
+#!/bin/sh
+# Writes version.txt into the commit being made, so the version only ever changes with a commit:
+#   line 1: vYear.Month.Commit  (this year's commits including this one; the first commit of a year is .1)
+#   line 2: vYear.Month.Commit.Prompts.ChangedLines  (prompts since the last commit from .run/devbuild.json, kept by
+#           scripts/devbuild.js; changed lines = staged insertions + deletions, binaries and version.txt not counted)
+# It also refreshes web/version.json (git-ignored, read by the about page) and stamps intern/CHANGELOG.dev.md.
+# Wired up by projektseite.ps1 (git config core.hooksPath scripts/git-hooks).
+
+set -e
+
+repo_root=$(git rev-parse --show-toplevel)
+
+year=$(date +%Y)
+date_part=$(date +%Y.%-m)
+commits_this_year=0
+if git rev-parse --verify -q HEAD >/dev/null; then
+    commits_this_year=$(git rev-list --count HEAD --since="${year}-01-01T00:00:00")
+fi
+version="v${date_part}.$((commits_this_year + 1))"
+
+changes=$(git diff --cached --numstat -- . ':(exclude)version.txt' | awk '$1 != "-" { sum += $1 + $2 } END { print sum + 0 }')
+
+prompts=0
+state="$repo_root/.run/devbuild.json"
+if [ -f "$state" ]; then
+    prompts=$(sed -n 's/.*"prompts"[^0-9]*\([0-9][0-9]*\).*/\1/p' "$state" | head -n 1)
+fi
+build_id="${version}.${prompts:-0}.${changes}"
+
+printf '%s\n%s\n' "$version" "$build_id" > "$repo_root/version.txt"
+git add -- "$repo_root/version.txt"
+
+# The page only runs on this PC, so it is always a Dev build
+if [ -d "$repo_root/web" ]; then
+    printf '{"version":"%s (</>)"}\n' "$build_id" > "$repo_root/web/version.json"
+fi
+
+# Private developer changelog (git-ignored, optional): in each language section a heading that is exactly "## vNEXT"
+# (a trailing CR is allowed) becomes "## <version> - YYYY-MM-DD HH:MM". No placeholder or no file = nothing happens.
+dev_changelog="$repo_root/intern/CHANGELOG.dev.md"
+if [ -f "$dev_changelog" ]; then
+    stamp=$(date "+%Y-%m-%d %H:%M")
+    tmp=$(mktemp)
+    awk -v ver="$version" -v stamp="$stamp" '
+        /^<a (id|name)="(english|deutsch)"/ { stamped = 0 }
+        !stamped && /^## vNEXT\r?$/ {
+            print "## " ver " - " stamp (/\r$/ ? "\r" : "")
+            stamped = 1
+            next
+        }
+        { print }
+    ' "$dev_changelog" > "$tmp"
+    cat "$tmp" > "$dev_changelog"
+    rm -f "$tmp"
+fi

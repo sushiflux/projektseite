@@ -1,0 +1,221 @@
+// A small stand-in for the web server: serves web/ with the content security policy of the real one and
+// answers /_api/... with invented sample data that a test can change while the page is open.
+import { createServer } from 'node:http';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const web = join(root, 'web');
+
+// the policy is taken from the server's own source, so a change there reaches these tests
+const source = join(root, 'server', 'njs', 'haupt.js');
+const found = existsSync(source) && /const SEITE_CSP = "([^"]+)"/.exec(readFileSync(source, 'utf8'));
+export const CSP = found ? found[1]
+  : "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+// mockup pages have their own, looser policy; it is read from the server's configuration as well
+const conf = join(root, 'server', 'nginx.conf');
+const mockupRule = existsSync(conf) && /map \$uri \$regel_mockup \{[^}]*?\n\s*default "([^"]+)";/.exec(readFileSync(conf, 'utf8'));
+export const MOCKUP_CSP = mockupRule ? mockupRule[1]
+  : "default-src 'none'; script-src 'self' 'unsafe-inline' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-modals";
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8',
+};
+const pathOf = (name) => encodeURIComponent(name.normalize('NFC').toLowerCase());
+
+function project(ordner, extra) {
+  return { ordner, pfad: pathOf(ordner), mockups: null, changelog: null, roadmap: null, liste: null, ...extra };
+}
+const plan = (alle, offen, arbeit, fertig) => ({ zahlen: { alle, offen, arbeit, fertig } });
+const figures = (alle, offen, bau, fertig, namen = []) => ({ zahlen: { alle, offen, bau, fertig, namen }, bild: null });
+function log(versionen, kanaele, newest = 'v2026.12.40.0.100') {
+  return {
+    neueste: versionen ? { v: newest, kanal: kanaele[kanaele.length - 1], datum: '2026-12-20', zeilen: ['✨ **Neu:** Eine erste Zeile mit `Code` und [Link](https://example.org).', '🔧 **Behoben:** Eine zweite Zeile.'] } : null,
+    davor: versionen > 1 ? [{ v: 'v2026.12.39.0.90', kanal: 'nightly', datum: '' }, { v: 'v2026.11.2.0.7', kanal: 'release', datum: '2026-11-02' }] : [],
+    versionen,
+    kanaele,
+  };
+}
+
+/** Projects with every special case the pages must cope with. All names are invented. */
+export function sampleProjects() {
+  return [
+    project('Apfelkiste', { roadmap: plan(582, 199, 12, 371), mockups: { zahlen: figures(72, 0, 3, 69).zahlen, bild: { hell: '/apfelkiste/mockups/hell.svg', dunkel: '/apfelkiste/mockups/dunkel.svg', titel: 'Bild' } }, changelog: log(40, ['release', 'beta', 'nightly']) }),
+    project('Bergblick-Verwaltungsportal', { roadmap: plan(0, 0, 0, 0), mockups: figures(2, 0, null, null) }),
+    project('Müller', { roadmap: { zahlen: null }, mockups: { zahlen: null, bild: null }, changelog: log(13, ['release', 'nightly']) }),
+    project('Nordlicht', { changelog: log(1, ['nightly']) }),
+    project('Probe;P', { roadmap: undefined, changelog: log(0, ['release', 'beta', 'nightly']) }),
+    project('Sternwarte', { roadmap: plan(17, 1, 0, 16), mockups: figures(14, 1, 6, 7, ['Die neue Startseite']), changelog: log(19, ['release', 'nightly'], 'v2026.11.19 (2.0007 β)') }),
+    project('Zeitwerk', { roadmap: plan(1250, 1111, 88, 51), mockups: figures(120, 11, 24, 85, ['Eins', 'Zwei']), changelog: log(5, ['nightly'], 'v2026.12.52.13.26880') }),
+  ];
+}
+
+const LONG = 'Ein langer Eintrag, der zeigt, dass eine Zeile in einer lesbaren Breite umbricht und die nächste Änderung erst darunter beginnt, nie daneben. '.repeat(2);
+
+export function sampleVersions(count = 40) {
+  const out = [];
+  for (let i = count; i > 0; i--) {
+    const kanal = i % 9 === 0 ? 'release' : 'nightly';
+    out.push({
+      v: `v2026.12.${i}.0.100`, kanal, datum: i % 3 ? '' : '2026-12-20', ziel: 'Docker',
+      blocks: [
+        { t: 'h', s: '✨ Bereich eins' },
+        { t: 'li', s: `✨ **Neu:** Version ${i}. ${LONG}` },
+        { t: 'li', s: '🔄 **Geändert:** Eine kurze Zeile.' },
+        { t: 'li', s: 'Eine eingerückte Zeile ohne Art.', tief: 1 },
+        { t: 'sub', s: 'Eine Untergruppe' },
+        { t: 'li', s: '🔧 **Behoben:** <img src=x onerror="document.title=\'broken\'"> bleibt Text.' },
+        { t: 'p', s: 'Ein Absatz unter der Liste.' },
+        { t: 'zitat', s: 'Eine unbekannte Art steht als Text da.' },
+      ],
+    });
+  }
+  return out;
+}
+
+const picture = (ground, ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="${ground}"/><rect x="20" y="20" width="280" height="30" fill="${ink}"/><rect x="20" y="66" width="130" height="110" fill="${ink}" opacity=".5"/></svg>`;
+
+// ---------- invented security results, shaped like GET /_api/sicherheit ----------
+export const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+export const report = (extra) => ({ id: 'GHSA-aaaa-bbbb-cccc', cve: 'CVE-2026-10001', titel: 'Crafted input leads to remote code execution', stufe: 'hoch', ausgenutzt: false, epss: 0.1, behoben: '2.4.3', quelle: 'https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc', ...extra });
+export const finding = (gruppe, programm, extra) => ({ gruppe, programm, art: 'npm', version: '2.4.1', ziel: gruppe === 'update' ? '3.0.0' : '2.4.3', schad: false, dev: false, ende: null, wo: ['frontend/package-lock.json'],
+  meldungen: gruppe === 'dringend' || gruppe === 'luecke' ? [report()] : [], ...extra });
+/** One project entry; the numbers follow from the findings unless given. */
+export function checked(funde = [], extra = {}) {
+  const top = new Map(), order = ['dringend', 'luecke', 'ende', 'update'];
+  for (const f of funde) { const k = f.art + f.programm; if (!top.has(k) || order.indexOf(f.gruppe) < order.indexOf(top.get(k))) top.set(k, f.gruppe); }
+  const zahlen = { dringend: 0, luecke: 0, update: 0, ende: 0 };
+  for (const g of top.values()) zahlen[g]++;
+  return { stand: 'ok', geprueft: ago(0.1), alt: false, fehler: null, luecken_im_blick: [], umfang: { pakete: 64, images: 2 }, zahlen, funde, ...extra };
+}
+export const securityOf = (projekte, extra = {}) => ({ pruefer: 'bereit', letzte: ago(0.1), naechste: ago(-12), projekte, ...extra });
+
+/** Without anything urgent, so the head of the overview holds only lists and mockups. */
+export function sampleSecurity() {
+  return securityOf({
+    Apfelkiste: checked([finding('luecke', 'zip-lesen'), finding('ende', 'Node.js', { art: 'image', version: '20.11', ziel: '24', ende: '2026-04-30' }),
+      ...['Vite', 'React', 'TypeScript', 'Tailwind CSS'].map((n) => finding('update', n))]),
+    'Bergblick-Verwaltungsportal': checked(),
+    'Müller': checked([finding('update', 'React')], { stand: 'fehler', geprueft: ago(72), fehler: 'Die Container-Images konnten nicht gelesen werden.' }),
+    'Probe;P': checked([], { stand: 'nichts', geprueft: null }),
+    Sternwarte: checked([finding('luecke', 'zip-lesen', { version: '3.0.2' })], { geprueft: ago(125), alt: true }),
+    Zeitwerk: checked([finding('update', '.NET', { art: 'laufzeit', version: '10.0.0', ziel: '10.0.1' })], { luecken_im_blick: ['Indirekt benutzte .NET-Pakete sind nicht geprüft.'] }),
+  });
+}
+/** Something urgent in two projects, one of them with a malicious package and several reports. */
+export function urgentSecurity() {
+  const data = sampleSecurity();
+  data.projekte.Apfelkiste = checked([
+    finding('dringend', 'foto-kit', { wo: ['server/package-lock.json', 'Image beispiel-server'], meldungen: [report({ ausgenutzt: true, stufe: 'kritisch' }), report({ id: 'GHSA-dddd', cve: null, stufe: 'mittel', titel: 'Second report about the same package', quelle: 'https://github.com/advisories/GHSA-dddd' })] }),
+    finding('dringend', 'farb-helfer', { version: '1.0.7', ziel: null, schad: true, meldungen: [report({ id: 'MAL-2026-1', cve: null, titel: 'Malicious code in farb-helfer', behoben: null, stufe: 'kritisch' })] }),
+    ...data.projekte.Apfelkiste.funde,
+  ], { luecken_im_blick: ['Indirekt benutzte .NET-Pakete sind nicht geprüft.'] });
+  data.projekte.Zeitwerk = checked([finding('dringend', 'foto-kit', { version: '2.3.0' }), ...data.projekte.Zeitwerk.funde]);
+  return data;
+}
+
+/** A small stand-in for the Mockup-Zentrale: the same bar with the same classes, emptied and filled on every step. */
+const ZENTRALE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><style>
+:root{--surf:#fff;--line:#dde2e7;--tx:#15191e;--mu:#4c5661;--acc:#1f5f8f;--accbg:#eaf2f8;--onacc:#fff;--top:64px}:root[data-m=dark]{--surf:#12181d;--line:#28323b;--tx:#e7edf2;--mu:#a6b2bd;--acc:#78bde8;--accbg:#152c3a;--onacc:#0b0f12}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font:15px/1.5 sans-serif;background:var(--surf);color:var(--tx)}a{color:var(--acc)}svg{width:20px;height:20px;display:block}
+.top{position:fixed;left:0;right:0;top:0;height:var(--top);display:flex;align-items:center;gap:24px;padding:0 48px;background:var(--surf);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;min-height:48px;white-space:nowrap}.seg{display:flex;flex:none}.seg a{padding:0 14px;line-height:46px;white-space:nowrap}.path{flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.sbox{flex:0 1 340px;margin-left:auto}.sbox input{width:100%;height:46px}.mode{width:48px;height:48px;flex:none}.full{position:fixed;left:0;right:0;top:var(--top);bottom:0;padding:20px 48px}
+@media(max-width:700px){:root{--top:112px}.top{flex-wrap:wrap;align-content:center;gap:0 12px;padding:0 20px}.path{flex:1 1 60%}.p-dash .brand{display:none}.seg{flex:1}.seg a{flex:1;padding:0 2px}.sbox{order:9;flex:1 1 100%}.p-dash,.p-mockup{--top:124px}.p-frage{--top:64px}}
+</style></head><body><div id="app"></div><script>
+window.ZENTRALE_DATA={config:{name:'Sternwarte'}};
+document.documentElement.dataset.m=new URLSearchParams(location.search).get('m')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+const app=document.getElementById('app'),top_=document.createElement('header'),main=document.createElement('main');top_.className='top';main.className='full';app.append(top_,main);
+function draw(){const sub=location.hash.length>1;app.className=sub?'p-mockup':'p-dash';top_.textContent='';
+top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte</span></a>'+(sub?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a> / Eins</nav>':'<nav class="seg"><a href="#">Alle 3</a><a href="#">Offen 1</a><a href="#">Im Bau 1</a><a href="#">Fertig 1</a></nav>')+'<label class="sbox"><input aria-label="Suche"></label><button class="mode" type="button" aria-label="Dunkle Ansicht"></button>');
+main.innerHTML=sub?'<h1 id="stub">Ein Mockup</h1>':'<h1 id="stub">Mockups</h1><a id="open" href="#eins">Eins öffnen</a>';}
+addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});draw();
+</script><script src="/_seite/haus.js" defer></script></body></html>`;
+
+/**
+ * Starts the mock. state (all optional, may be changed at any time):
+ * projects, versions, open { slug: {kanal, zeilen} }, fail 'folder' | 'http' | null, failChangelog, down, version,
+ * security (answer of /_api/sicherheit), secFail (a status, 'text' or 'hang'), checkStatus (of the start of a check),
+ * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale), zentraleFrom (a generated one).
+ */
+export async function startMock(initial = {}) {
+  const state = { projects: sampleProjects(), versions: sampleVersions(), open: {}, fail: null, failChangelog: false, down: false, version: 'v2026.12.1.0.1',
+    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, ...initial };
+  const send = (res, status, type, body, headers = {}) => {
+    res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
+    res.end(body);
+  };
+  const json = (res, status, value) => send(res, status, TYPES['.json'], JSON.stringify(value));
+  const projects = () => state.projects.map((p) => ({ ...p, liste: state.open[decodeURIComponent(p.pfad)] || null }));
+
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://mock');
+    let path;
+    try { path = decodeURIComponent(url.pathname); } catch { send(res, 404, 'text/plain', 'Nicht gefunden.'); return; }
+
+    if (path.startsWith('/_api/')) {
+      if (state.down) { req.socket.destroy(); return; }
+      if (state.fail === 'folder') return json(res, 500, { fehler: 'ordner', text: 'Der Projektordner konnte nicht gelesen werden: EACCES, scandir /projekte' });
+      if (state.fail === 'http') return send(res, 502, 'text/plain', 'Bad Gateway');
+      if (path === '/_api/sicherheit/pruefen' && req.method === 'POST') {
+        state.posts.push({ origin: req.headers.origin || '', host: req.headers.host });
+        if (req.headers.origin !== 'http://' + req.headers.host) return send(res, 403, 'text/plain', 'Fremde Herkunft.');
+        if (state.checkStatus === 202) state.security = { ...state.security, pruefer: 'laeuft' };
+        return send(res, state.checkStatus, 'text/plain', state.checkStatus === 202 ? 'Gestartet.' : 'Der Prüfer antwortet nicht.');
+      }
+      if (path === '/_api/sicherheit') {
+        if (state.secFail === 'hang') return undefined;
+        if (state.secFail === 'text') return send(res, 200, 'text/plain', 'kein JSON');
+        if (state.secFail) return send(res, state.secFail, 'text/plain', 'kaputt');
+        return json(res, 200, state.security);
+      }
+      if (path === '/_api/projekte') return json(res, 200, { projekte: projects() });
+      const m = /^\/_api\/changelog\/([^/]+)$/.exec(path);
+      const p = m && projects().find((x) => decodeURIComponent(x.pfad) === m[1]);
+      if (state.failChangelog) return send(res, 500, 'text/plain', 'kaputt');
+      if (p && p.changelog) return json(res, 200, { ordner: p.ordner, pfad: p.pfad, versionen: p.changelog.versionen ? state.versions : [] });
+      return json(res, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keinen Changelog.' });
+    }
+
+    if (path === '/_seite/version.json') {
+      return state.version ? json(res, 200, { version: state.version }) : send(res, 404, 'text/plain', 'Nicht gefunden.');
+    }
+    if (path.startsWith('/_seite/')) {
+      const file = normalize(join(web, path.slice('/_seite/'.length)));
+      if (!file.startsWith(web) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
+      const type = TYPES[extname(file)] || 'application/octet-stream';
+      return send(res, 200, type, readFileSync(file), type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {});
+    }
+
+    const shell = (status) => send(res, status, TYPES['.html'], readFileSync(join(web, 'index.html')), { 'Content-Security-Policy': CSP });
+    if (path === '/' || path === '/sicherheit/') return shell(200);
+    const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(path);
+    if (!m) return send(res, 404, 'text/plain', 'Nicht gefunden.');
+    const p = projects().find((x) => decodeURIComponent(x.pfad) === m[1]);
+    const rest = m[2] || '';
+    if (rest === '/mockups/hell.svg' && p) return send(res, 200, TYPES['.svg'], picture('#eaeff6', '#1c4c97'));
+    if (rest === '/mockups/dunkel.svg' && p) return send(res, 200, TYPES['.svg'], picture('#12151b', '#aac8ff'));
+    // the generated Zentrale of a project, with the script the web server adds
+    if (state.zentraleFrom && rest.startsWith('/mockups/')) {
+      const base = normalize(state.zentraleFrom);
+      const file = normalize(join(base, rest.slice('/mockups/'.length) || 'index.html'));
+      if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
+      const type = TYPES[extname(file)] || (/\.(png|jpe?g|webp)$/.test(file) ? 'image/' + extname(file).slice(1) : 'application/octet-stream');
+      const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/haus.js" defer></script></body>') : readFileSync(file);
+      return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
+    }
+    if (state.zentrale && rest === '/mockups/') return send(res, 200, TYPES['.html'], ZENTRALE, { 'Content-Security-Policy': MOCKUP_CSP });
+    if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
+    if (rest === '/changelog/' && p && p.liste) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Changelog prüfen</title><h1 id="stub">Changelog prüfen</h1>');
+    if (rest !== '/' && rest !== '/changelog/' && rest !== '/sicherheit/') return send(res, 404, 'text/plain', 'Nicht gefunden.');
+    const onlyChecked = rest === '/sicherheit/' && Object.keys(state.security.projekte || {}).some((n) => n.toLowerCase() === m[1]);
+    return shell(p || onlyChecked ? 200 : 404);
+  });
+
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const address = `http://127.0.0.1:${server.address().port}`;
+  return { address, state, close: () => new Promise((done) => { server.closeAllConnections(); server.close(done); }) };
+}

@@ -1,0 +1,11 @@
+{
+  "name": "projektseite",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "scripts": {
+    "test:server": "node --test --test-timeout=180000 \"tests/server/*.test.js\"",
+    "test:pruefer": "node --test --test-timeout=240000 \"tests/pruefer/*.test.js\"",
+    "test:web": "node tests/web/check.mjs"
+  }
+}

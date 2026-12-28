@@ -1,0 +1,7 @@
+{
+  "name": "projektseite-web-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node check.mjs" },
+  "devDependencies": { "playwright-core": "^1.65.0" }
+}

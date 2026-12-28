@@ -1,0 +1,44 @@
+// Open lists: a registration file only counts while its program answers with the same project.
+import fs from 'fs';
+import crypto from 'crypto';
+import auslesen from './auslesen.js';
+
+const ORDNER = '/listen';
+const MAX_DATEI = 4096;
+const FRIST = 1000; // ms for the whole question, a program that hangs must not hold up the page
+
+const dateiname = (slug) => crypto.createHash('sha256').update(slug).digest('hex').slice(0, 32) + '.json';
+
+/** Names of the registration files, so that projects without one cost nothing. */
+function vorhandene() {
+  try { return fs.readdirSync(ORDNER); } catch (fehler) { return []; }
+}
+
+function gemeldet(slug, dateien) {
+  const datei = dateiname(slug);
+  if (!dateien.includes(datei)) return null;
+  try {
+    const info = fs.lstatSync(ORDNER + '/' + datei);
+    if (!info.isFile() || info.size > MAX_DATEI) return null;
+    return auslesen.anmeldung(fs.readFileSync(ORDNER + '/' + datei, 'utf8'), slug);
+  } catch (fehler) { return null; }
+}
+
+async function antwortet(liste, slug) {
+  try {
+    const antwort = await ngx.fetch('http://host.docker.internal:' + liste.port + '/' + liste.token + '/status', { headers: { Host: '127.0.0.1:' + liste.port } });
+    if (antwort.status !== 200) return false;
+    const inhalt = await antwort.json();
+    return !!inhalt && inhalt.ok === true && inhalt.slug === slug;
+  } catch (fehler) { return false; }
+}
+
+/** The open list of a project, or null. */
+async function offene(slug, dateien) {
+  const liste = gemeldet(slug, dateien || vorhandene());
+  if (!liste) return null;
+  const frist = new Promise((fertig) => { setTimeout(() => fertig(false), FRIST); });
+  return (await Promise.race([antwortet(liste, slug), frist])) ? liste : null;
+}
+
+export default { vorhandene, offene };
