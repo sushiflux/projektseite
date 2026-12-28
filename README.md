@@ -119,16 +119,19 @@ grün; eine Null tritt zurück.
 
 ### Ansichten, Filter, Sortieren
 
-Über den Projekten steht eine Zeile mit drei Wahlen. Sie gelten sofort, stehen in der Adresse (zum Beispiel
-`/?ansicht=kacheln&sortiert=roadmap&zeige=offen`) und bleiben im Browser gemerkt.
+Über den Projekten steht eine Zeile mit vier Wahlen. Sie gelten sofort, stehen in der Adresse (zum Beispiel
+`/?ansicht=kacheln&anzeige=ziffern&sortiert=roadmap&zeige=offen`) und bleiben im Browser gemerkt.
 
 | Wahl | Möglichkeiten |
 |---|---|
 | Ansicht | Zeilen (eine Zeile je Projekt, die Bereiche in Spalten), Kacheln (zwei je Reihe, Logo groß), Wichtiges zuerst |
+| Zahlen als | Balken (Standard), Ziffern (jede Zahl als kleine Karte), Ring (Anteil des Fertigen und was offen ist) |
 | Filter | Alle, Wartet auf dich, Mit Lücken, Offenes (offene Roadmap oder offene Mockups) |
 | Sortiert | Name, Zuletzt bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
 
 - In den Zeilen sortiert auch ein Klick auf die Spaltenüberschrift.
+- Bei „Ring“ zeigt das Zeigen oder der Tastaturfokus auf einen Bereich alle seine Zahlen (nicht bei den kleinen Karten
+  in „Wichtiges zuerst“, die sie selbst nennen). Ein gestrichelter brauner Ring heißt: Prüfung gescheitert oder veraltet.
 - „Wichtiges zuerst“ zeigt oben groß, was auf dich wartet, ergänzt um das zuletzt Bearbeitete; das Sortieren gilt dort für
   die übrigen.
 - Die Reihenfolge ändert sich nur durch deine Wahl oder beim neuen Laden, nie während du hinschaust.

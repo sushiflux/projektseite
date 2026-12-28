@@ -884,10 +884,20 @@ window.ProjektSicherheit = function (H) {
   }
   const known = () => !!S.data;
 
+  /**
+   * What the cards and the ring of the overview go by; stale: the result cannot be trusted as it is, partial: a part
+   * of it is missing, run: a check is under way, which the bar shows too.
+   */
+  function look(name) {
+    const s = view(name);
+    return { kind: s.kind, z: s.z, stale: isStale(s.kind), partial: isPartial(s), run: running() && s.kind !== 'loading' };
+  }
+  const hasEnde = () => !!S.data && [...S.data.map.values()].some((e) => e.z.ende > 0);
+
   /** Projects the check knows that have no tile, so that their findings are not lost. */
   const names = () => (S.data ? [...S.data.map.keys()] : []);
   /** Changes whenever something security shows would change, also by the passing of time. */
   const signature = () => [S.text, S.fail && S.fail.kind + S.fail.status, running(), settled(), headState().text, new Date().toDateString()].join('\u0001');
 
-  return { start, refresh, schedule, check, settled, signature, names, figures, known, row, card, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
+  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, word: shortWord, icon, row, card, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
 };

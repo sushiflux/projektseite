@@ -38,7 +38,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     await page.waitForFunction(seen.fn, seen.arg);
   }
 
-  describe('overview: views, filter and sorting', { concurrency: true }, () => {
+  describe('overview: views, filter and sorting', { concurrency: 8 }, () => {
     test('rows are the default; the line above has views, filters with counts and the sorting', async () => {
       const mock = await startMock();
       const v = await start(mock);

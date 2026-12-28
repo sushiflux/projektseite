@@ -52,6 +52,8 @@ test('Erster Start auf leerem Datenordner, Anmeldung, Neustart, neuer Container,
     assert.equal(h.frage(c, '/anmelden/').status, 200);
     keks = await h.einrichten(c);
     for (const weg of ['/', '/_api/projekte', '/_seite/app.js', '/_seite/version.json']) assert.equal(h.frage(c, weg, { headers: { Cookie: keks } }).status, 200, weg);
+    // every script the page names is part of the image
+    for (const [, weg] of h.frage(c, '/', { headers: { Cookie: keks } }).text.matchAll(/<script src="([^"]+)"/g)) assert.equal(h.frage(c, weg, { headers: { Cookie: keks } }).status, 200, weg);
     assert.match(h.frage(c, '/_seite/version.json', { headers: { Cookie: keks } }).text, /"version":"v[\d.]+ \(<\/>\)"/);
     assert.equal(h.frage(c, '/', { headers: { Host: 'boese.example', Cookie: keks } }).status, 421);
     assert.equal(h.anmelden(c, 'falsches Passwort!!').status, 401);

@@ -14,6 +14,7 @@ import security from './sicherheit.check.mjs';
 import house from './haus.check.mjs';
 import overview from './uebersicht.check.mjs';
 import account from './konto.check.mjs';
+import numbers from './zahlen.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -170,7 +171,7 @@ async function roadmapFits(page, label) {
 const AREAS = '.top, .trio .area, .trio h2, .trio .lead, .trio .shares, .trio .words, .trio .peek, .trio .shot, .trio .act, .trio .hint';
 const SIZES = [[360, 740], [390, 844], [768, 1024], [820, 1100], [1080, 800], [1440, 900], [1920, 1080], [2560, 1300]];
 
-describe('every width, light and dark', { concurrency: true }, () => {
+describe('every width, light and dark', { concurrency: 8 }, () => {
   for (const [width, height] of SIZES) {
     for (const mode of ['light', 'dark']) {
       test(`${width} px ${mode}`, async () => {
@@ -316,7 +317,7 @@ describe('every width, light and dark', { concurrency: true }, () => {
   }
 });
 
-describe('states', { concurrency: true }, () => {
+describe('states', { concurrency: 8 }, () => {
   for (const [width, mode] of [[390, 'dark'], [1440, 'light']]) {
     test(`no project, folder not readable, server error, not reachable (${width} px)`, async () => {
       const mock = await startMock({ projects: [] });
@@ -414,7 +415,7 @@ const tileWords = async (page, row) => Object.fromEntries(await page.$$eval('.ti
 /** Sample projects without a mockup that waits, so only open lists stand in the head. */
 const quiet = () => sampleProjects().map((p) => (p.mockups && p.mockups.zahlen ? { ...p, mockups: { ...p.mockups, zahlen: { ...p.mockups.zahlen, offen: 0 } } } : p));
 
-describe('numbers', { concurrency: true }, () => {
+describe('numbers', { concurrency: 8 }, () => {
   test('mockups and changelog rows: words, order and the length of the parts', async () => {
     const mock = await startMock();
     const v = await open(mock);
@@ -469,7 +470,7 @@ describe('numbers', { concurrency: true }, () => {
   });
 });
 
-describe('the page of a roadmap', { concurrency: true }, () => {
+describe('the page of a roadmap', { concurrency: 8 }, () => {
   const numbers = (page, key) => page.locator(`#rg-${key} .rnum`).allTextContents();
   const unfolded = (page) => page.$$eval('.rgh', (els) => els.map((e) => e.getAttribute('aria-expanded')));
 
@@ -572,7 +573,7 @@ describe('the page of a roadmap', { concurrency: true }, () => {
   }
 });
 
-describe('logo and wordmark', { concurrency: true }, () => {
+describe('logo and wordmark', { concurrency: 8 }, () => {
   const KINDS = {
     apfelkiste: { logo: 'logo', wortmarke: 'word' }, 'bergblick-verwaltungsportal': { wortmarke: 'long' }, 'müller': { logo: 'logo' },
     nordlicht: { logo: 'logo', wortmarke: 'two' }, sternwarte: { wortmarke: 'tail', nur: 'hell' }, zeitwerk: { logo: 'missing', wortmarke: 'missing' },
@@ -702,7 +703,7 @@ describe('logo and wordmark', { concurrency: true }, () => {
   }
 });
 
-describe('the head: what waits', { concurrency: true }, () => {
+describe('the head: what waits', { concurrency: 8 }, () => {
   const names = ['Ahorn', 'Birkenwald-Genossenschaftsverwaltung', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde'];
   const many = () => names.map((ordner) => ({ ...quiet()[5], ordner, pfad: encodeURIComponent(ordner.toLowerCase()) }));
   const lists = (n) => Object.fromEntries(names.slice(0, n).map((name) => [name.toLowerCase(), { kanal: 'nightly', zeilen: 1 }]));
@@ -791,7 +792,7 @@ describe('the head: what waits', { concurrency: true }, () => {
   });
 });
 
-describe('behaviour', { concurrency: true }, () => {
+describe('behaviour', { concurrency: 8 }, () => {
   test('roadmap row: words and order, a link to its page, nothing strong', async () => {
     const mock = await startMock();
     const v = await open(mock);
@@ -1047,8 +1048,9 @@ security.register(tools);
 house.register(tools);
 overview.register(tools);
 account.register(tools);
+numbers.register(tools);
 
-describe('sign', { concurrency: true }, () => {
+describe('sign', { concurrency: 8 }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];
   const make = (names) => names.map((ordner) => ({ ...sampleProjects()[5], ordner, pfad: encodeURIComponent(ordner.normalize('NFC').toLowerCase()) }));
   /** Name and drawing of everything on the overview. */

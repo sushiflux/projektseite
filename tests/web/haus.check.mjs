@@ -16,7 +16,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
   };
   const path = (page) => new URL(page.url()).pathname;
 
-  describe('the house', { concurrency: true }, () => {
+  describe('the house', { concurrency: 8 }, () => {
     for (const width of [390, 1440]) {
       test(`on every page, always at the same place, ${width} px`, async () => {
         const mock = await startMock();
@@ -60,7 +60,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
     });
   });
 
-  describe('the tile', { concurrency: true }, () => {
+  describe('the tile', { concurrency: 8 }, () => {
     test('a click on free space opens the project; the rows with a page keep their own', async () => {
       const mock = await startMock();
       const v = await open(mock);
@@ -182,7 +182,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       links: [...bar.querySelectorAll('.ps-haus a')].map((e) => [e.getAttribute('href'), e.getAttribute('aria-label') || e.textContent, e.getAttribute('data-tip')]) };
   });
 
-  describe('the house in the Mockup-Zentrale', { concurrency: true }, () => {
+  describe('the house in the Mockup-Zentrale', { concurrency: 8 }, () => {
     for (const [width, mode] of [[390, 'light'], [390, 'dark'], [1080, 'light'], [1440, 'dark']]) {
       test(`first in the top bar, through every step, ${width} px ${mode}`, async () => {
         const mock = await startMock({ zentrale: true });

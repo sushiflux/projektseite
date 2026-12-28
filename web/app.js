@@ -1,5 +1,5 @@
 // Projektseite front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
-// page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js. The version for a
+// page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js, its numbers as cards or rings in zahlen.js. The version for a
 // server has a sign-in and collects the projects from elsewhere; on the PC none of that shows.
 // Everything that comes from the server is put into the page as text only.
 (function () {
@@ -28,6 +28,10 @@
     rows: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
     tiles: svg('<rect x="3" y="5" width="8" height="14" rx="1"/><rect x="13" y="5" width="8" height="14" rx="1"/>'),
     first: svg('<rect x="3" y="4" width="18" height="9" rx="1"/><path d="M3 17h4v3H3zM10 17h4v3h-4zM17 17h4v3h-4z"/>'),
+    bars: svg('<path d="M3 7h5M12 7h9M3 12h11M18 12h3M3 17h3M10 17h11"/>'),
+    digits: svg('<path d="M3.500 9.500L6 8v8M9.500 9.500a2.200 2.200 0 0 1 4.200.8c0 2-4.200 3.200-4.200 5.700h4.500M16.500 8H21l-2.800 3.300c4 0 3.500 4.700.6 4.700-1.100 0-2-.5-2.500-1.200"/>'),
+    ring: svg('<path d="M12 4a8 8 0 1 1-7.500 5.200"/><path d="M5.800 6.700A8 8 0 0 1 9 4.600"/>'),
+    check: svg('<path d="M5 12.500l4.500 4.500L19 7"/>'),
     sort: svg('<path d="M7 4v16M3.5 16.5L7 20l3.5-3.5M17 20V4M13.5 7.500L17 4l3.5 3.500"/>'),
     caret: svg('<path d="M6 9l6 6 6-6"/>'),
     user: svg('<circle cx="12" cy="8" r="4"/><path d="M5 20.500c0-4 3-6.500 7-6.500s7 2.500 7 6.500"/>'),
@@ -989,6 +993,7 @@
     const focused = doc.activeElement;
     const focusKey = focused && focused !== body && focused !== main ? focusId(focused) : null;
     children(main, el('div', {}, nodes));
+    if (num) num.sync();
     if (focusKey && (!doc.activeElement || doc.activeElement === body)) {
       const again = [...doc.querySelectorAll('a[href],button,summary')].find((n) => focusId(n) === focusKey);
       if (again) again.focus({ preventScroll: true });
@@ -1330,7 +1335,10 @@
   // ---------- start ----------
   // security has its own request and its own rhythm
   const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
-  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
+  // the bar parts of one area, as the other displays of the numbers need them
+  const partsOf = (kind, p) => facts(kind, p).parts;
+  const num = PAGE === 'shell' ? window.ProjektZahlen({ el, icon, str, sec, partsOf }) : null;
+  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, num, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
   render();
   if (PAGE === 'shell') {
     refresh().then(schedule);

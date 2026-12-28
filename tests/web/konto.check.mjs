@@ -22,7 +22,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   const steady = (page) => page.waitForSelector('.card[aria-busy="false"]');
   const sent = (mock, name) => mock.state.konto.bodies.filter((b) => b.name === name).map((b) => b.body);
 
-  describe('the sign-in page', { concurrency: true }, () => {
+  describe('the sign-in page', { concurrency: 8 }, () => {
     for (const [width, height] of [[390, 844], [1440, 900], [2560, 1300], [5120, 1300]]) {
       for (const mode of ['light', 'dark']) {
         test(`set up, sign in, second factor, ${width} px ${mode}`, async () => {
@@ -171,7 +171,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
   });
 
-  describe('the account page', { concurrency: true }, () => {
+  describe('the account page', { concurrency: 8 }, () => {
     for (const [width, height] of [[390, 844], [1440, 900], [2560, 1300], [5120, 1300]]) {
       for (const mode of ['light', 'dark']) {
         test(`password, second factor, sign out, ${width} px ${mode}`, async () => {
@@ -277,7 +277,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
   });
 
-  describe('the group in the head', { concurrency: true }, () => {
+  describe('the group in the head', { concurrency: 8 }, () => {
     for (const width of [390, 1440]) {
       test(`on the PC nothing is asked and nothing shows, ${width} px`, async () => {
         const mock = await startMock();
@@ -339,14 +339,17 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
   });
 
-  describe('where a state comes from', { concurrency: true }, () => {
+  describe('where a state comes from', { concurrency: 8 }, () => {
     const notes = (page) => page.$$eval('.origin', (els) => els.filter((e) => e.getClientRects().length).map((e) => ({ text: e.textContent, warn: e.classList.contains('warnt') })));
-    const server = (extra) => ({ konto: sampleAccount(), herkunft: sampleOrigin(), open: { sternwarte: { kanal: 'nightly', zeilen: 3 }, nordlicht: { kanal: 'nightly', zeilen: 1 } }, ...extra });
+    // always noon, so that "3 hours ago" is still today at any time of the night
+    const NOON = new Date().setHours(12, 0, 0, 0);
+    const server = (extra) => ({ konto: sampleAccount(), herkunft: sampleOrigin(NOON), open: { sternwarte: { kanal: 'nightly', zeilen: 3 }, nordlicht: { kanal: 'nightly', zeilen: 1 } }, ...extra });
     for (const [width, height] of [[390, 844], [1440, 900], [2560, 1300], [5120, 1300]]) {
       for (const mode of ['light', 'dark']) {
         test(`in all three views and on the project page, ${width} px ${mode}`, async () => {
           const mock = await startMock(server());
           const v = await open(mock, { width, height, mode, init: SIGNED });
+          await v.context.clock.setFixedTime(NOON);
           const { page } = v;
           const label = `origin ${width} ${mode}`;
           for (const view of ['zeilen', 'kacheln', 'wichtig']) {

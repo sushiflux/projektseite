@@ -1,15 +1,16 @@
 // The overview: all projects as rows, as tiles or with what matters first, and the one line above them that chooses
-// the view, the filter and the sorting. The choice is part of the address and is remembered in the browser. The order on
+// the view, the display of the numbers, the filter and the sorting. The choice is part of the address and is remembered in the browser. The order on
 // screen changes only when the user asks for it or loads the page again, never through a refresh in the background.
 window.ProjektUebersicht = function (H) {
   'use strict';
-  const { el, icon, str, sec, byName } = H;
+  const { el, icon, str, sec, num, byName } = H;
   const doc = document;
   // value, words, short words on a phone (views: icon)
   const VIEWS = [['zeilen', 'Zeilen', 'rows'], ['kacheln', 'Kacheln', 'tiles'], ['wichtig', 'Wichtiges zuerst', 'first']];
+  const DISPLAYS = [['balken', 'Balken', 'bars'], ['ziffern', 'Ziffern', 'digits'], ['ring', 'Ring', 'ring']];
   const SORTS = [['name', 'Name', 'Name'], ['zuletzt', 'Zuletzt bearbeitet', 'Zuletzt'], ['mockups', 'Offene Mockups', 'Mockups'], ['roadmap', 'Offene Roadmap', 'Roadmap'], ['sicherheit', 'Sicherheitslücken', 'Lücken'], ['updates', 'Updates', 'Updates']];
   const FILTERS = [['alle', 'Alle', 'Alle'], ['wartet', 'Wartet auf dich', 'Wartet'], ['luecken', 'Mit Lücken', 'Lücken'], ['offen', 'Offenes', 'Offen']];
-  const PARTS = { ansicht: VIEWS, sortiert: SORTS, zeige: FILTERS };
+  const PARTS = { ansicht: VIEWS, anzeige: DISPLAYS, sortiert: SORTS, zeige: FILTERS };
   const AREAS = ['mockups', 'changelog', 'roadmap', 'sicherheit'];
   const LABELS = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
   const STORE = 'projektseite-uebersicht';
@@ -123,7 +124,7 @@ window.ProjektUebersicht = function (H) {
     return n <= 0 ? 'heute' : n === 1 ? 'gestern' : 'vor ' + n + ' Tagen';
   }
   const agoNote = (p) => (state().sortiert === 'zuletzt' ? el('small', { c: 'ago', k: 'ago', t: ago(p) ? 'bearbeitet ' + ago(p) : 'ohne Datum' }) : null);
-  const rowsOf = (p) => AREAS.map((kind) => (kind === 'sicherheit' ? sec.row(p) : H.row(kind, p)));
+  const rowsOf = (p) => AREAS.map((kind) => num.dress(kind === 'sicherheit' ? sec.row(p) : H.row(kind, p), kind, p, state().anzeige));
   const marks = (p, reason) => { const w = reason.get(p.pfad); return w ? (w.urgent ? ' urgent' : ' waits') : ''; };
   const item = (p, attrs, tile) => el('li', { c: H.enter(), k: str(p.pfad), a: attrs }, [tile]);
   function flag(w) {
@@ -139,11 +140,19 @@ window.ProjektUebersicht = function (H) {
     ['name', 'Projekt', []], ['mockups', 'Mockups', [LEGEND.open, LEGEND.work, LEGEND.done]], ['', 'Changelog', [LEGEND.open, LEGEND.done]],
     ['roadmap', 'Roadmap', [LEGEND.open, LEGEND.work, LEGEND.done]], ['sicherheit', 'Sicherheit', [['k-dringend', 'dringend'], ['k-luecke', 'Lücken'], ['k-update', 'Updates']]],
   ];
+  const SUPPORT = ['k-ende', 'Support'];
+  // the cards show zeros too, so their column names include "Support" where that column exists
+  const withSupport = (legend) => (sec.hasEnde() ? [legend[0], legend[1], SUPPORT, legend[2]] : legend);
+  const chips = (legend) => legend.map(([cls, word]) => el('span', { c: cls }, [el('i', { c: 'chip' }), word]));
+  /** Over the legend of the bar, which keeps the room: one name above each column of cards. */
+  const cardKey = (legend) => el('span', { c: 'cardkey' + (legend.length > 3 ? ' four' : ''), a: { 'aria-hidden': 'true' } },
+    legend.map(([cls, word]) => el('span', { c: cls, t: word })));
   function column([sort, name, legend]) {
     const v = state();
     const active = !!sort && (v.sortiert === sort || (sort === 'sicherheit' && v.sortiert === 'updates'));
     const kids = [el('b', {}, [el('span', { t: name }), sort ? icon(sort === 'name' ? 'up' : 'down') : null]),
-      legend.length ? el('span', { c: 'legend', a: { 'aria-hidden': 'true' } }, legend.map(([cls, word]) => el('span', { c: cls }, [el('i', { c: 'chip' }), word]))) : null];
+      legend.length ? el('span', { c: 'legend', a: { 'aria-hidden': 'true' } }, chips(legend)) : null,
+      legend.length && v.anzeige === 'ziffern' ? cardKey(sort === 'sicherheit' ? withSupport(legend) : legend) : null];
     return el('div', { c: 'col', k: 'col-' + name, a: { role: 'columnheader', 'aria-sort': active ? (sort === 'name' ? 'ascending' : 'descending') : null } },
       [sort ? el('a', { c: 'colh', a: { href: address(Object.assign({}, v, { sortiert: sort }), 'sortiert'), 'data-ov': 'sortiert=' + sort } }, kids) : el('span', { c: 'colh' }, kids)]);
   }
@@ -208,7 +217,13 @@ window.ProjektUebersicht = function (H) {
   const small = (p, reason) => item(p, {}, el('article', { c: 'tile' + marks(p, reason) }, [
     el('h3', {}, [H.nameLink(p)]), agoNote(p), H.originNote(p),
     el('div', { c: 'c-grid', k: 'rows' }, rowsOf(p).map((node) => describe(node, p, true)))]));
-  const group = (key, text) => el('h2', { c: 'grp', k: 'h-' + key, t: text });
+  /** Cards in little room hold numbers alone: the heading of each group names their columns. */
+  function columnKey() {
+    const line = (lead, legend) => el('span', { c: 'keyline' }, [el('span', { c: 'kl', t: lead }), ...chips(legend)]);
+    return el('span', { c: 'key', k: 'key', a: { 'aria-hidden': 'true' } }, [
+      line('Ziffern von links:', COLUMNS[1][2]), line('Sicherheit:', withSupport(COLUMNS[4][2]))]);
+  }
+  const group = (key, text) => el('h2', { c: 'grp', k: 'h-' + key }, [el('span', { k: 'text', t: text }), state().anzeige === 'ziffern' ? columnKey() : null]);
   function firstView({ top, rest, reason }) {
     return [
       top.length ? group('top', 'Jetzt dran') : null,
@@ -224,7 +239,9 @@ window.ProjektUebersicht = function (H) {
     const v = state();
     const link = (key, value, kids, label) => el('a', { c: 'sg', k: value, a: { href: address(Object.assign({}, v, { [key]: value }), key), 'data-ov': key + '=' + value, 'aria-current': v[key] === value ? 'true' : null, 'aria-label': label || null } }, kids);
     const views = el('nav', { c: 'seg views', k: 'views', a: { 'aria-label': 'Ansicht' } },
-      VIEWS.map(([value, words, drawing]) => link('ansicht', value, [icon(drawing), el('span', { t: words })])));
+      VIEWS.map(([value, words, drawing]) => link('ansicht', value, [icon(drawing), el('span', { c: 'steady', t: words, a: { 'data-words': words } })])));
+    const displays = el('nav', { c: 'seg anzeige', k: 'anzeige', a: { 'aria-label': 'Zahlen als' } },
+      DISPLAYS.map(([value, words, drawing]) => link('anzeige', value, [icon(drawing), el('span', { c: 'steady', t: words, a: { 'data-words': words } })])));
     const amount = (key) => (!all || (key === 'luecken' && !sec.known()) ? '–' : String(all.filter(MATCH[key]).length));
     const filters = el('nav', { c: 'seg filters', k: 'filters', a: { 'aria-label': 'Filter' } },
       FILTERS.map(([value, words, short]) => link('zeige', value, [el('span', { c: 'long', t: words }), el('span', { c: 'short', t: short }), el('b', { c: 'num', t: amount(value) })], words + ': ' + amount(value))));
@@ -238,10 +255,10 @@ window.ProjektUebersicht = function (H) {
       el('ul', { c: 'sortmenu', k: 'menu', a: { id: 'sortmenu', 'aria-label': 'Sortieren nach', hidden: menuOpen ? null : '' } },
         SORTS.map(([value, words]) => el('li', { k: value }, [el('a', { t: words, a: { href: address(Object.assign({}, v, { sortiert: value }), 'sortiert'), 'data-ov': 'sortiert=' + value, 'aria-current': v.sortiert === value ? 'true' : null } })]))),
     ]);
-    return el('div', { c: 'controls', k: 'controls' }, [views, filters, sort]);
+    return el('div', { c: 'controls', k: 'controls' }, [views, displays, filters, sort]);
   }
 
-  const bodyClass = () => 'ovbody by-' + (state().sortiert === 'updates' ? 'sicherheit' : state().sortiert);
+  const bodyClass = () => 'ovbody anz-' + state().anzeige + ' by-' + (state().sortiert === 'updates' ? 'sicherheit' : state().sortiert);
 
   function render(all, wait) {
     const reason = new Map();
@@ -261,7 +278,10 @@ window.ProjektUebersicht = function (H) {
   function skeleton() {
     const v = state();
     const ph = (cls) => el('span', { c: 'ph ' + cls });
-    const row = () => el('span', { c: 'zl' }, [ph('line w30'), ph('line w100'), ph('line w50')]);
+    // where the numbers will stand, in the shape of the chosen display
+    const figures = v.anzeige === 'ziffern' ? () => [el('span', { c: 'phcards' }, [ph('nb'), ph('nb'), ph('nb')])]
+      : v.anzeige === 'ring' ? () => [el('span', { c: 'phring' }, [ph('disc'), ph('line w50')])] : () => [ph('line w100'), ph('line w50')];
+    const row = () => el('span', { c: 'zl' }, [ph('line w30'), ...figures()]);
     const four = () => [row(), row(), row(), row()];
     const name = () => el('span', { c: 'name' }, [ph('sign'), ph('line w50')]);
     const cards = (n, cls, inner) => el('ul', { c: 'tiles skel ' + cls, a: { 'aria-hidden': 'true' } }, Array.from({ length: n }, () => el('li', {}, [el('span', { c: 'tile' }, inner())])));
@@ -285,11 +305,12 @@ window.ProjektUebersicht = function (H) {
     if (!PARTS[key] || v[key] === value || !PARTS[key].some((o) => o[0] === value)) return;
     const before = new Map(cards().map((li) => [li.dataset.k, li.getBoundingClientRect()]));
     keep(Object.assign({}, v, { [key]: value }), true);
-    frozen = null;
+    // another display keeps the order: nothing moves
+    if (key !== 'anzeige') frozen = null;
     H.render();
     if (still()) return;
     const soft = { duration: 220, easing: 'ease-out' };
-    if (key === 'ansicht') {
+    if (key === 'ansicht' || key === 'anzeige') {
       const body = H.main.querySelector('.ovbody');
       if (body) body.animate([{ opacity: 0 }, { opacity: 1 }], soft);
       return;

@@ -128,6 +128,8 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 .controls .sg{display:flex;flex:none;align-items:center;justify-content:center;gap:8px;padding:0 16px;white-space:nowrap}
 .controls .sg:hover{color:var(--ink)}
 .controls .sg svg{width:18px;height:18px}
+/* the room of the bolder active word is kept, so that a choice moves nothing beside it */
+.steady{display:inline-grid}.steady::after{content:attr(data-words)/'';height:0;overflow:hidden;visibility:hidden;font-weight:600}
 .sg .num{min-width:2ch;color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums;text-align:left}
 .sg[aria-current] .num{color:var(--accent-ink)}
 .controls .short{display:none}
@@ -149,6 +151,17 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 
 @media(min-width:2200px){
 .controls{font-size:18px}.controls .sg,.sortbtn{min-height:52px}.sortmenu a{min-height:52px}
+}
+/* the display of the numbers makes the line longer: it gives up its own drawings and a little air first, below 1440 px
+   also the long names of the filter and the word "Sortiert" */
+@media(min-width:760px) and (max-width:1659px){
+.controls .anzeige svg{display:none}
+}
+@media(min-width:1280px) and (max-width:1659px){
+.controls .sg{padding:0 12px}
+}
+@media(min-width:1280px) and (max-width:1439px){
+.controls .filters .long,.sortbtn .pre{display:none}.controls .filters .short{display:block}
 }
 
 /* ---- overview: what every view shares ---- */
@@ -665,10 +678,273 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .tiles.skel .zl{display:grid;gap:4px;min-width:0;padding:2px 10px}.tiles.skel .ph.line{height:10px;margin:2px 0}
 .tiles.skel .name::after{content:none}
 
+/* ---- the numbers as cards ("Ziffern") or as a ring: laid over the bar and its words, which keep their room, their size
+   and their text for screen readers, so that rows and columns stay where they are ---- */
+.anz-ziffern .bars,.anz-ring .bars{position:relative}
+.ovbody:is(.anz-ziffern,.anz-ring) .bars>.shares{visibility:hidden}
+.ovbody:is(.anz-ziffern,.anz-ring) .bars>.words{opacity:0}
+
+/* a card is a slight step of the surface with its state as a line on the left edge; the whole area stays the one link */
+/* the queries of the containers carry names: "cards" and "ringbox" are the laid over boxes, "big" a large card */
+.ncs{position:absolute;inset:0;min-width:0;container:cards/inline-size}
+.ng{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:100%;gap:4px;height:100%}
+.v-big>li{container-name:big}
+/* "dringend" is the longest name of a column */
+.n4>.ng{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
+.nc{position:relative;display:flex;grid-row:1;align-items:center;gap:5px;min-width:0;overflow:hidden;padding:0 3px 0 9px;border-radius:4px;background:color-mix(in srgb,var(--ink) 6%,transparent);line-height:1;white-space:nowrap}
+.nc::before{content:'';position:absolute;inset:0 auto 0 0;width:4px;border-right:1px solid var(--sl);background:var(--s)}
+.nc.null::before{border-color:var(--edge);border-right-width:0;width:1px;background:var(--edge)}
+.nc.c1{grid-column:1}.nc.c2{grid-column:2}.nc.c3{grid-column:3}.nc.c4{grid-column:4}.nc.s-r{grid-column:2/-1}
+.nc b{min-width:2.6ch;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.nc.wide b{font-size:18px}.nc.wide .wd{letter-spacing:-.03em}
+.nc.null b{color:var(--dim);font-weight:500}
+.nc.k-dringend:not(.null) b{color:var(--urgent-ink)}
+.nc .wd{min-width:0;color:var(--dim);font-size:15px;line-height:16px}
+/* one sentence instead of numbers: nothing to count, or a result that must not count as good */
+.nc.say{grid-column:1/-1;gap:7px;padding-right:6px;font-size:15px;line-height:16px;white-space:normal}
+.nc.say.after{grid-column:2/-1}
+.nc.say b{min-width:0;font-size:inherit;font-weight:700}
+.nc.say:not(.s-f)::before{content:none}
+.nc.say svg{width:17px;height:17px}
+.nc.say.s-f svg{color:var(--f)}
+.nc.say.doubt{color:var(--warn)}
+.nc.say.never{color:var(--ink)}
+/* a failed or old result is framed in dashes, its zeros too */
+.nc.say.doubt,.ncs.stale .nc{outline:1px dashed var(--warn);outline-offset:-1px}
+.nc.say.never{outline:1px dashed var(--edge);outline-offset:-1px}
+.nc .short{display:none}
+@container cards (max-width:479px){
+.nc:not(.say) b{min-width:2ch;font-size:20px}
+}
+/* narrower: the name stands below its number */
+@container cards (max-width:299px){
+.nc{flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.nc:not(.say) b{min-width:0;font-size:18px;line-height:17px}.nc .wd{max-width:100%;line-height:15px}
+.nc.say{flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;line-height:15px}
+}
+/* the four of the security column are narrower than the three of the others */
+@container cards (max-width:439px){
+.ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding-left:6px;padding-right:0}
+.ncs.n4 .nc:not(.say) b{min-width:0;font-size:18px;line-height:17px}.ncs.n4 .wd{max-width:100%;line-height:15px;letter-spacing:-.015em}
+.n4>.ng{column-gap:2px}
+}
+@container cards (max-width:219px){
+.nc:not(.say){padding-left:6px;padding-right:0}.nc .wd .long{display:none}.nc .wd .short{display:inline}
+}
+@container cards (max-width:479px){.nc.wide .wd .long{display:none}.nc.wide .wd .short{display:inline}}
+@container cards (max-width:219px){.nc.wide:not(.say) b{font-size:15px;letter-spacing:-.02em}}
+@container cards (max-width:149px){
+.nc.say{gap:4px;padding-right:2px}.nc.say .long,.nc.say .more{display:none}.nc.say .short{display:inline}
+}
+
+/* a ring: the share that is done, or what the findings are made of; beside it what is open, in words */
+.ringview{position:absolute;inset:0;display:flex;align-items:center;gap:10px;min-width:0;container:ringbox/inline-size;white-space:nowrap}
+.ring{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px}
+.ring>svg{grid-area:1/1;width:100%;height:100%;fill:none}
+.ring .arc{stroke:var(--s);stroke-width:5}
+.ring .edge{stroke:var(--sl);stroke-width:6.6}
+.ring.thin .arc{stroke-width:3}.ring.thin .edge{stroke-width:3.6}
+.ring .track{stroke:var(--edge);stroke-width:2}
+.ring .track.dashed{stroke-dasharray:4 4.33}
+.ring .track.broken{stroke:var(--warn);stroke-width:5;stroke-dasharray:5 3.33}
+.rc{grid-area:1/1;position:relative;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.rc svg{width:19px;height:19px;color:var(--dim)}
+.rc svg.doubt,.rc svg.k-luecke{color:var(--warn)}.rc svg.fine,.rc svg.done{color:var(--f)}.rc svg.k-dringend{color:var(--urgent-ink)}.rc svg.k-ende{color:var(--accent-ink)}
+.says{display:flex;flex-wrap:wrap;align-content:center;gap:0 12px;min-width:0;font-size:17px;line-height:18px}
+.phr{white-space:nowrap}.phr b{font-weight:700;font-variant-numeric:tabular-nums}
+.phr.dim{color:var(--dim)}.phr.alarm{color:var(--urgent-ink);font-weight:700}.phr.warn{color:var(--warn);font-weight:700}
+.phr .short{display:none}
+@container ringbox (max-width:189px){.says{font-size:15px}.phr .long{display:none}.phr .short{display:inline}}
+.numtip{position:fixed;left:0;top:0;z-index:35;display:grid;gap:1px;max-width:min(380px,calc(100vw - 16px));padding:8px 12px;border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge),0 12px 28px -12px rgba(0,0,0,.5);font-size:15px;line-height:1.35;pointer-events:none}
+.numtip b{font-weight:700}.numtip small{color:var(--dim)}
+.phcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.tiles.skel .ph.nb{height:24px;border-radius:4px}
+.phring{display:flex;align-items:center;gap:10px}.tiles.skel .ph.disc{flex:none;width:34px;height:34px;border-radius:50%}.phring .line{flex:1}
+
+/* view "Zeilen": in columns the heading names the states, so the cards hold the numbers alone */
+.cardkey{display:none}
+.v-zeilen .nc:not(.say) b{min-width:3ch}
+@media(min-width:1100px) and (max-width:2199px){
+/* the numbers of all four areas: one size and one place in their card, the narrower ones of "Sicherheit" too */
+.v-zeilen .nc,.v-zeilen .ncs.n4 .nc:not(.say){flex-direction:row;align-items:center;justify-content:flex-start;gap:5px}
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){padding-left:8px;padding-right:0}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:1.84em;font-size:25px;line-height:1;text-align:right}
+.v-zeilen .nc.wide:not(.say) b,.v-zeilen .ncs.n4 .nc.wide:not(.say) b{font-size:18px;letter-spacing:-.02em}
+@media(max-width:1439px){
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){padding-left:7px}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{font-size:22px}
+}
+@media(max-width:1279px){
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:2ch;font-size:20px}
+.v-zeilen .ncs.n4 .nc.tri:not(.say) b{font-size:17px;letter-spacing:-.03em}
+.v-zeilen .nc.wide:not(.say) b,.v-zeilen .ncs.n4 .nc.wide:not(.say) b{font-size:15px}
+}
+/* a total must never be read as "fertig": its word stays */
+.v-zeilen .nc.s-r .wd{position:static;width:auto;height:auto;contain:none;clip-path:none}
+/* the names of the columns lie over the legend of the bar, which keeps the height of the heading; a line in the colour
+   of the state spans the column, like the line on the edge of its cards */
+.anz-ziffern .colh{position:relative}
+.anz-ziffern .legend{visibility:hidden}
+.cardkey{position:absolute;left:10px;right:10px;bottom:5px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 4px;color:var(--dim);font-size:15px;line-height:19px}
+.cardkey.four{grid-template-columns:1.25fr repeat(3,minmax(0,1fr));letter-spacing:-.015em}
+.cardkey>span{grid-row:1;padding-bottom:1px;background:linear-gradient(var(--sl),var(--sl)) left bottom/100% 2px no-repeat;white-space:nowrap}
+.cardkey>:is(.s-o,.k-dringend){grid-column:1}
+.cardkey>:is(.s-b,.k-luecke){grid-column:2}
+.cardkey>:is(.s-f,.k-update,.k-ende){grid-column:3}
+.cardkey.four>.k-update{grid-column:4}
+}
+@media(min-width:1200px) and (max-width:1279px){
+.cardkey.four>:is(.k-dringend,.k-luecke,.k-update){grid-row:2}
+}
+@media(min-width:1100px) and (max-width:1199px){
+.cardkey.four>:is(.k-luecke,.k-update){grid-row:2}
+}
+/* a ring within the height of the bar and its words; in wide columns a large one, left of the name of the area and its
+   numbers: only the note makes room, the hidden words keep theirs */
+.v-zeilen .ring{width:38px;height:38px}
+@media(min-width:1400px){
+.anz-ring .v-zeilen a.zl>.zt,.anz-ring .v-zeilen span.zl:not(.leer)>.zt{padding-left:62px}
+.anz-ring .v-zeilen .ringview{left:62px}
+.v-zeilen .ring{position:absolute;left:-62px;bottom:-1px;width:52px;height:52px}
+.v-zeilen .rc svg{width:22px;height:22px}
+.v-zeilen .says{font-size:18px;line-height:19px}
+}
+
+/* view "Kacheln" */
+.v-kacheln .nc:not(.say) b{font-size:22px}.v-kacheln .nc.wide b{font-size:18px}
+@container cards (max-width:299px){.v-kacheln .nc:not(.say) b{font-size:18px}.v-kacheln .nc.wide{padding-left:6px;padding-right:0}.v-kacheln .nc.wide:not(.say) b{font-size:15px;letter-spacing:-.04em}}
+/* narrow tiles: the four of the security column stand two and two */
+@container cards (max-width:249px){
+.v-kacheln .n4>.ng{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2px 4px}
+.v-kacheln .ncs.n4 .nc:not(.say){grid-area:auto;flex-direction:row;align-items:center;justify-content:flex-start;gap:4px}
+.v-kacheln .ncs.n4 .nc:not(.say) b{min-width:0;font-size:16px;line-height:1}.v-kacheln .ncs.n4 .wd{line-height:1}
+.v-kacheln .ncs.n4 .say{grid-row:1/-1}
+}
+
+/* narrow tiles, a failed check with urgent findings: the number above, the sentence below, each over the whole width */
+@container cards (max-width:299px){
+.v-kacheln .ncs:has(.say.after)>.ng{grid-template-columns:minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:4px}
+.v-kacheln .ncs:has(.say.after) .ng>.nc{grid-area:auto;grid-column:1;flex-direction:row;align-items:center;justify-content:flex-start;gap:5px}
+.v-kacheln .ncs:has(.say.after) .ng>.nc.say{grid-row:2}
+.v-kacheln .ncs:has(.say.after) .ng>.nc:not(.say) b{min-width:0;font-size:18px;line-height:1}
+.v-kacheln .ncs:has(.say.after) .ng>.nc .wd{line-height:1}
+}
+@container cards (max-width:189px){
+.v-kacheln .ncs:has(.say.after) .say .long{display:none}.v-kacheln .ncs:has(.say.after) .say .short{display:inline}
+}
+
+/* a part of the result is missing: what reads as "nothing there" is not certain */
+.ncs.unsure .nc.null,.ncs.unsure .nc.say,.ncs.unsure:not(:has(.nc.null)) .nc{outline:1px dashed var(--warn);outline-offset:-1px}
+.ring.unsure::after{content:'';position:absolute;inset:-3px;border:1px dashed var(--warn);border-radius:50%;pointer-events:none}
+/* a check is under way: the lines turn the quiet grey of the bar, nothing moves */
+.ncs.checking .nc::before{content:'';width:4px;border-right:1px solid var(--o);background:var(--line)}
+
+/* view "Wichtiges zuerst", the large cards: the numbers take the place of bar and words, the note keeps its own */
+.v-big .ncs,.v-big .ringview{grid-area:1/2/2/4;inset:auto 162px auto 0;top:50%;height:34px;margin-top:-17px}
+.v-big .nc:not(.say) b{font-size:21px}.v-big .nc.wide b{font-size:17px}
+.v-big .ring{width:40px;height:40px}
+/* bar and words in one line stand at the top of their row: cards and ring start there too. The room beside them is
+   fixed, so a longer note takes a second line */
+@container big (min-width:521px){
+.v-big .ncs,.v-big .ringview{top:0;margin-top:0}
+.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small:is(.waits,.warnt){max-width:150px;white-space:normal}
+}
+@container big (max-width:520px){
+.v-big .ncs{grid-area:2/1/3/3;inset:auto 0;top:50%;height:22px;margin-top:-11px}
+.v-big .nc,.v-big .ncs.n4 .nc:not(.say){flex-direction:row;align-items:center;justify-content:flex-start;gap:4px}
+.v-big .nc:not(.say) b{min-width:2ch;font-size:19px;line-height:1}.v-big .nc.wide b{font-size:15px}.v-big .nc .wd{line-height:1}
+.v-big .nc.say{line-height:15px;white-space:nowrap}
+.anz-ring .v-big .zt b,.anz-ring .v-big .zt small.part{position:relative;left:46px}
+/* a list that waits is said in place of the words, as beside the bar, so that its long note has a line of its own */
+.anz-ring .v-big .zt small.waits{position:absolute;grid-area:auto;left:52px;bottom:4px;line-height:1.2}
+.anz-ring .v-big .zl:has(small.waits) .says{display:none}
+.anz-ring .v-big :is(.minus,.nothing){margin-left:46px}
+.v-big .ringview{grid-area:auto;inset:0 6px;top:0;height:auto;margin-top:0}
+.v-big .ring{position:absolute;left:0;top:50%;translate:0 -50%}
+.v-big .says{position:absolute;left:46px;right:0;top:50%;margin-top:2px;flex-wrap:nowrap;overflow:hidden}
+.v-big .zl:has(small.part) .ring{top:calc(50% - 9px);width:36px;height:36px}
+.v-big .zl:has(small.part) .says{margin-top:-7px}
+/* a failed check with urgent findings: two things to say, the urgent one stands beside the name of the area */
+.v-big .says:has(.phr~.phr){overflow:visible}
+.v-big .says .phr~.phr{position:absolute;right:0;bottom:100%}
+}
+/* too narrow for words beside four numbers: the legend above the small cards names them */
+@container cards (max-width:399px){.v-big .ncs.n4 .nc:not(.say) .wd{display:none}}
+@container big (max-width:520px){
+@container cards (max-width:299px){.v-big .nc:not(.say) .wd{display:none}}
+@container cards (max-width:229px){.v-big .nc.say .long,.v-big .nc.say .more{display:none}.v-big .nc.say .short{display:inline}}
+}
+
+/* view "Wichtiges zuerst", the small cards: the name of the area at the top, its numbers below */
+.v-small .ncs{grid-area:2/1/3/2;inset:auto 0;top:0;height:20px;margin-top:-4px}
+.v-small .nc,.v-small .ncs.n4 .nc:not(.say){flex-direction:row;align-items:center;justify-content:flex-start;gap:4px}
+.v-small .nc:not(.say) b{min-width:2ch;font-size:17px;line-height:1;letter-spacing:-.02em}.v-small .nc.wide:not(.say) b{font-size:15px;letter-spacing:-.04em}
+@container cards (max-width:179px){.v-small .nc.say .long{display:none}.v-small .nc.say .short{display:inline}}
+.v-small .nc:not(.say){padding-left:5px;padding-right:0}.v-small .ng{gap:3px}
+.v-small .nc.s-r{gap:3px}.v-small .nc.s-r b{min-width:0}
+.v-small .nc:not(.say,.s-r) .wd{display:none}
+.v-small .nc.say{line-height:15px;white-space:nowrap}
+.v-small .nc .wd{line-height:1}
+.v-small .nc .more{display:none}
+/* a row without numbers keeps its words where the bar view has them */
+.anz-ring .v-small .zl:not(:has(.nothing)){padding-left:46px}
+.anz-ring .v-small .zl>.ringview{inset:0}
+.v-small .ring{position:absolute;left:3px;top:50%;translate:0 -50%;width:38px;height:38px}
+.v-small .says{position:absolute;left:46px;right:0;bottom:3px;flex-wrap:nowrap;overflow:hidden;font-size:15px}
+.v-small .phr~.phr{display:none}
+.anz-ring .v-small .zl:has(small.waits) .zt b{color:var(--accent-ink)}
+/* the column names, at the right of the heading and out of the flow: the heading keeps its height */
+.anz-ziffern .grp{position:relative}
+.key{position:absolute;right:2px;top:50%;translate:0 -50%;display:flex;gap:0 22px;color:var(--dim);font-size:15px;font-weight:500;line-height:16px;white-space:nowrap}
+.keyline{display:flex;align-items:center;justify-content:flex-end;gap:0 10px}
+.keyline>span{display:inline-flex;align-items:center;gap:4px}
+@media(max-width:1099px){.key{flex-direction:column;align-items:flex-end}}
+@media(max-width:599px){
+.key{left:104px;line-height:15px;letter-spacing:-.01em}.keyline{flex-wrap:wrap;gap:0 6px}
+/* a line in the colour of the state instead of the square: all four names fit beside the heading */
+.key .kl,.key .chip{display:none}.keyline>span{background:linear-gradient(var(--sl),var(--sl)) left bottom/100% 2px no-repeat}
+}
+
+@media(min-width:2200px){
+.nc{gap:6px;padding-left:10px}.nc:not(.say) b{min-width:2ch;font-size:28px}.nc.wide b{font-size:22px}.nc .wd,.nc.say{font-size:18px;line-height:19px}.nc.say svg{width:21px;height:21px}
+.nc.wide{gap:3px;padding-left:7px}.v-zeilen .nc.wide .wd{font-size:15px}
+.says{font-size:20px;line-height:22px}
+.anz-ring .v-zeilen a.zl>.zt,.anz-ring .v-zeilen span.zl:not(.leer)>.zt{padding-left:88px}
+.anz-ring .v-zeilen .ringview{left:88px}
+.v-zeilen .ring{left:-88px;width:72px;height:72px}
+.v-zeilen .says{font-size:22px;line-height:24px}.v-zeilen .rc{font-size:19px}.v-zeilen .rc svg{width:28px;height:28px}
+.v-kacheln .nc:not(.say) b{font-size:26px}.v-kacheln .ring{width:56px;height:56px}.v-kacheln .rc{font-size:17px}
+.v-big .nc:not(.say) b{font-size:22px;line-height:21px}.v-big .nc .wd{font-size:15px;line-height:16px}.v-big .ring{width:44px;height:44px}
+.v-big .nc.wide:not(.say) b{font-size:18px}
+@container big (min-width:521px){.v-big .ncs,.v-big .ringview{height:42px;right:150px}.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small:is(.waits,.warnt){max-width:140px;line-height:19px}}
+@container big (max-width:520px){.v-big .ncs{height:24px;margin-top:-12px}}
+@container cards (max-width:599px){
+.ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.ncs.n4 .nc:not(.say) b{min-width:0;font-size:24px;line-height:22px}.ncs.n4 .wd{line-height:19px}
+}
+/* rows: the numbers of all four areas alike. In cards with room the word stands beside them and they end at the same
+   place; in the others it stands below and they start at the same place */
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){padding-left:10px}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:1.84em;font-size:28px;text-align:right}
+@container cards (max-width:599px){
+.v-zeilen .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:0;line-height:23px;text-align:left}
+.v-zeilen .nc .wd{font-size:16px;line-height:17px}.v-zeilen .ncs.n4 .wd,.v-zeilen .nc.wide .wd{font-size:15px}
+.v-zeilen .ncs.n4 .nc.wide:not(.say) b{font-size:22px}
+}
+@container cards (max-width:399px){
+.v-kacheln .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.v-kacheln .nc:not(.say) b{min-width:0;font-size:23px;line-height:22px}.v-kacheln .nc .wd{line-height:19px}
+}
+.v-small .nc:not(.say) b,.v-small .says,.v-small .nc.say{font-size:18px}.v-small .ncs{height:28px}.v-small .ring{width:48px;height:48px}
+.anz-ring .v-small .zl:not(:has(.nothing)){padding-left:60px}.v-small .says{left:60px}
+.key{font-size:18px;line-height:20px}
+}
+
 /* ---- the control line on a phone: view across, filter in one row with the sorting at its end ---- */
 @media(max-width:759px){
 .controls{gap:8px}
 .controls .views{flex:1 0 100%}.controls .views .sg{flex:1 1 auto;padding:0 6px}
+.controls .anzeige{flex:1 0 100%}.controls .anzeige .sg{flex:1 1 auto;padding:0 6px}
 .controls .filters{flex:1;min-width:0}.controls .filters .sg{flex:1 1 0;flex-direction:column;gap:0;min-width:0;padding:2px 2px 4px;line-height:1.15}
 .controls .long,.sortbtn .pre,.sortbtn .caret,.sortbtn .val::before{display:none}
 .controls .short{display:block}
@@ -676,7 +952,7 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .sortbtn{flex-direction:column;gap:0;min-width:64px;padding:2px 6px 4px;font-size:15px;line-height:1.15}
 .sortbox{margin-left:0}
 }
-@media(max-width:479px){.controls .views svg{display:none}}
+@media(max-width:479px){.controls .views svg,.controls .anzeige svg{display:none}}
 
 /* large and tall screens: the pages under the head start a little lower */
 @media(min-width:2200px) and (min-height:1150px){main{padding-top:24px}}

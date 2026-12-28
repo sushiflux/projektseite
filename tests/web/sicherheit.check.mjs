@@ -61,7 +61,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     await mock.close();
   };
 
-  describe('security: rows and head', { concurrency: true }, () => {
+  describe('security: rows and head', { concurrency: 8 }, () => {
     test('the fourth row of a tile in every state, and only a full result says that all is well', async () => {
       const security = urgentSecurity();
       const t = await openPage({ security }, '/');
@@ -289,7 +289,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     }
   });
 
-  describe('security: pages', { concurrency: true }, () => {
+  describe('security: pages', { concurrency: 8 }, () => {
     test('the about page names the two checking tools and links their sources', async () => {
       const mock = await startMock();
       const v = await open(mock);

@@ -83,7 +83,7 @@ export function sampleVersions(count = 40) {
 const picture = (ground, ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="${ground}"/><rect x="20" y="20" width="280" height="30" fill="${ink}"/><rect x="20" y="66" width="130" height="110" fill="${ink}" opacity=".5"/></svg>`;
 
 // ---------- invented security results, shaped like GET /_api/sicherheit ----------
-export const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString();
+export const ago = (hours, now = Date.now()) => new Date(now - hours * 3600000).toISOString();
 export const report = (extra) => ({ id: 'GHSA-aaaa-bbbb-cccc', cve: 'CVE-2026-10001', titel: 'Crafted input leads to remote code execution', stufe: 'hoch', ausgenutzt: false, epss: 0.1, behoben: '2.4.3', quelle: 'https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc', ...extra });
 export const finding = (gruppe, programm, extra) => ({ gruppe, programm, art: 'npm', version: '2.4.1', ziel: gruppe === 'update' ? '3.0.0' : '2.4.3', schad: false, dev: false, ende: null, wo: ['frontend/package-lock.json'],
   meldungen: gruppe === 'dringend' || gruppe === 'luecke' ? [report()] : [], ...extra });
@@ -157,15 +157,15 @@ export function brands(projects, kinds) {
 /** An account as the server of a container has it. */
 export const sampleAccount = (extra) => ({ eingerichtet: true, angemeldet: true, zweiter: false, passwort: 'ein langes passwort', code: '123456', einrichtung: 'ABCD-EFGH-IJKL-MNOP', warten: 0, bodies: [], ...extra });
 /** Where the states of the sample projects come from: fresh, quiet for long, failed, and unknown. */
-export function sampleOrigin() {
-  const from = (quelle, hours, extra) => ({ quelle, stand: ago(hours), geprueft: ago(0.02), fehler: null, ...extra });
+export function sampleOrigin(now = Date.now()) {
+  const from = (quelle, hours, extra) => ({ quelle, stand: ago(hours, now), geprueft: ago(0.02, now), fehler: null, ...extra });
   return {
     apfelkiste: from('pc', 0.04),
     'bergblick-verwaltungsportal': from('github', 80),
-    'müller': from('github', 30, { geprueft: ago(30) }),
+    'müller': from('github', 30, { geprueft: ago(30, now) }),
     nordlicht: from('pc', 3, { fehler: 'GitHub antwortet nicht (Fehler 502 beim Lesen von CHANGELOG.md).' }),
     sternwarte: from('github', 0.5),
-    zeitwerk: from('pc', 26, { geprueft: ago(26) }),
+    zeitwerk: from('pc', 26, { geprueft: ago(26, now) }),
   };
 }
 
