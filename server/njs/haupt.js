@@ -4,6 +4,7 @@ import projekte from './projekte.js';
 import listen from './listen.js';
 import auslesen from './auslesen.js';
 import haus from './haus.js';
+import marke from './marke.js';
 import sicherheit from './sicherheit.js';
 
 const SEITE = '/web/index.html';
@@ -54,7 +55,7 @@ async function apiProjekte(r) {
       const changelog = projekte.hatChangelog(o) ? auslesen.uebersicht(projekte.changelogTexte(o)) : null;
       const offen = offene[i];
       if (!mockups && !changelog && !offen) return;
-      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: projekte.roadmap(o) });
+      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: projekte.roadmap(o), marke: marke.marke(o) });
     } catch (fehler) {
       // one odd folder must never take the page down
       r.variables.hinweis = 'Projekt übersprungen: ' + o.ordner + ': ' + fehler.message;
@@ -69,6 +70,14 @@ function apiChangelog(r, slug) {
   try { o = projekte.nachSlug(slug); } catch (fehler) { ordnerFehler(r, fehler); return; }
   if (!o || !projekte.hatChangelog(o)) { json(r, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keinen Changelog.' }); return; }
   json(r, 200, { ordner: o.ordner, pfad: o.pfad, versionen: auslesen.versionen(projekte.changelogTexte(o)) });
+}
+
+function apiRoadmap(r, slug) {
+  let o;
+  try { o = projekte.nachSlug(slug); } catch (fehler) { ordnerFehler(r, fehler); return; }
+  const liste = o && projekte.roadmapListe(o);
+  if (liste) json(r, 200, liste);
+  else json(r, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine lesbare Roadmap.' });
 }
 
 /** Projects with a tile, and those without one in which the checker found something to check. */
@@ -94,6 +103,7 @@ async function api(r) {
   else if (weg === 'projekte') await apiProjekte(r);
   else if (weg === 'sicherheit') await apiSicherheit(r);
   else if (/^changelog\/[^/._][^/]*$/.test(weg)) apiChangelog(r, weg.slice('changelog/'.length));
+  else if (/^roadmap\/[^/._][^/]*$/.test(weg)) apiRoadmap(r, weg.slice('roadmap/'.length));
   else nichts(r);
 }
 
@@ -129,6 +139,13 @@ function mockup(r, o, rest) {
   if (namen.length === 1 && namen[0] === 'index.html' && zentrale(r, o, ordner.concat(namen))) return;
   // nginx decodes this address again, so every part is encoded
   r.internalRedirect('/_datei/' + [o.ordner].concat(ordner, namen).map(encodeURIComponent).join('/'));
+}
+
+/** Logo or wordmark under its fixed address; which file that is was decided in marke.js. */
+function markeSenden(r, o, name) {
+  const namen = marke.datei(o, name);
+  if (namen) r.internalRedirect('/_markendatei/' + [o.ordner].concat(namen).map(encodeURIComponent).join('/'));
+  else nichts(r);
 }
 
 function weiterleiten(r, liste, methode, ende) {
@@ -168,6 +185,14 @@ async function weg(r) {
 
   const o = projekte.nachSlug(m[1]);
   if (rest.startsWith('/mockups/')) { if (o) mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
+  const m2 = /^\/_marke\/((?:logo|wortmarke)-(?:hell|dunkel))$/.exec(rest);
+  if (m2) { if (o) markeSenden(r, o, m2[1]); else nichts(r); return; }
+  if (rest === '/roadmap' || rest === '/roadmap/') {
+    if (!o || !projekte.hatRoadmap(o)) seite(r, 404);
+    else if (rest === '/roadmap') umleitung(r, '/' + o.pfad + '/roadmap/');
+    else seite(r, 200);
+    return;
+  }
   if (!['', '/', '/mockups', '/changelog', '/changelog/', '/sicherheit', '/sicherheit/'].includes(rest)) { nichts(r); return; }
 
   const liste = o && (await listen.offene(o.slug));

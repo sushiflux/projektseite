@@ -46,6 +46,7 @@ export function dotnetDatei(roh) {
     werte,
     pakete: elemente(xml, 'PackageReference').map(paket).filter((p) => p.name),
     zentral: elemente(xml, 'PackageVersion').map(paket).filter((p) => p.name),
+    verweise: elemente(xml, 'ProjectReference').map(({ kopf }) => attribut(kopf, 'Include') ?? '').filter(Boolean),
     ueberall: elemente(xml, 'GlobalPackageReference').map(paket).filter((p) => p.name).map((p) => ({ ...p, dev: true })),
   };
 }
@@ -88,8 +89,13 @@ export function dotnetProjekt(projekt, vorgaben) {
 export function nugetSperrdatei(inhalt, devNamen = new Set()) {
   const j = JSON.parse(inhalt);
   if (!j || typeof j !== 'object' || typeof j.dependencies !== 'object' || !j.dependencies) throw new Error('keine Sperrdatei');
+  return aufloesen(j.dependencies, devNamen);
+}
+
+/** Walks a resolved graph per target framework: { target: { name: { type, resolved, dependencies } } }. */
+function aufloesen(ziele, devNamen) {
   const alle = new Set(), gebraucht = new Set(), direkt = new Map();
-  for (const ziel of Object.values(j.dependencies)) {
+  for (const ziel of Object.values(ziele)) {
     const pakete = new Map(Object.entries(ziel ?? {}).filter(([, e]) => e && typeof e === 'object').map(([name, e]) => [name.toLowerCase(), { name, e }]));
     const offen = [];
     for (const [klein, { name, e }] of pakete) {
@@ -107,7 +113,81 @@ export function nugetSperrdatei(inhalt, devNamen = new Set()) {
       for (const n of Object.keys(e.dependencies ?? {})) { const k = n.toLowerCase(); if (pakete.has(k) && !besucht.has(k)) { besucht.add(k); offen.push(k); } }
     }
   }
-  return { pakete: alle.size, direkt: [...direkt.values()], entwicklung: new Set([...alle].filter((k) => !gebraucht.has(k))) };
+  return { pakete: alle.size, alle, direkt: [...direkt.values()], entwicklung: new Set([...alle].filter((k) => !gebraucht.has(k))) };
+}
+
+const objekt = (o) => (o && typeof o === 'object' && !Array.isArray(o) ? o : {});
+const klein = (s) => String(s).toLowerCase();
+const LAUFZEIT = /^Microsoft\.(NETCore|AspNetCore|WindowsDesktop)\.App\.Runtime\.[\w.-]{1,60}$/;
+const gleicheVersion = (a, b) => { const n = (v) => klein(v).replace(/\+.*$/, '').replace(/^\d+(\.\d+)*/, (z) => z.replace(/(\.0+)+$/, '')); return n(a) === n(b); };
+export const projektName = (weg) => klein(String(weg).split(/[\\/]/).at(-1).replace(/\.\w+proj$/i, ''));
+
+/**
+ * project.assets.json: what "dotnet restore" last resolved, with every indirect package. It lies beside the build output, so it may
+ * be older than the project file; then `veraltet` says why and nothing of it is used. Paths in it are never passed on.
+ *   soll: { pakete: Map(name in lower case -> [version]), offen: Set(name), verweise: Set(project name), dev: Set(name) }
+ *   nachbar(project name) -> the same for a referenced project, or null
+ * { veraltet: null | 'part of a sentence', alle: Set("name@version"), entwicklung, laufzeit: [{ name, version }] }
+ */
+export function nugetGraph(inhalt, soll, devNamen, nachbar) {
+  const j = JSON.parse(inhalt), rahmen = Object.values(objekt(j?.project?.frameworks));
+  if (!rahmen.length || !Object.keys(objekt(j.targets)).length) throw new Error('kein aufgelöster Graph');
+  const alt = (veraltet) => ({ veraltet, alle: new Set(), entwicklung: new Set(), laufzeit: [] });
+  // the lowest version of a range is what the project file names
+  const passt = (ist, dort, nurMitgeliefert = false) => {
+    for (const [name, bereich] of ist) {
+      if (dort.offen.has(name)) continue;
+      const v = nugetVersion(String(bereich));
+      if (!v || !(dort.pakete.get(name) ?? []).some((x) => gleicheVersion(x, v))) return false;
+    }
+    const da = new Set(ist.map(([name]) => name));
+    // packages for building only do not show up at whoever uses the project
+    return [...dort.pakete.keys(), ...dort.offen].every((name) => da.has(name) || (nurMitgeliefert && dort.dev.has(name)));
+  };
+  const direkt = new Map(), verweise = new Set(), laufzeit = new Map();
+  for (const f of rahmen) {
+    for (const [name, d] of Object.entries(objekt(f?.dependencies))) if (d?.autoReferenced !== true) direkt.set(klein(name), d?.version);
+    for (const d of Array.isArray(f?.downloadDependencies) ? f.downloadDependencies : []) {
+      const v = /^\[\s*(\d[\w.+-]*)\s*,\s*(\d[\w.+-]*)\s*\]$/.exec(String(d?.version));
+      if (v && v[1] === v[2] && LAUFZEIT.test(d.name)) laufzeit.set(d.name, v[1]);
+    }
+  }
+  if (!passt([...direkt], soll)) return alt('stimmt nicht mehr mit der Projektdatei überein');
+  for (const r of Object.values(objekt(j.project.restore?.frameworks))) for (const weg of Object.keys(objekt(r?.projectReferences))) verweise.add(projektName(weg));
+  if (verweise.size !== soll.verweise.size || [...verweise].some((v) => !soll.verweise.has(v))) return alt('nennt andere Projektverweise');
+  const ziele = {};
+  for (const [ziel, liste] of Object.entries(j.targets)) {
+    const aus = ziele[ziel] = {}, eintraege = Object.entries(objekt(liste)), projekte = new Map(eintraege.filter(([, e]) => klein(e?.type) === 'project').map(([k]) => { const name = klein(k.slice(0, k.lastIndexOf('/'))); return [name, projektName(objekt(objekt(j.libraries)[k]).msbuildProject ?? name)]; }));
+    for (const [kennung, e] of eintraege) {
+      const i = kennung.lastIndexOf('/'), name = kennung.slice(0, i), projekt = klein(e?.type) === 'project';
+      if (i < 1) continue;
+      if (projekt) {
+        // a referenced project may have changed since as well
+        const n = nachbar(projekte.get(klein(name))), braucht = Object.entries(objekt(e.dependencies)).map(([p, v]) => [klein(p), v]);
+        const andere = new Set(braucht.filter(([p]) => projekte.has(p)).map(([p]) => projekte.get(p)));
+        if (!n || !passt(braucht.filter(([p]) => !projekte.has(p)), n, true) || [...andere].some((x) => !n.verweise.has(x)) || [...n.verweise].some((x) => !andere.has(x))) return alt('ist älter als ein eingebundenes Projekt');
+      }
+      aus[name] = { type: projekt ? 'Project' : direkt.has(klein(name)) ? 'Direct' : 'Transitive', resolved: projekt ? undefined : kennung.slice(i + 1), dependencies: objekt(e?.dependencies) };
+    }
+  }
+  const g = aufloesen(ziele, devNamen), da = new Set([...g.alle].map((k) => klein(k.slice(0, k.lastIndexOf('@')))));
+  // named in the project file, but not in the resolved list: half a file
+  if ([...direkt.keys()].some((name) => !da.has(name))) return alt('ist unvollständig');
+  return { veraltet: null, alle: g.alle, entwicklung: g.entwicklung, laufzeit: [...laufzeit].map(([name, version]) => ({ name, version })) };
+}
+
+/** Folder of the intermediate files relative to the project root, when a file above the project moves it there; otherwise null. */
+export function zwischenordner(projektPfad, projekt, vorgaben) {
+  const teile = projektPfad.split('/'), ebenen = [{ ordner: teile.slice(0, -1).join('/'), wert: projekt }, ...vorgaben];
+  if (!ebenen.some((e) => e.wert.werte.has('baseintermediateoutputpath'))) return null;
+  // "this file" means another folder in every file, so it is filled in before anything else
+  const werte = ebenen.map((e) => ({ werte: new Map([...e.wert.werte].map(([k, v]) => [k, v.replace(/\$\(MSBuildThisFileDirectory\)/gi, (e.ordner ? e.ordner + '/' : '') + './')])) }));
+  werte.push({ werte: new Map([['msbuildprojectname', teile.at(-1).replace(/\.\w+$/, '')]]) });
+  const weg = einsetzen('$(BaseIntermediateOutputPath)', werte).slice(0, 2000).replace(/\$\(\[System\.IO\.Path\]::GetFullPath\('([^']*)'\)\)/gi, '$1').replace(/\\/g, '/');
+  if (weg.includes('$(') || /^([A-Za-z]:|\/)/.test(weg)) return null;
+  const aus = [];
+  for (const t of weg.split('/')) { if (!t || t === '.') continue; if (t !== '..') aus.push(t); else if (!aus.pop()) return null; }
+  return aus.join('/');
 }
 
 /** dotnet-tools.json: tools of the developer. */

@@ -21,3 +21,24 @@ export const eintrag = (id, ecosystem, name, { cve, stufe = 'HIGH', behoben = '2
   schema_version: '1.7.0', id, modified: '2026-01-01T00:00:00Z', summary: 'Lücke in ' + name, ...(cve ? { aliases: [cve] } : {}), ...(id.startsWith('MAL') ? {} : { database_specific: { severity: stufe } }),
   affected: [{ package: { ecosystem, name }, ranges: [{ type: ecosystem === 'npm' || ecosystem === 'Go' ? 'SEMVER' : 'ECOSYSTEM', events: [{ introduced: '0' }, ...(behoben ? [{ fixed: behoben }] : [])] }] }],
 })];
+
+/** A Git index (version 2, or 4 with shortened paths) naming these files; { pfad, modus } for something else than a plain file. */
+export function gitIndexBauen(pfade, fassung = 2) {
+  const kopf = Buffer.alloc(12), teile = [kopf];
+  kopf.write('DIRC', 0, 'latin1'); kopf.writeUInt32BE(fassung, 4); kopf.writeUInt32BE(pfade.length, 8);
+  let vorher = Buffer.alloc(0);
+  for (const p of pfade) {
+    const name = Buffer.from(p.pfad ?? p), e = Buffer.alloc(62);
+    e.writeUInt32BE(p.modus ?? 0o100644, 24); e.writeUInt16BE(Math.min(name.length, 0xfff), 60);
+    if (fassung === 4) {
+      let gleich = 0;
+      while (gleich < name.length && gleich < vorher.length && name[gleich] === vorher[gleich]) gleich++;
+      let n = vorher.length - gleich;
+      const laenge = [n & 127];
+      while ((n >>= 7)) laenge.unshift(128 | (--n & 127));
+      teile.push(e, Buffer.from(laenge), name.subarray(gleich), Buffer.alloc(1));
+      vorher = name;
+    } else teile.push(e, name, Buffer.alloc(8 - ((62 + name.length) % 8)));
+  }
+  return Buffer.concat([...teile, Buffer.alloc(20)]);
+}

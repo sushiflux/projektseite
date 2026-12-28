@@ -5,9 +5,13 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { setTimeout as warte } from 'node:timers/promises';
 import { ergebnisAblage } from './ablage.mjs';
+import { bsi } from './bsi.mjs';
+import { cppdaten } from './cppdaten.mjs';
 import { dringlichkeit } from './dringlichkeit.mjs';
 import { einstellungen } from './einstellungen.mjs';
+import { geheimnisse } from './geheimnisse.mjs';
 import { lauf } from './lauf.mjs';
+import { lizenzen } from './lizenzen.mjs';
 import { netz } from './netz.mjs';
 import { neueste, unterstuetzung } from './neueste.mjs';
 import { osv } from './osv.mjs';
@@ -21,11 +25,12 @@ const melde = (text) => console.log(new Date().toISOString() + ' ' + text);
 /** Everything a check asks from outside, put together once. */
 export function dienste(e, sag = melde) {
   const n = netz({ ordner: e.datenbank, zeiten: e.zeiten, adressen: e.adressen });
-  const o = osv({ e, netz: n, melde: sag }), t = trivy({ e, melde: sag }), dr = dringlichkeit({ e, netz: n, melde: sag });
-  let geladen = null;
+  const o = osv({ e, netz: n, melde: sag }), t = trivy({ e, melde: sag }), dr = dringlichkeit({ e, netz: n, melde: sag }), b = bsi({ e, netz: n, melde: sag });
+  let geladen = null, amt = null;
   return {
     osv: o, trivy: t, registry: registry({ e, netz: n }), neueste: neueste({ e, netz: n }), unterstuetzung: unterstuetzung({ e, netz: n }),
-    dringlichkeit: () => (geladen ??= dr.laden()), neuerLauf() { o.neuerLauf(); t.neuerLauf(); geladen = null; },
+    cpp: cppdaten({ e, osv: o, melde: sag }), geheimnisse: geheimnisse({ e }), lizenzen: lizenzen({ e, netz: n }), melde: sag,
+    dringlichkeit: () => (geladen ??= dr.laden()), bsi: () => (amt ??= b.laden()), neuerLauf() { o.neuerLauf(); t.neuerLauf(); geladen = amt = null; },
   };
 }
 

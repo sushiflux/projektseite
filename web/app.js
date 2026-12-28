@@ -51,6 +51,17 @@
     return node;
   }
 
+  // ---------- the ground: a soft light from above and large quiet shapes, the ones the project signs are made of ----------
+  (function ground() {
+    const ring = 'M760 120a520 520 0 1 1 0 1040a520 520 0 0 1 0-1040zm0 270a250 250 0 1 0 0 500a250 250 0 1 0 0-500z';
+    const half = 'M300 1000a260 260 0 0 1 520 0z';
+    const arch = 'M-120 1000V680a320 320 0 0 1 640 0V1000H330V680a130 130 0 0 0-260 0V1000z';
+    const shapes = (cls, align, paths) => '<svg xmlns="http://www.w3.org/2000/svg" class="gr ' + cls + '" viewBox="0 0 1000 1000" preserveAspectRatio="' + align + ' meet" aria-hidden="true" focusable="false">' + paths + '</svg>';
+    body.prepend(fixed('<div class="gr-light" aria-hidden="true"></div>'),
+      fixed(shapes('r', 'xMaxYMax', '<path class="s" d="' + ring + '"/><path class="s2" d="' + half + '"/>')),
+      fixed(shapes('l', 'xMinYMax', '<path class="s" d="' + arch + '"/>')));
+  })();
+
   // ---------- small helpers ----------
   const str = (v) => (v === null || v === undefined ? '' : String(v));
   const list = (v) => (Array.isArray(v) ? v : []);
@@ -71,11 +82,12 @@
     if (parts.length === 1) return norm(parts[0]) === 'sicherheit' ? { view: 'allsec' } : { view: 'project', slug: norm(parts[0]) };
     if (parts.length === 2 && parts[1] === 'changelog') return { view: 'changelog', slug: norm(parts[0]) };
     if (parts.length === 2 && parts[1] === 'sicherheit') return { view: 'security', slug: norm(parts[0]) };
+    if (parts.length === 2 && parts[1] === 'roadmap') return { view: 'roadmap', slug: norm(parts[0]) };
     return { view: 'notfound' };
   }
 
   // ---------- data ----------
-  const data = { projects: null, projectsText: '', log: null, logText: '', failure: null, stale: null, since: null };
+  const data = { projects: null, projectsText: '', log: null, logText: '', road: null, roadFor: '', roadText: '', failure: null, stale: null, since: null };
   let version = null;
   const findProject = (slug) => list(data.projects).find((p) => norm(str(p.pfad)) === slug) || null;
   const bare = (name) => ({ ordner: name, pfad: encodeURIComponent(name.normalize('NFC').toLowerCase()), mockups: null, changelog: null, roadmap: null, liste: null });
@@ -131,6 +143,20 @@
           data.logText = '';
         }
       }
+      if (at.view === 'roadmap') {
+        const p = findProject(at.slug);
+        if (p && p.roadmap) {
+          const url = '/_api/roadmap/' + p.pfad;
+          const road = await getJson(url);
+          if (!Array.isArray(road.json.punkte)) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „punkte“.');
+          data.road = road.json;
+          data.roadFor = p.pfad;
+          data.roadText = road.text;
+        } else {
+          data.road = null;
+          data.roadFor = data.roadText = '';
+        }
+      }
       data.failure = null;
       data.stale = null;
       data.since = new Date();
@@ -151,9 +177,13 @@
   function hasContent() {
     const at = route();
     if (!data.projects) return false;
-    if (at.view !== 'changelog') return true;
-    const p = findProject(at.slug);
-    return !p || !p.changelog || !!(data.log && norm(str(data.log.pfad)) === at.slug);
+    return !waitsFor(at, findProject(at.slug));
+  }
+  /** Is the second request of a page, for its changelog or roadmap, still missing? */
+  function waitsFor(at, p) {
+    if (!p) return false;
+    if (at.view === 'changelog') return !!p.changelog && !(data.log && norm(str(data.log.pfad)) === at.slug);
+    return at.view === 'roadmap' && !!p.roadmap && !(data.road && norm(str(data.roadFor)) === at.slug);
   }
 
   function schedule() {
@@ -202,6 +232,112 @@
     return h >>> 0;
   }
   const sign = (p) => fixed(SIGNS[hash(str(p.ordner), SIGN_SEED) % SIGNS.length]);
+
+  // ---------- logo and wordmark from a project's own files ----------
+  const THEMES = ['hell', 'dunkel'];
+  // a moment for the pictures, so that a page is painted once; after that sign and name stand in
+  const PICTURE_WAIT_MS = 800;
+  const pictures = new Map();
+  let pictureCount = 0, pictureLate = false, pictureTimer = 0;
+
+  /** The painted part of a picture, without its empty margins, and the height of its tallest line of lettering. */
+  function inkOf(img) {
+    const nw = img.naturalWidth || 300, nh = img.naturalHeight || 150, k = 480 / Math.max(nw, nh);
+    const W = Math.max(1, Math.round(nw * k)), H = Math.max(1, Math.round(nh * k));
+    const whole = { W, H, left: 0, top: 0, w: W, h: H, line: H };
+    let alpha;
+    try {
+      const canvas = Object.assign(doc.createElement('canvas'), { width: W, height: H });
+      const draw = canvas.getContext('2d', { willReadFrequently: true });
+      draw.drawImage(img, 0, 0, W, H);
+      alpha = draw.getImageData(0, 0, W, H).data;
+    } catch (e) { return whole; }
+    let left = W, right = -1, top = -1, bottom = -1, line = 0, from = 0, last = -9;
+    for (let y = 0; y < H; y++) {
+      let painted = false;
+      for (let x = 0; x < W; x++) {
+        if (alpha[(y * W + x) * 4 + 3] < 25) continue;
+        painted = true;
+        if (x < left) left = x;
+        if (x > right) right = x;
+      }
+      if (!painted) continue;
+      if (top < 0) top = y;
+      // the dot of an i still belongs to its line
+      if (y - last > 1 + H * .03) from = y;
+      last = bottom = y;
+      line = Math.max(line, y - from + 1);
+    }
+    return top < 0 ? null : { W, H, left, top, w: right - left + 1, h: bottom - top + 1, line };
+  }
+  /** The loading state of one of a project's pictures, or null where it has none. Only its own two addresses count. */
+  function entry(p, kind, theme) {
+    const set = p.marke && p.marke[kind], url = set && set[theme];
+    if (url !== '/' + str(p.pfad) + '/_marke/' + kind + '-' + theme) return null;
+    let it = pictures.get(url);
+    if (it) return it;
+    const img = new Image();
+    it = { url, state: 'wait', box: null, img };
+    pictures.set(url, it);
+    const done = () => { it.state = it.box ? 'ok' : 'failed'; pictureCount++; render(); };
+    img.onload = () => { it.box = inkOf(img); done(); };
+    img.onerror = done;
+    img.src = url;
+    return it;
+  }
+  function picturesSettled(projects) {
+    const open = projects.flatMap((p) => ['logo', 'wortmarke'].flatMap((kind) => THEMES.map((t) => entry(p, kind, t)))).filter((it) => it && it.state === 'wait');
+    if (!open.length || pictureLate) return true;
+    if (!pictureTimer) pictureTimer = setTimeout(() => { pictureLate = true; pictureCount++; render(); }, PICTURE_WAIT_MS);
+    return false;
+  }
+  /** What can be shown on a light and on a dark ground. On the petrol bar both themes take the dark variant. */
+  const look = (p, onBar) => THEMES.map((theme) => {
+    const [logo, word] = ['logo', 'wortmarke'].map((kind) => entry(p, kind, onBar ? 'dunkel' : theme));
+    return { logo: logo && logo.state === 'ok' ? logo : null, word: word && word.state === 'ok' ? word : null };
+  });
+  const branded = (parts) => parts.some((x) => x.logo || x.word);
+  /** One element where light and dark show the same, else one for each. */
+  const themed = (values, make) => (values[0] === values[1] ? [values[0] ? make(values[0], '', '') : null]
+    : values.map((v, i) => (v ? make(v, ' only-' + THEMES[i], THEMES[i]) : null)));
+
+  /** A picture in a slot of fixed size, measured in units of the sign height --s: logos fill a square, wordmarks share one line height. */
+  function art(it, kind, cls, theme) {
+    const b = it.box;
+    let k, width, x;
+    if (kind === 'logo') {
+      k = 1 / Math.max(b.w, b.h);
+      width = 1;
+      x = (1 - b.w * k) / 2 - b.left * k;
+    } else {
+      // very wide lettering a little smaller, compact lettering a little larger; two lines and very long names are held back
+      const line = .56 * Math.min(1.15, Math.max(.85, Math.pow(4.5 * b.h / b.w, .2)));
+      k = Math.min(line / b.line, .95 / b.h, 5.2 / b.w);
+      width = b.w * k;
+      x = -b.left * k;
+    }
+    const slot = el('span', { c: 'brand ' + kind + cls, k: kind + theme }, [el('img', { a: { src: it.url, alt: '' } })]);
+    const set = { '--w': width, '--iw': b.W * k, '--ih': b.H * k, '--x': x, '--y': (1 - b.h * k) / 2 - b.top * k };
+    for (const name of Object.keys(set)) slot.style.setProperty(name, set[name].toFixed(4));
+    return slot;
+  }
+  /** Before a name: the logo; nothing where only a wordmark stands (`words`); else the computed sign. */
+  function emblem(p, parts, words) {
+    return [
+      ...themed(parts.map((x) => x.logo), (it, cls, theme) => art(it, 'logo', cls, theme)),
+      ...themed(parts.map((x) => !x.logo && !(words && x.word)), (yes, cls, theme) => {
+        const node = sign(p);
+        if (cls) node.classList.add(cls.trim());
+        node.setAttribute('data-k', 'sign' + theme);
+        return node;
+      }),
+    ];
+  }
+  /** The name of a project: its wordmark, or the folder name as text. */
+  const naming = (parts, text) => [
+    ...themed(parts.map((x) => x.word), (it, cls, theme) => art(it, 'word', cls, theme)),
+    ...themed(parts.map((x) => !x.word), (yes, cls, theme) => el('span', { c: 'nm' + cls, k: 'nm' + theme, t: text })),
+  ];
 
   /** Bold, code and link marks of a changelog line, built from text nodes only. */
   function rich(text) {
@@ -257,6 +393,13 @@
   const HOME = 'Alle Projekte';
   const houseButton = (current) => el('a', { c: 'house', k: 'house', a: { href: '/', 'aria-label': HOME, 'data-tip': HOME, 'aria-current': current ? 'page' : null } }, [icon('home')]);
 
+  /** The title in the bar. On the page of a project its wordmark may stand for the name. */
+  function heading(p, of, title) {
+    const parts = p ? look(p, true) : null, words = !!p && !of;
+    const own = words && branded(parts) ? title : null;
+    return el('h1', { c: 'title', k: 'title', a: { 'aria-label': of ? title + ' ' + of : own, title: own } },
+      p ? [...emblem(p, parts, words), ...(words ? naming(parts, title) : [el('span', { k: 'nm', t: title })])] : [el('span', { k: 'nm', t: title })]);
+  }
   /** Header, footer and window title. crumbs: [name, address] from the overview down to this page; the last one is the title.
       extra: of: words for screen readers behind the title, chk: the check state and its button. */
   function paintFrame(crumbs, p, wait, extra) {
@@ -270,7 +413,7 @@
         houseButton(location.pathname === '/'),
         el('div', { c: 'way', k: 'way' }, [
           parents.length ? el('nav', { c: 'crumbs', k: 'crumbs', a: { 'aria-label': 'Pfad' } }, [el('ol', {}, parents)]) : null,
-          el('h1', { c: 'title', k: 'title', a: { 'aria-label': of ? crumbs[crumbs.length - 1][0] + ' ' + of : null } }, [p ? sign(p) : null, el('span', { t: crumbs[crumbs.length - 1][0] })])]),
+          heading(p, of, crumbs[crumbs.length - 1][0])]),
         chk || null,
         el('div', { c: 'tools', k: 'tools' }, [
           toolLink('info', 'Über Projektseite', '/_seite/ueber.html', route().view === 'ueber'),
@@ -293,8 +436,13 @@
     }
     for (const a of [...old.attributes]) if (a.name !== 'style' && !fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
     for (const a of [...fresh.attributes]) if (a.name !== 'style' && old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
-    // a style attribute may not be written under the policy of the server; the only size in use is this one
-    if (fresh.style && old.style.flexGrow !== fresh.style.flexGrow) old.style.flexGrow = fresh.style.flexGrow;
+    // a style attribute may not be written under the policy of the server; these are the only values in use
+    if (fresh.style) {
+      for (const name of ['flex-grow', '--w', '--iw', '--ih', '--x', '--y']) {
+        const value = fresh.style.getPropertyValue(name);
+        if (old.style.getPropertyValue(name) !== value) old.style.setProperty(name, value);
+      }
+    }
     children(old, fresh);
   }
   /** Brings the children of old in line with fresh while keeping existing nodes (focus, scroll, loaded pictures). */
@@ -418,22 +566,26 @@
     // open roadmap items wait for nobody
     return { parts: z && roadParts(z), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', waits: false };
   }
-  /** One area of a project inside its tile. There is no roadmap page, so that row is no link. */
+  /** The head of a tile. With pictures the folder name stays the accessible name and the tooltip. */
+  function nameLink(p) {
+    const parts = look(p, false), name = str(p.ordner), own = branded(parts) ? name : null;
+    return el('a', { c: 'name', a: { href: hrefOf(p), 'aria-label': own, title: own } }, [...emblem(p, parts, true), ...naming(parts, name)]);
+  }
+  /** One area of a project inside its tile. */
   function row(kind, p) {
     const cls = 'zl' + (kind === 'roadmap' ? ' road' : '');
     if (!exists(kind, p)) {
       return el('span', { c: cls + ' leer', k: kind, a: { 'data-row': kind } }, [el('span', { c: 'zt' }, [el('b', { t: LABEL[kind] })]),
         el('span', { c: 'viz' }, [el('span', { c: 'minus', t: '–', a: { role: 'img', 'aria-label': NONE[kind] } })])]);
     }
-    const f = facts(kind, p), link = kind !== 'roadmap', note = f.waits ? 'wartet auf dich' : f.note;
-    const kids = [
-      el('span', { c: 'zt' }, [el('b', {}, [LABEL[kind], link ? icon('go') : null]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
-      el('span', { c: 'viz' }, [f.parts ? numbers(f.parts) : el('span', { c: 'nothing', t: 'keine Zahlen' })])];
-    return link ? el('a', { c: cls, k: kind, a: { href: hrefOf(p) + kind + '/', 'data-row': kind } }, kids) : el('span', { c: cls, k: kind, a: { 'data-row': kind } }, kids);
+    const f = facts(kind, p), note = f.waits ? 'wartet auf dich' : f.note;
+    return el('a', { c: cls, k: kind, a: { href: hrefOf(p) + kind + '/', 'data-row': kind } }, [
+      el('span', { c: 'zt' }, [el('b', {}, [LABEL[kind], icon('go')]), note ? el('small', { c: f.waits ? 'waits' : '', t: note }) : null]),
+      el('span', { c: 'viz' }, [f.parts ? numbers(f.parts) : el('span', { c: 'nothing', t: 'keine Zahlen' })])]);
   }
   function tile(p) {
     return el('li', { c: ui.entered ? '' : 'enter', k: str(p.pfad) }, [el('article', { c: 'tile' }, [
-      el('h2', {}, [el('a', { c: 'name', a: { href: hrefOf(p) } }, [sign(p), el('span', { c: 'nm', t: str(p.ordner) })])]),
+      el('h2', {}, [nameLink(p)]),
       row('mockups', p), row('changelog', p), row('roadmap', p), sec.row(p)])]);
   }
 
@@ -471,8 +623,8 @@
   const enter = () => (ui.entered ? '' : ' enter');
   const lead = (big, small) => el('p', { c: 'lead', k: 'lead' }, [el('b', { t: big }), small ? el('small', { t: small }) : null]);
   const hint = (text) => el('p', { c: 'hint', k: 'hint', t: text });
-  const area = (kind, p, content) => el(kind === 'roadmap' ? 'section' : 'a', { c: 'area area-' + kind + enter(), k: kind, a: { href: kind === 'roadmap' ? null : hrefOf(p) + kind + '/' } },
-    [el('h2', {}, [LABEL[kind], kind === 'roadmap' ? null : icon('go')]), ...content]);
+  const area = (kind, p, content) => el('a', { c: 'area area-' + kind + enter(), k: kind, a: { href: hrefOf(p) + kind + '/' } },
+    [el('h2', {}, [LABEL[kind], icon('go')]), ...content]);
   const absent = (kind, text) => el('section', { c: 'area area-' + kind + ' absent' + enter(), k: 'absent-' + kind }, [el('h2', { t: LABEL[kind] }), lead('–', NONE[kind]), hint(text)]);
   const noChangelog = () => absent('changelog', 'Er erscheint von selbst, sobald eine Datei CHANGELOG.md im Projektordner liegt.');
   const noMockups = () => absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
@@ -514,9 +666,66 @@
       road = area('roadmap', p, [
         z ? lead((Number(z.alle) || 0) + ' gesamt', 'So viele Schritte hat die Roadmap.') : lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.'),
         z ? numbers(roadParts(z)) : null,
-        hint('Hier siehst du nur die Zahlen. Der Text steht in intern\\ROADMAP.md.')]);
+        el('span', { c: 'act', k: 'act', t: 'Öffnen' })]);
     } else road = noRoadmap();
-    return [el('div', { c: 'trio', k: 'trio' }, [mocks, log, road]), sec.card(p)];
+    // what is at risk stands above the three areas
+    return [sec.card(p), el('div', { c: 'trio', k: 'trio' }, [mocks, log, road])];
+  }
+
+  // ---------- the roadmap of a project: open first, then in progress, then done ----------
+  const ROAD = [['offen', 'Offen', 'offen', 'o', 'Nichts ist offen.'], ['arbeit', 'In Bearbeitung', 'in Bearbeitung', 'b', 'Gerade ist nichts in Bearbeitung.'],
+    ['fertig', 'Abgeschlossen', 'abgeschlossen', 'f', 'Noch ist nichts abgeschlossen.']];
+  /** A longer list of finished steps starts folded. */
+  const DONE_FOLD = 10;
+  const points = () => list(data.road && data.road.punkte).filter((x) => x && typeof x === 'object');
+  /** The unfolded groups: what the address says, else all but a long list of finished steps. */
+  function openGroups() {
+    const asked = new URLSearchParams(location.search).get('auf');
+    if (asked !== null) return new Set(asked.split(','));
+    const long = points().filter((x) => x.stand === 'fertig').length > DONE_FOLD;
+    return new Set(long ? ['offen', 'arbeit'] : ['offen', 'arbeit', 'fertig']);
+  }
+  function showGroup(key, open) {
+    const set = openGroups();
+    if (open) set.add(key); else set.delete(key);
+    history.replaceState(Object.assign({}, history.state), '', location.pathname + '?auf=' + ROAD.map((g) => g[0]).filter((k) => set.has(k)).join(','));
+    render();
+  }
+  const chip = () => el('i', { c: 'chip', a: { 'aria-hidden': 'true' } });
+
+  function step(p, x) {
+    const num = str(x.nummer), more = str(x.mehr), id = 'road ' + str(p.pfad) + ' ' + num;
+    const head = [el('span', { c: 'rnum', t: num }),
+      el('span', { c: 'rti' }, [el('span', { c: 'rtt', t: str(x.titel) }), x.phase ? el('span', { c: 'rph', t: str(x.phase) }) : null]),
+      el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' })];
+    return el('li', { k: 'p' + num }, [more
+      ? el('details', { k: 'd', a: { open: ui.open[id] ? '' : null, 'data-open': id } }, [el('summary', { c: 'rrow' }, [icon('chev'), ...head]), el('p', { c: 'rmore', t: more })])
+      : el('div', { c: 'rrow', k: 'r' }, [el('span', { c: 'rno' }), ...head])]);
+  }
+
+  function roadmap(p) {
+    const card = (title, text) => [el('section', { c: 'surface state', k: 'noroad' }, [icon('folder', 'mood'), el('h2', { t: title }), el('p', { t: text })])];
+    if (!p.roadmap) return card('Keine Roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
+    const z = data.road.zahlen;
+    if (!z) return card('Die Roadmap lässt sich noch nicht zählen', 'Deshalb gibt es hier keine Liste. Alles steht in intern\\ROADMAP.md.');
+    const all = points(), open = openGroups();
+    const groups = ROAD.map(([key, name, word, s, empty]) => ({ key, name, word, s, empty, items: all.filter((x) => x.stand === key) }));
+    const shares = groups.filter((g) => g.items.length).map((g) => {
+      const part = el('i', { c: 's-' + g.s });
+      part.style.flexGrow = String(g.items.length);
+      return part;
+    });
+    return [
+      el('section', { c: 'rsum', k: 'rsum', a: { 'aria-label': 'Zahlen' } }, [
+        el('p', { c: 'rtotal', k: 'total' }, [el('b', { t: String(Number(z.alle) || 0) + ' gesamt' })]),
+        el('span', { c: 'shares', k: 'shares', a: { 'aria-hidden': 'true' } }, shares),
+        el('div', { c: 'rjump', k: 'jump' }, groups.map((g) => el('button', { c: 'jump s-' + g.s + (g.items.length ? '' : ' null'), k: 'j' + g.key, a: { type: 'button', 'data-act': 'jump', 'data-group': g.key } },
+          [chip(), el('b', { t: String(g.items.length) }), ' ', g.word]))),
+        data.road.gekuerzt ? el('p', { c: 'rcut', k: 'cut', t: 'Gekürzt: Die Roadmap ist länger, als hier gezeigt wird. Alles steht in intern\\ROADMAP.md.' }) : null]),
+      ...groups.map((g) => el('section', { c: 'rg s-' + g.s, k: 'rg-' + g.key, a: { id: 'rg-' + g.key } }, [
+        el('h2', { k: 'h' }, [el('button', { c: 'rgh', a: { type: 'button', 'data-act': 'group', 'data-group': g.key, 'aria-expanded': String(open.has(g.key)) } },
+          [icon('chev'), chip(), el('span', { t: g.name }), el('b', { t: String(g.items.length) })])]),
+        !open.has(g.key) ? null : g.items.length ? el('ul', { c: 'rl', k: 'rl' }, g.items.map((x) => step(p, x))) : el('p', { c: 'calm', k: 'calm', t: g.empty })]))];
   }
 
   // ---------- changelogs: versions left, text right ----------
@@ -617,7 +826,7 @@
 
   function draw() {
     const at = route();
-    const signature = [location.pathname, location.search, data.projectsText, data.logText,
+    const signature = [location.pathname, location.search, data.projectsText, data.logText, data.roadText, pictureCount,
       data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature()].join('\u0001');
     if (data.failure || data.stale || (PAGE === 'shell' && (sec.actionNotice() || sec.loadNotice()))) needVersion();
     paintNotice();
@@ -628,7 +837,7 @@
     let nodes, crumbs = [['Projekte', '/']], ready = false, wait = null;
     let p = at.slug !== undefined && data.projects ? findProject(at.slug) : null;
     // the security page also knows projects that have no tile, so it waits for the check before it says 404
-    const secView = at.view === 'security';
+    const secView = at.view === 'security', roadView = at.view === 'roadmap';
     if (!p && secView && data.projects) p = sec.names().map(bare).find((x) => norm(x.pfad) === at.slug) || null;
     const missing = at.view === 'notfound' || (at.slug !== undefined && data.projects && !p && (!secView || sec.settled()));
     if (at.slug !== undefined && !missing) {
@@ -636,8 +845,12 @@
       crumbs.push([name, p ? hrefOf(p) : location.pathname]);
       if (at.view === 'changelog') crumbs.push(['Changelog', location.pathname]);
       if (secView) crumbs.push(['Sicherheit', location.pathname]);
+      if (roadView) crumbs.push(['Roadmap', location.pathname]);
     }
     if (at.view === 'allsec') crumbs.push(['Sicherheit aller Projekte', location.pathname]);
+
+    // logos and wordmarks are there when a page is painted for the first time
+    const pictured = !data.projects || ui.entered || picturesSettled(at.view === 'overview' || at.view === 'allsec' ? data.projects : p ? [p] : []);
 
     body.classList.toggle('bare', !!missing);
     body.classList.toggle('log', at.view === 'changelog' && !missing);
@@ -645,9 +858,9 @@
       nodes = notFound();
     } else if (data.failure) {
       nodes = [problem(describe(data.failure))];
-    } else if (!data.projects || (at.view === 'changelog' && p && p.changelog && !(data.log && norm(str(data.log.pfad)) === at.slug))
+    } else if (!data.projects || waitsFor(at, p) || !pictured
       // a moment for the check, so that the page is painted once; if it takes longer it is filled in later
-      || (at.view !== 'changelog' && !sec.settled())) {
+      || (at.view !== 'changelog' && at.view !== 'roadmap' && !sec.settled())) {
       nodes = secView || at.view === 'allsec' ? sec.skeleton() : skeleton(at.view);
       if (at.view === 'overview') wait = waitSkeleton();
     } else {
@@ -659,12 +872,13 @@
       else if (at.view === 'project') nodes = project(p);
       else if (secView) nodes = sec.page(p);
       else if (at.view === 'allsec') nodes = sec.all(everyProject());
+      else if (roadView) nodes = roadmap(p);
       else nodes = changelog(p);
     }
 
-    const signed = (at.view === 'project' || secView) && !missing ? p : null;
+    const signed = (at.view === 'project' || secView || roadView) && !missing ? p : null;
     paintFrame(crumbs, signed, wait, {
-      of: secView && p ? 'von ' + str(p.ordner) : '',
+      of: (secView || roadView) && p ? 'von ' + str(p.ordner) : '',
       chk: ['overview', 'project', 'security', 'allsec'].includes(at.view) && !missing && !data.failure ? sec.head(at.view !== 'allsec') : null,
     });
     if (missing) doc.title = '404 Page not found';
@@ -694,7 +908,8 @@
     const all = bar.querySelectorAll('.todos > li');
     for (const li of entries) li.hidden = false;
     if (morebox) morebox.hidden = true;
-    if (ui.waitRows === null) ui.waitRows = Math.min(narrow() ? 4 : 2, Math.max(1, linesOf(all)));
+    // one line beside the title and on a phone, two where a narrow window gives it a row of its own
+    if (ui.waitRows === null) ui.waitRows = Math.min(!narrow() && matchMedia('(max-width: 1099px)').matches ? 2 : 1, Math.max(1, linesOf(all)));
     bar.classList.remove('rows1', 'rows2', 'rows3', 'rows4');
     bar.classList.add('rows' + ui.waitRows);
     let shown = entries.length;
@@ -909,7 +1124,14 @@
         if (button.dataset.id === 'stale') ui.staleClosed = true; else sec.dismiss(button.dataset.id);
         paintNotice();
       } else if (act === 'check') sec.check();
-      else if (act === 'missing') {
+      else if (act === 'group') showGroup(button.dataset.group, button.getAttribute('aria-expanded') !== 'true');
+      else if (act === 'jump') {
+        const key = button.dataset.group;
+        showGroup(key, true);
+        const section = doc.getElementById('rg-' + key);
+        section.querySelector('.rgh').focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+      } else if (act === 'missing') {
         ui.missOpen = !ui.missOpen;
         button.setAttribute('aria-expanded', String(ui.missOpen));
         fit();
@@ -992,7 +1214,7 @@
 
   // ---------- start ----------
   // security has its own request and its own rhythm
-  const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, sign, hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
+  const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
   render();
   if (PAGE === 'shell') {
     refresh().then(schedule);

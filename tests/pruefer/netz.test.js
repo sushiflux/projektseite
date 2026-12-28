@@ -105,9 +105,9 @@ test('Dringlichkeit: ohne KEV keine Prüfung, ohne EPSS ein Hinweis, Unvollstän
 
 test('Neueste Version: Namen werden geprüft, bevor sie in eine Adresse kommen; keine Vorabversionen', async () => {
   const f = neueste({ e, netz: n() });
-  antwort = (q, a) => a.end(JSON.stringify(q.url.startsWith('/npm/%40') || q.url.startsWith('/npm/@') ? { version: '2.0.0' } : q.url.startsWith('/nuget') ? { data: [{ id: 'Anderes', version: '9.0.0' }, { id: 'MailKit', version: '5.0.0' }] } : q.url.startsWith('/go') ? { Version: 'v0.0.0-20200101000000-abcdefabcdef' } : { version: '3.0.0-beta.1', info: { version: '4.0' } }));
-  assert.deepEqual([await f('npm', '@a/b'), await f('nuget', 'mailkit'), await f('go', 'github.com/Azure/x'), await f('npm', 'vorab'), await f('python', 'x')], ['2.0.0', '5.0.0', null, null, '4.0']);
-  assert.deepEqual(anfragen.map((x) => x.url), ['/npm/@a%2fb/latest', '/nuget?q=packageid:mailkit&prerelease=false&semVerLevel=2.0.0', '/go/github.com/!azure/x/@latest', '/npm/vorab/latest', '/pypi/x/json']);
+  antwort = (q, a) => a.end(JSON.stringify(q.url === '/npm/vorab' ? { versions: { '1.9.0': {}, '1.10.0': {}, '2.0.0': { deprecated: 'x' }, '3.0.0-beta.1': {} } } : q.url.startsWith('/npm/%40') || q.url.startsWith('/npm/@') ? { version: '2.0.0' } : q.url.startsWith('/nuget') ? { data: [{ id: 'Anderes', version: '9.0.0' }, { id: 'MailKit', version: '5.0.0' }] } : q.url.startsWith('/go') ? { Version: 'v0.0.0-20200101000000-abcdefabcdef' } : { version: '3.0.0-beta.1', info: { version: '4.0' } }));
+  assert.deepEqual([await f('npm', '@a/b'), await f('nuget', 'mailkit'), await f('go', 'github.com/Azure/x'), await f('npm', 'vorab'), await f('python', 'x')], ['2.0.0', '5.0.0', null, '1.10.0', '4.0']);
+  assert.deepEqual(anfragen.map((x) => x.url), ['/npm/@a%2fb/latest', '/nuget?q=packageid:mailkit&prerelease=false&semVerLevel=2.0.0', '/go/github.com/!azure/x/@latest', '/npm/vorab/latest', '/npm/vorab', '/pypi/x/json']);
   const vorher = anfragen.length;
   for (const [art, name] of [['npm', '../x'], ['npm', 'a/b'], ['npm', 'a?b'], ['npm', ''], ['nuget', 'a&q=b'], ['go', '../../x'], ['go', 'a b/c'], ['python', 'a/b'], ['python', '..'], ['go', 'a.b/./c'], ['image', 'x'], ['__proto__', 'x']]) assert.equal(await f(art, name), null, name);
   assert.equal(anfragen.length, vorher);

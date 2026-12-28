@@ -91,7 +91,7 @@ Wörtern. Offen ist grau, in Bearbeitung gelb, abgeschlossen grün; eine Null tr
 - „–“ steht da, wenn es den Bereich nicht gibt, „keine Zahlen“, wenn sich nichts zählen lässt.
 - Ältere Mockup-Seiten nennen nur offen und gesamt.
 - Wartet etwas auf dich, steht rechts „wartet auf dich“ statt der Zahl oder Version.
-- Die Roadmap-Zeile ist kein Link.
+- Jede Zeile führt auf ihre Seite, die Roadmap auf `/<projekt>/roadmap/`: erst offen, dann in Bearbeitung, dann abgeschlossen.
 
 Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit die Kacheln nie springen, behält
 der Kopf die Höhe, die er beim Laden hatte (höchstens zwei Zeilen, am Handy vier). Was später dazukommt und nicht passt,
@@ -108,6 +108,9 @@ Unterphasen, also Zeilen mit Kästchen und Nummer:
 - [ ] 1.3 offen
 ```
 
+Die Roadmap-Seite zeigt genau diese Unterphasen: Name, Phase, Datum und den eingerückten Text darunter, bis 2.000 Zeichen
+je Punkt. Durchgestrichenes und Text in Code-Blöcken fehlt. Über 1 MB wird die Datei nicht gelesen.
+
 Die Zeile darf auch mit `*`, `+`, `#` oder `|` beginnen. Die Nummer braucht mindestens einen Punkt. Nicht gezählt werden
 Kästchen ohne Nummer, durchgestrichene Einträge und Zeilen in Code-Blöcken; eine doppelte Nummer zählt einmal.
 Hat eine Überschrift wie `### 1.4 Titel` nirgends ein Kästchen, zeigt die Kachel „keine Zahlen“ statt einer halben Zählung.
@@ -121,33 +124,46 @@ liest die Projekte nur, führt nichts aus ihnen aus und aktualisiert nie etwas.
 | Was | Woher |
 |---|---|
 | Lücken und Schadpakete in npm-, .NET-, Go-, Python- und weiteren Paketen | OSV-Scanner mit heruntergeladener Datenbank von osv.dev |
+| Lücken in C++-Bibliotheken aus `third_party/manifest.json` | Einträge mit Git-Adresse aus der Datenbank von osv.dev (rund 250 MB) |
 | Lücken in Docker-Images (Dockerfile, Compose) | Trivy, liest die Images direkt aus der Registry |
 | wird eine Lücke schon ausgenutzt, wie wahrscheinlich ist das | CISA KEV und EPSS, beide als ganze Liste geladen |
-| neuere Versionen der direkt benutzten Pakete und der Images | npm, NuGet, PyPI, Go-Proxy, Image-Registry |
+| deutsche Warnung zur selben CVE-Nummer | Warn- und Informationsdienst des BSI (CERT-Bund), nur frei weitergebbare Meldungen |
+| neuere Versionen der direkt benutzten Pakete und der Images | npm, NuGet, PyPI, Go-Proxy, Maven Central und Google Maven, Image-Registry |
+| vergessene Passwörter und Schlüssel | Gitleaks, nur in Dateien, die Git kennt |
+| Lizenzen mit Folgen (Copyleft, eigene Bedingungen, unbekannt) | Sperrdateien, NuGet, PyPI |
 | Ende der Unterstützung | endoflife.date |
 
 **Reihenfolge:** Dringend ist ein Schadpaket, eine ausgenutzte Lücke oder „kritisch“ mit einer reparierten Version. Was nur beim Entwickeln
 oder Testen benutzt wird, ist durch „kritisch“ allein nicht dringend. Ein Image zählt als ein Programm und nur mit ernsten Lücken, für die es
 eine Reparatur gibt.
 
-**Was den PC verlässt:** die Namen der direkt benutzten öffentlichen Pakete (an npm, NuGet, PyPI, Go-Proxy), die Namen der öffentlichen
+**Passwörter und Schlüssel:** Gezeigt werden nur Art, Datei und Zeile. Der Wert selbst steht nie im Ergebnis, im Log oder in einer Datei des
+Prüfers. Verdächtiges in Test- und Beispieldateien und Stellen, die das Projekt selbst ausnimmt, stehen nur als Anzahl in den Hinweisen. Die
+Git-Vergangenheit wird nicht durchsucht.
+
+**Indirekte .NET-Pakete** kommen aus `packages.lock.json`, sonst aus der Liste vom letzten Bauen (`obj/project.assets.json`), wenn sie noch zur
+Projektdatei passt. Der Prüfer baut selbst nichts.
+
+**Was den PC verlässt:** die Namen der direkt benutzten öffentlichen Pakete (an npm, NuGet, PyPI, Go-Proxy, Maven Central, Google Maven), die Namen der öffentlichen
 Images samt Tag (an ihre Registry) und Produktnamen wie „nodejs“ (an endoflife.date). Nicht dabei: indirekte Pakete, Versionen von
 Paketen, Funde, Projektnamen, eigene Pakete und Images, Paketlisten.
 
-**Was nicht geprüft wird,** steht auf der Seite des Projekts. Dazu gehören indirekte .NET-Pakete ohne `packages.lock.json`, C++-Bibliotheken ohne
-Sperrdatei und Android-Pakete ohne `gradle.lockfile`. Ausgelassen werden Ordner wie `node_modules`, `bin`, `dist`, `build`, `intern` und
+**Was nicht geprüft wird,** steht auf der Seite des Projekts. Dazu gehören indirekte .NET-Pakete, wenn
+beide Listen fehlen oder veraltet sind, indirekte Android-Pakete ohne `gradle.lockfile`, C++-Bibliotheken ohne Eintrag in der Datenbank und
+die Lizenzen indirekter .NET-Pakete sowie von Go, Java und C++. Bei C++ nennt die Datenbank oft nur grobe Versionsbereiche, einzelne
+Meldungen können also Fehlalarme sein. Ausgelassen werden Ordner wie `node_modules`, `bin`, `dist`, `build`, `intern` und
 Testdaten (`fixtures`, `testdata`, `examples`, `spikes`).
 
 Gelingt eine Prüfung nicht, bleibt der letzte Stand mit seinem Datum stehen und ist als gescheitert gekennzeichnet. Der Prüfer
 versucht es nach 30 Minuten wieder, danach in wachsenden Abständen.
 
-OSV-Scanner und Trivy stehen unter Apache-2.0. Sie sind in `pruefer/Dockerfile` auf Version und Prüfsumme festgelegt.
+OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `pruefer/Dockerfile` auf Version und Prüfsumme festgelegt.
 
 ## Sicherheit
 
 - Ausgeliefert werden nur die Seiten selbst, Dateien aus den Mockup-Ordnern und die Inhalte der Changelogs. Punkt-Dateien
   und Verknüpfungen nicht.
-- Von der Roadmap verlassen nur die Zahlen den Webserver, nie ihr Text.
+- Von der Roadmap gehen nur die gezählten Unterphasen als reiner Text hinaus, nie die Datei selbst.
 - Der Webserver hört nur auf `127.0.0.1`, weist fremde Hostnamen ab und bindet alle Ordner nur lesend ein.
 - Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis

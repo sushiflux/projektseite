@@ -45,6 +45,8 @@ function echt(projekt, namen) {
   return i;
 }
 
+const pfadVon = (projekt, namen) => WURZEL + '/' + projekt.ordner + '/' + namen.join('/');
+
 function lesen(projekt, namen) {
   const info = echt(projekt, namen);
   if (!info || !info.isFile() || info.size > MAX_DATEI) return null;
@@ -96,10 +98,17 @@ function mockups(projekt) {
   return { zahlen: auslesen.zahlen(themen), bild };
 }
 
-/** Only the numbers of the roadmap ever leave the server, never its text. */
+const ROADMAP = ['intern', 'ROADMAP.md'];
+/** For the overview: only the numbers. */
 function roadmap(projekt) {
-  const text = lesen(projekt, ['intern', 'ROADMAP.md']);
+  const text = lesen(projekt, ROADMAP);
   return text === null ? null : { zahlen: auslesen.roadmap(text) };
 }
+/** For the page of the roadmap: numbers and sub-phases as plain text. The file itself is never sent. */
+function roadmapListe(projekt) {
+  const text = lesen(projekt, ROADMAP);
+  return text === null ? null : auslesen.roadmapListe(text);
+}
+const hatRoadmap = (projekt) => { const i = echt(projekt, ROADMAP); return !!i && i.isFile() && i.size <= MAX_DATEI; };
 
-export default { ordner, nachSlug, echt, bytes, hatMockups, hatChangelog, changelogTexte, mockups, roadmap };
+export default { ordner, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, mockups, roadmap, roadmapListe, hatRoadmap };

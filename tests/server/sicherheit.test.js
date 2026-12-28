@@ -1,6 +1,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { Agent, get } from 'node:http';
 import { GEHEIM, hole, starten } from './umgebung.js';
 
 const PORT = 18484, SCHLUESSEL = 'ab'.repeat(24);
@@ -47,13 +48,25 @@ test('Ergebnis: ohne erreichbaren Prüfer „weg“, die Funde bleiben sichtbar;
   await u.ergebnis({ 'ergebnis.json': datei({ Alpha: projekt() }), schluessel: SCHLUESSEL });
   let s = await lies();
   assert.equal(s.pruefer, 'weg');
-  assert.deepEqual(s.projekte.Alpha, { ...projekt({ geprueft: s.projekte.Alpha.geprueft }), alt: false });
+  assert.deepEqual(s.projekte.Alpha, { ...projekt({ geprueft: s.projekte.Alpha.geprueft, funde: [{ ...FUND, meldungen: [{ ...MELDUNG, bsi: null }] }] }), alt: false, geheimnisse: null, lizenzen: null }, 'ein Ergebnis von früher bleibt gültig');
   assert.equal(s.kopf['cache-control'], 'no-store');
   assert.ok(!s.roh.includes(SCHLUESSEL) && !s.roh.includes(GEHEIM));
   pruefdienst(false, 202);
   assert.equal((await lies()).pruefer, 'bereit');
   pruefdienst(true, 409);
   assert.equal((await lies()).pruefer, 'laeuft');
+});
+
+test('Nach der Abfrage ist dieselbe Verbindung sofort wieder frei', async () => {
+  await u.ergebnis({ 'ergebnis.json': datei({ Alpha: projekt() }) });
+  pruefdienst(false, 202);
+  const leitung = new Agent({ keepAlive: true, maxSockets: 1 });
+  const eine = (path) => new Promise((ok, nein) => { get({ port: PORT, host: '127.0.0.1', path, agent: leitung, headers: { Host: 'projekte' } }, (a) => { a.resume(); a.on('end', () => ok(a.statusCode)); }).on('error', nein); });
+  assert.equal(await eine('/_api/sicherheit'), 200);
+  const beginn = Date.now();
+  assert.equal(await eine('/_api/status'), 200);
+  assert.ok(Date.now() - beginn < 1000, `${Date.now() - beginn} ms`);
+  leitung.destroy();
 });
 
 test('Ein langsamer Prüfer gilt nicht als weg, ein hängender hält die Antwort nicht auf', async () => {
@@ -99,6 +112,19 @@ test('Beschädigte Einträge heißen nie „ok“, die anderen Projekte bleiben'
     assert.match(projekte.Alpha.fehler, /beschädigt/);
     assert.equal(projekte.Beta.stand, 'ok');
   }
+});
+
+test('Passwörter, Lizenzen und BSI kommen durch, Unbekanntes und Beschädigtes nicht', async () => {
+  const bsi = { id: 'WID-SEC-2026-1234', titel: 'Titel', stufe: 'hoch' }, G = { art: 'GitHub-Token', datei: 'src/x.js', zeile: 12, sicher: true }, L = { programm: 'x', art: 'npm', version: '1', lizenz: null, grund: 'unbekannt', dev: false };
+  const neu = (mehr) => projekt({ funde: [{ ...FUND, art: 'cpp', meldungen: [{ ...MELDUNG, bsi }] }], geheimnisse: { stand: 'ok', funde: [G] }, lizenzen: { stand: 'teils', geprueft: 5, funde: [L] }, ...mehr });
+  const kaputt = { a: { geheimnisse: { stand: 'ok', funde: [{ ...G, zeile: '12' }] } }, b: { geheimnisse: { stand: 'gut', funde: [] } }, c: { lizenzen: { stand: 'ok', geprueft: -1, funde: [] } }, d: { lizenzen: { stand: 'ok', geprueft: 1, funde: [{ ...L, grund: 'x' }] } },
+    e: { funde: [{ ...FUND, meldungen: [{ ...MELDUNG, bsi: { ...bsi, id: 'WID-SEC-2026-1&x=1' } }] }] }, f: { funde: [], zahlen: { dringend: 0, luecke: 0, update: 0, ende: 0 } }, g: { geheimnisse: 7 } };
+  await u.ergebnis({ 'ergebnis.json': datei({ Alpha: neu({ geheimnisse: { stand: 'ok', funde: [{ ...G, wert: GEHEIM }] } }), Beta: neu({ funde: [], art: 'x' }) }) });
+  let s = await lies();
+  assert.deepEqual([s.projekte.Alpha.geheimnisse, s.projekte.Alpha.lizenzen, s.projekte.Alpha.funde[0].meldungen[0].bsi, s.projekte.Alpha.funde[0].art], [{ stand: 'ok', funde: [G] }, { stand: 'teils', geprueft: 5, funde: [L] }, bsi, 'cpp']);
+  assert.equal(s.projekte.Beta.stand, 'ok', 'nur ein Passwort, sonst nichts');
+  assert.ok(!s.roh.includes(GEHEIM), 'ein Wert käme nicht durch');
+  for (const [k, mehr] of Object.entries(kaputt)) { await u.ergebnis({ 'ergebnis.json': datei({ Alpha: neu(mehr) }) }); s = await lies(); assert.equal(s.projekte.Alpha.stand, 'fehler', k); }
 });
 
 test('Unbrauchbare Ergebnisdatei: nie geprüft statt alles gut', async () => {

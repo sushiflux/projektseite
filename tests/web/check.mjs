@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { startMock as createMock, sampleProjects, urgentSecurity } from './mock.mjs';
+import { startMock as createMock, sampleProjects, sampleRoadmap, urgentSecurity, brands } from './mock.mjs';
 import security from './sicherheit.check.mjs';
 import house from './haus.check.mjs';
 
@@ -76,7 +76,8 @@ async function houseAt(page, label) {
       first: first === e, label: e.getAttribute('aria-label'), href: e.getAttribute('href') };
   });
   assert.ok(at, label + ': no house');
-  assert.deepEqual(at.box, [at.x, 16, 48, 48], label + ': house');
+  // the visible square is inset by 4 px, so it lines up with the cards below
+  assert.deepEqual(at.box, [at.x - 4, 4, 48, 48], label + ': house');
   assert.deepEqual([at.first, at.label, at.href], [true, 'Alle Projekte', '/'], label + ': house');
 }
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png'), fullPage: true }); };
@@ -388,7 +389,8 @@ describe('states', { concurrency: true }, () => {
       assert.match(await tileOf('Probe;P').textContent(), /noch keine Version.*0 abgeschlossen/s);
       mock.state.open = { 'bergblick-verwaltungsportal': { kanal: 'nightly', zeilen: 2 } };
       await refresh(page);
-      await page.waitForSelector('.wait .todos a[href="/bergblick-verwaltungsportal/changelog/"]');
+      // on a phone it may stand behind „weitere“
+      await page.waitForSelector('.wait .todos a[href="/bergblick-verwaltungsportal/changelog/"]', { state: 'attached' });
       assert.match(await tileOf('Bergblick').textContent(), /Changelog.*wartet auf dich.*1 offen.*0 abgeschlossen/s);
       assert.equal(await tileOf('Bergblick').locator('a[data-row="changelog"]').count(), 1);
       // only the expected 404 of the unknown address
@@ -447,7 +449,7 @@ describe('numbers', { concurrency: true }, () => {
     assert.deepEqual(await words('roadmap'), ['1 offen', '0 in Bearbeitung', '16 abgeschlossen']);
     assert.match(await page.textContent('.area-mockups'), /14 gesamt.*1 Mockup wartet auf dich/s);
     assert.match(await page.textContent('.area-roadmap'), /17 gesamt/);
-    assert.equal(await page.locator('a.area-roadmap, .area-roadmap a').count(), 0);
+    assert.equal(await page.getAttribute('a.area-roadmap', 'href'), '/sternwarte/roadmap/');
     assert.doesNotMatch(await page.textContent('main'), /im Bau/);
 
     await v.go('/nordlicht/');
@@ -458,6 +460,239 @@ describe('numbers', { concurrency: true }, () => {
     await v.done();
     await mock.close();
   });
+});
+
+describe('the page of a roadmap', { concurrency: true }, () => {
+  const numbers = (page, key) => page.locator(`#rg-${key} .rnum`).allTextContents();
+  const unfolded = (page) => page.$$eval('.rgh', (els) => els.map((e) => e.getAttribute('aria-expanded')));
+
+  test('open first, then in progress, then done; a long done list starts folded and the address keeps the choice', async () => {
+    const mock = await startMock();
+    const v = await open(mock);
+    const { page } = v;
+    await v.go('/');
+    await ready(page);
+    await page.click('.tiles .tile >> nth=0 >> a.road');
+    await page.waitForSelector('.rsum');
+    assert.equal(new URL(page.url()).pathname, '/apfelkiste/roadmap/');
+    assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projekte');
+    assert.deepEqual(await page.locator('.rgh span').allTextContents(), ['Offen', 'In Bearbeitung', 'Abgeschlossen']);
+    assert.deepEqual(await page.locator('.rgh b').allTextContents(), ['2', '1', '14']);
+    assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Bearbeitung', '14 abgeschlossen']);
+    assert.deepEqual(await unfolded(page), ['true', 'true', 'false']);
+    assert.deepEqual(await numbers(page, 'offen'), ['2.2', '2.3']);
+    assert.deepEqual(await numbers(page, 'fertig'), []);
+    // one below the other, never side by side
+    const lefts = await page.$$eval('.rg', (els) => new Set(els.map((e) => e.getBoundingClientRect().left)).size);
+    assert.equal(lefts, 1);
+
+    // more text folds out and stays text
+    await page.click('#rg-arbeit summary');
+    assert.equal(await page.textContent('#rg-arbeit .rmore'), '<img src=x onerror="document.title=\'broken\'"> bleibt Text.');
+    assert.equal(await page.locator('.rg img').count(), 0);
+
+    await page.click('.jump >> nth=2');
+    await page.waitForSelector('#rg-fertig .rl');
+    assert.equal(new URL(page.url()).search, '?auf=offen,arbeit,fertig');
+    assert.equal((await numbers(page, 'fertig')).length, 14);
+    assert.equal(await page.evaluate(() => document.activeElement.closest('.rg')?.id), 'rg-fertig');
+    assert.equal(await page.textContent('#rg-fertig li >> nth=1 >> .rda'), '02.12.2026');
+    await page.click('#rg-offen .rgh');
+    assert.equal(new URL(page.url()).search, '?auf=arbeit,fertig');
+    await page.reload();
+    await page.waitForSelector('.rsum');
+    assert.deepEqual(await unfolded(page), ['false', 'true', 'true']);
+    // the keyboard folds too and keeps its place
+    await page.focus('#rg-offen .rgh');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await unfolded(page), ['true', 'true', 'true']);
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Offen2');
+    await page.click('.crumbs a');
+    await ready(page);
+    assert.equal(new URL(page.url()).pathname, '/apfelkiste/');
+    assert.equal(await page.getAttribute('a.area-roadmap', 'href'), '/apfelkiste/roadmap/');
+    assert.deepEqual(v.problems, []);
+    await v.done();
+    await mock.close();
+  });
+
+  test('empty groups, a shortened list, no numbers, no roadmap and a failed answer are said honestly', async () => {
+    const short = sampleRoadmap(3);
+    short.punkte = short.punkte.filter((x) => x.stand === 'fertig');
+    const mock = await startMock({ road: { zahlen: { alle: 3, offen: 0, arbeit: 0, fertig: 3 }, punkte: short.punkte, gekuerzt: true }, failRoad: true });
+    const v = await open(mock);
+    const { page } = v;
+    await v.go('/apfelkiste/roadmap/');
+    await page.waitForFunction(() => /500/.test(document.querySelector('main').textContent + (document.querySelector('.notice')?.textContent || '')));
+    assert.equal(await page.locator('.rsum').count(), 0);
+    mock.state.failRoad = false;
+    await refresh(page);
+    await page.waitForSelector('.rsum');
+    // a short done list is open from the start
+    assert.deepEqual(await unfolded(page), ['true', 'true', 'true']);
+    assert.equal(await page.textContent('#rg-offen .calm'), 'Nichts ist offen.');
+    assert.equal(await page.textContent('#rg-arbeit .calm'), 'Gerade ist nichts in Bearbeitung.');
+    assert.match(await page.textContent('.rcut'), /^Gekürzt:/);
+    await inspect(page, 'roadmap shortened');
+    mock.state.road = { zahlen: null, punkte: [], gekuerzt: false };
+    await refresh(page);
+    await page.waitForFunction(() => /noch nicht zählen/.test(document.querySelector('main').textContent));
+    await inspect(page, 'roadmap without numbers');
+    await v.go('/nordlicht/roadmap/');
+    await ready(page);
+    assert.match(await page.textContent('main'), /Keine Roadmap/);
+    assert.deepEqual(v.problems.filter((p) => !/500|404/.test(p)), []);
+    await v.done();
+    await mock.close();
+  });
+
+  for (const [width, height] of [[390, 844], [1440, 900], [2560, 1440], [5120, 1440]]) {
+    for (const mode of ['light', 'dark']) {
+      test(`looks right, ${width} px ${mode}`, async () => {
+        const mock = await startMock();
+        const v = await open(mock, { width, height, mode });
+        const { page } = v;
+        await v.go('/apfelkiste/roadmap/?auf=offen,arbeit,fertig');
+        await page.waitForSelector('#rg-fertig .rl');
+        await page.click('#rg-arbeit summary');
+        await inspect(page, `roadmap ${width} ${mode}`);
+        await shot(page, `${width}-${mode}-roadmap`);
+        assert.deepEqual(v.problems, []);
+        await v.done();
+        await mock.close();
+      });
+    }
+  }
+});
+
+describe('logo and wordmark', { concurrency: true }, () => {
+  const KINDS = {
+    apfelkiste: { logo: 'logo', wortmarke: 'word' }, 'bergblick-verwaltungsportal': { wortmarke: 'long' }, 'müller': { logo: 'logo' },
+    nordlicht: { logo: 'logo', wortmarke: 'two' }, sternwarte: { wortmarke: 'tail', nur: 'hell' }, zeitwerk: { logo: 'missing', wortmarke: 'missing' },
+  };
+  const branded = (state = {}) => { const b = brands(sampleProjects(), KINDS); return { projects: b.projects, files: b.files, ...state }; };
+  /** What the head of every tile shows: the parts that can be seen, and the name it has for reading aloud. */
+  const heads = (page) => page.$$eval('.tiles a.name', (links) => Object.fromEntries(links.map((a) => {
+    const seen = [...a.children].filter((c) => c.getClientRects().length);
+    return [a.getAttribute('aria-label') || a.textContent, {
+      parts: seen.map((c) => (c.matches('.brand') ? (c.matches('.logo') ? 'logo ' : 'word ') + c.querySelector('img').src.split('-').pop() : c.matches('.sign') ? 'sign' : 'name')),
+      title: a.getAttribute('title'), height: Math.round(a.getBoundingClientRect().height),
+    }];
+  })));
+  const only = (all) => Object.fromEntries(Object.entries(all).map(([name, x]) => [name, x.parts.join(', ')]));
+
+  test('a logo replaces the sign, a wordmark the name; without them sign and name stay; theme switches the variant', async () => {
+    const mock = await startMock(branded());
+    const v = await open(mock);
+    const { page } = v;
+    await v.go('/');
+    await ready(page);
+    const light = await heads(page);
+    assert.deepEqual(only(light), {
+      Apfelkiste: 'logo hell, word hell', 'Bergblick-Verwaltungsportal': 'word hell', 'Müller': 'logo hell, name',
+      Nordlicht: 'logo hell, word hell', 'Probe;P': 'sign, name', Sternwarte: 'word hell', Zeitwerk: 'sign, name',
+    });
+    assert.equal(light.Apfelkiste.title, 'Apfelkiste');
+    assert.equal(light['Probe;P'].title, null);
+    assert.equal(new Set(Object.values(light).map((x) => x.height)).size, 1);
+    assert.equal(await page.getByRole('link', { name: 'Bergblick-Verwaltungsportal', exact: true }).count(), 1);
+    // neither stretched nor wider than its tile
+    const shapes = await page.$$eval('.tiles .brand img', (images) => images.filter((i) => i.getClientRects().length).map((i) => {
+      const box = i.getBoundingClientRect(), slot = i.parentElement.getBoundingClientRect(), tile = i.closest('.tile').getBoundingClientRect();
+      return { off: Math.abs(box.width / box.height - i.naturalWidth / i.naturalHeight), wide: slot.width, inside: slot.left >= tile.left && slot.right <= tile.right };
+    }));
+    assert.deepEqual(shapes.filter((x) => x.off > .02 || x.wide > 34 * 5.2 + 8 || !x.inside), []);
+    await inspect(page, 'brands light');
+    const calm = await boxes(page, STILL);
+    await page.click('[data-act="theme"]');
+    assert.deepEqual(only(await heads(page)), {
+      Apfelkiste: 'logo dunkel, word dunkel', 'Bergblick-Verwaltungsportal': 'word dunkel', 'Müller': 'logo dunkel, name',
+      Nordlicht: 'logo dunkel, word dunkel', 'Probe;P': 'sign, name', Sternwarte: 'sign, name', Zeitwerk: 'sign, name',
+    });
+    assert.deepEqual(await boxes(page, STILL), calm, 'the theme switch moved something');
+    await inspect(page, 'brands dark');
+    // focus and tile click stay what they were
+    await page.click('.tiles .tile >> nth=0 >> a.name');
+    await ready(page);
+    assert.equal(new URL(page.url()).pathname, '/apfelkiste/');
+    assert.deepEqual(v.problems.filter((x) => !/zeitwerk|404/.test(x)), []);
+    await v.done();
+    await mock.close();
+  });
+
+  test('pictures move nothing: tiles and rows lie where they lie without them', async () => {
+    const plain = await startMock();
+    const own = await startMock(branded());
+    for (const width of [390, 1440]) {
+      const seen = [];
+      for (const mock of [plain, own]) {
+        const v = await open(mock, { width });
+        await v.go('/');
+        await ready(v.page);
+        seen.push(await boxes(v.page, '.top, .tiles .tile, .tiles .zl'));
+        await v.done();
+      }
+      assert.deepEqual(seen[1], seen[0], width + ' px');
+    }
+    await plain.close();
+    await own.close();
+  });
+
+  test('on the petrol bar the dark variant stands in both themes; chips show the logo and keep the name', async () => {
+    const mock = await startMock(branded({ security: urgentSecurity() }));
+    for (const mode of ['light', 'dark']) {
+      const v = await open(mock, { mode });
+      const { page } = v;
+      await v.go('/apfelkiste/');
+      await ready(page);
+      assert.deepEqual(await page.$$eval('.title img', (images) => images.map((i) => i.getAttribute('src'))), ['/apfelkiste/_marke/logo-dunkel', '/apfelkiste/_marke/wortmarke-dunkel']);
+      assert.equal(await page.getByRole('heading', { level: 1, name: 'Apfelkiste' }).count(), 1);
+      await shot(page, `brands-${mode}-project`);
+      await v.go('/apfelkiste/roadmap/');
+      await ready(page);
+      assert.equal(await page.textContent('.title'), 'Roadmap');
+      assert.equal(await page.locator('.title .brand.logo').count(), 1);
+      await v.go('/sicherheit/');
+      await ready(page);
+      const chip = page.locator('.pchip', { hasText: 'Apfelkiste' }).first();
+      assert.match(await chip.locator('.brand.logo:visible img').getAttribute('src'), new RegExp('logo-' + (mode === 'dark' ? 'dunkel' : 'hell')));
+      await inspect(page, 'brand chips ' + mode);
+      assert.deepEqual(v.problems.filter((x) => !/zeitwerk|404/.test(x)), []);
+      await v.done();
+    }
+    await mock.close();
+  });
+
+  test('only the two addresses of a project itself are asked for', async () => {
+    const b = brands(sampleProjects(), {});
+    b.projects[0].marke = { logo: { hell: 'http://example.invalid/logo.svg', dunkel: '/nordlicht/_marke/logo-dunkel' }, wortmarke: { hell: '/apfelkiste/mockups/hell.svg', dunkel: null } };
+    const mock = await startMock({ projects: b.projects });
+    const v = await open(mock);
+    const { page } = v;
+    await v.go('/');
+    await ready(page);
+    assert.equal(await page.locator('.brand').count(), 0);
+    assert.deepEqual(mock.state.pictures, []);
+    assert.deepEqual(v.problems, []);
+    await v.done();
+    await mock.close();
+  });
+
+  for (const [width, height] of [[360, 740], [390, 844], [1440, 900], [1920, 1080]]) {
+    for (const mode of ['light', 'dark']) {
+      test(`looks right, ${width} px ${mode}`, async () => {
+        const mock = await startMock(branded());
+        const v = await open(mock, { width, height, mode });
+        const { page } = v;
+        await v.go('/');
+        await ready(page);
+        await inspect(page, `brands ${width} ${mode}`);
+        await shot(page, `brands-${width}-${mode}`);
+        await v.done();
+        await mock.close();
+      });
+    }
+  }
 });
 
 describe('the head: what waits', { concurrency: true }, () => {
@@ -534,13 +769,15 @@ describe('the head: what waits', { concurrency: true }, () => {
     const { page } = v;
     await v.go('/');
     await ready(page);
-    assert.equal(await page.locator('.wait .todos a:visible').count(), 4);
+    // on a phone the head stays slim: one line, the rest behind „weitere“
+    assert.equal(await page.locator('.wait .todos a:visible').count(), 1);
+    assert.equal(await page.locator('.wait .more').textContent(), '+3 weitere');
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForSelector('.wait.rows1, .wait.rows2');
     await inspect(page, 'resized');
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForSelector('.wait.rows4');
-    assert.equal(await page.locator('.wait .todos a:visible').count(), 4);
+    await page.waitForSelector('.wait.rows1');
+    await page.waitForFunction(() => document.querySelector('.wait .more')?.textContent === '+3 weitere');
     assert.deepEqual(v.problems, []);
     await v.done();
     await mock.close();
@@ -548,7 +785,7 @@ describe('the head: what waits', { concurrency: true }, () => {
 });
 
 describe('behaviour', { concurrency: true }, () => {
-  test('roadmap row: words and order, not a link, nothing strong', async () => {
+  test('roadmap row: words and order, a link to its page, nothing strong', async () => {
     const mock = await startMock();
     const v = await open(mock);
     const { page } = v;
@@ -564,7 +801,12 @@ describe('behaviour', { concurrency: true }, () => {
       Zeitwerk: ['Roadmap', '1250 gesamt', '1111 offen', '88 in Bearbeitung', '51 abgeschlossen'],
     });
     assert.equal(await page.locator('.tiles .zl.road').count(), 7);
-    assert.equal(await page.locator('.road a, a.road, .road [tabindex], .road[tabindex], .road svg, .road .waits').count(), 0);
+    // every roadmap that exists is a link with an arrow, a missing one is none; nothing in it waits for anyone
+    assert.equal(await page.locator('a.road').count(), 5);
+    assert.equal(await page.locator('a.road .zt svg').count(), 5);
+    assert.equal(await page.locator('span.road.leer').count(), 2);
+    assert.equal(await page.locator('.road .waits').count(), 0);
+    for (const a of await page.locator('a.road').all()) assert.match(await a.getAttribute('href'), /^\/[^/]+\/roadmap\/$/);
     // zeros step back
     const sternwarte = page.locator('.tiles .tile', { has: page.locator('.nm', { hasText: 'Sternwarte' }) }).locator('.road');
     assert.deepEqual(await sternwarte.locator('.w.null').allTextContents(), ['0 in Bearbeitung']);
@@ -650,7 +892,7 @@ describe('behaviour', { concurrency: true }, () => {
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Nordlicht');
 
     // the head keeps the one line it had when the page was loaded
-    assert.equal(await page.locator('.wait .more').textContent(), 'Alle 4 ansehen');
+    assert.equal(await page.locator('.wait .more').textContent(), '+3 weitere');
     await page.click('.wait .more');
     assert.equal(await page.locator('.pop a').count(), 4);
     mock.state.open = wait('sternwarte', 'zeitwerk', 'apfelkiste');
@@ -659,7 +901,7 @@ describe('behaviour', { concurrency: true }, () => {
     assert.equal(await page.locator('.pop').isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.pop').isVisible(), false);
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Alle 3 ansehen');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), '+2 weitere');
     // as soon as all of them fit, they stand in the head itself
     mock.state.open = wait('sternwarte');
     await refresh(page);
@@ -670,6 +912,34 @@ describe('behaviour', { concurrency: true }, () => {
     await v.done();
     await mock.close();
   });
+
+  for (const [width, height] of [[390, 844], [1440, 900], [2560, 1440], [5120, 1440]]) {
+    test(`the bar is slim and no card reaches into it, ${width} px`, async () => {
+      const mock = await startMock({ security: urgentSecurity() });
+      for (const mode of ['light', 'dark']) {
+        const v = await open(mock, { width, height, mode });
+        const { page } = v;
+        for (const path of ['/', '/apfelkiste/', '/apfelkiste/changelog/', '/apfelkiste/roadmap/', '/apfelkiste/sicherheit/', '/sicherheit/', '/_seite/ueber.html']) {
+          await v.go(path);
+          await page.waitForSelector(path.includes('ueber') ? '.doc .area' : 'main[aria-busy="false"]');
+          const label = `${width} ${mode} ${path}`;
+          const r = await page.evaluate(() => {
+            const head = document.querySelector('.top').getBoundingClientRect();
+            const cards = [...document.querySelectorAll('main .tile, main .area, main .card, main .xr, main .sum, main .allsum, main .side, main .rtext, main .seg, main .surface, main .rsum')]
+              .filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect().top);
+            return { head: head.height, gap: Math.min(...cards) - head.bottom, cards: cards.length };
+          });
+          assert.ok(r.cards > 0, label + ': no card found');
+          assert.ok(r.gap >= 16 && r.gap <= 32, `${label}: ${r.gap} px between bar and first card`);
+          // one row where everything fits, at most three short ones on a phone
+          assert.ok(r.head <= (width >= 1100 ? 56 : 200), `${label}: bar ${r.head} px high`);
+        }
+        assert.deepEqual(v.problems, []);
+        await v.done();
+      }
+      await mock.close();
+    });
+  }
 
   test('many entries that come later never make the head grow', async () => {
     const mock = await startMock({ projects: quiet() });
@@ -828,6 +1098,8 @@ describe('copying', () => {
     await v.go('/');
     await ready(page);
     await page.setViewportSize({ width: 390, height: 600 });
+    // the head is measured anew for the narrow width first
+    await page.waitForTimeout(300);
     await page.evaluate(() => scrollTo(0, 500));
     await page.waitForFunction(() => history.state && history.state.y === 500);
     await page.reload();

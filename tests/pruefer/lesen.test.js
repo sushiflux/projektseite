@@ -131,11 +131,11 @@ test('Compose: nur echte image-Zeilen', () => {
   assert.deepEqual(c, { images: [{ ref: 'postgres:18', eigen: false }, { ref: 'eigen:lokal', eigen: true }, { ref: 'redis:8', eigen: false }], offen: ['${NAME:?fehlt}'] });
 });
 
-/** Source in memory: shows at the same time that the checker needs nothing but these four functions. */
+/** Source in memory: shows at the same time that the checker needs nothing but these functions. */
 const quelle = (dateien, mehr = {}) => ({
   projekte: async () => ['Eins'], eigentuemer: async () => null,
   dateien: async () => ({ pfade: Object.keys(dateien).filter((p) => auswahl.datei(p.split('/').at(-1))).sort(), ausgelassen: [], voll: null, ...mehr }),
-  lesen: async (_, pfad) => { if (dateien[pfad] === null) throw new Lesefehler('gross'); return Buffer.from(dateien[pfad]); },
+  lesen: async (_, pfad) => { if (!(pfad in dateien)) throw new Lesefehler('weg'); if (dateien[pfad] === null) throw new Lesefehler('gross'); return Buffer.from(dateien[pfad]); },
 });
 const PROJEKT = (pakete) => `<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup>${pakete}</ItemGroup></Project>`;
 

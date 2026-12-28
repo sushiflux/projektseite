@@ -83,15 +83,72 @@ export const ago = (hours) => new Date(Date.now() - hours * 3600000).toISOString
 export const report = (extra) => ({ id: 'GHSA-aaaa-bbbb-cccc', cve: 'CVE-2026-10001', titel: 'Crafted input leads to remote code execution', stufe: 'hoch', ausgenutzt: false, epss: 0.1, behoben: '2.4.3', quelle: 'https://osv.dev/vulnerability/GHSA-aaaa-bbbb-cccc', ...extra });
 export const finding = (gruppe, programm, extra) => ({ gruppe, programm, art: 'npm', version: '2.4.1', ziel: gruppe === 'update' ? '3.0.0' : '2.4.3', schad: false, dev: false, ende: null, wo: ['frontend/package-lock.json'],
   meldungen: gruppe === 'dringend' || gruppe === 'luecke' ? [report()] : [], ...extra });
+/** One place in the code where the search found a key. There is no value: the service never hands one out. */
+export const key = (datei, extra) => ({ art: 'GitHub-Token', datei, zeile: 12, sicher: true, ...extra });
+export const secrets = (funde, stand = 'ok') => ({ stand, funde });
+export const licence = (programm, extra) => ({ programm, art: 'npm', version: '1.2.0', lizenz: 'GPL-3.0-only', grund: 'copyleft', dev: false, ...extra });
+export const licences = (funde, stand = 'ok', geprueft = 512) => ({ stand, geprueft, funde });
+export const bsi = (extra) => ({ id: 'WID-SEC-2026-1234', titel: 'Beispielbibliothek: Schwachstelle ermöglicht Codeausführung', stufe: 'hoch', ...extra });
+
 /** One project entry; the numbers follow from the findings unless given. */
 export function checked(funde = [], extra = {}) {
   const top = new Map(), order = ['dringend', 'luecke', 'ende', 'update'];
   for (const f of funde) { const k = f.art + f.programm; if (!top.has(k) || order.indexOf(f.gruppe) < order.indexOf(top.get(k))) top.set(k, f.gruppe); }
   const zahlen = { dringend: 0, luecke: 0, update: 0, ende: 0 };
   for (const g of top.values()) zahlen[g]++;
+  // a file with keys counts like one program
+  const files = new Map();
+  for (const k of extra.geheimnisse?.funde || []) files.set(k.datei, files.get(k.datei) || k.sicher);
+  for (const sure of files.values()) zahlen[sure ? 'dringend' : 'luecke']++;
   return { stand: 'ok', geprueft: ago(0.1), alt: false, fehler: null, luecken_im_blick: [], umfang: { pakete: 64, images: 2 }, zahlen, funde, ...extra };
 }
 export const securityOf = (projekte, extra = {}) => ({ pruefer: 'bereit', letzte: ago(0.1), naechste: ago(-12), projekte, ...extra });
+
+/** The answer of GET /_api/roadmap/<p>: open, in progress and done steps, in the order of the file. */
+export function sampleRoadmap(done = 14) {
+  const point = (nummer, stand, extra) => ({ nummer, stand, phase: 'Phase ' + nummer.split('.')[0] + ': Ein Abschnitt', titel: 'Schritt ' + nummer + ' mit einem kurzen Namen', mehr: null, datum: null, ...extra });
+  const punkte = [
+    ...Array.from({ length: done }, (x, i) => point('1.' + (i + 1), 'fertig', { datum: '2026-12-' + String((i % 27) + 1).padStart(2, '0'), mehr: i % 3 ? null : 'Was dabei entstanden ist.\nEine zweite Zeile.' })),
+    point('2.1', 'arbeit', { mehr: '<img src=x onerror="document.title=\'broken\'"> bleibt Text.', titel: 'Ein sehr langer Name, der in einem schmalen Fenster über mehrere Zeilen läuft und trotzdem nichts verschiebt oder abschneidet' }),
+    point('2.2', 'offen', { phase: null }), point('2.3', 'offen'),
+  ];
+  return { zahlen: { alle: punkte.length, offen: 2, arbeit: 1, fertig: done }, punkte, gekuerzt: false };
+}
+
+/** Invented drawings for logos and wordmarks, in the proportions such files come in. Dark letters for light ground, light ones for dark. */
+const INK = { hell: '#17323b', dunkel: '#e6f2f5' };
+const letters = (from, y, h, n, step, fill) => Array.from({ length: n }, (x, i) => `<path fill="${fill}" d="M${from + i * step} ${y}h${step * .7}v${h}h${-step * .24}v${-h * .7}h${-step * .22}v${h * .7}h${-step * .24}z"/>`).join('');
+const file = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${body}</svg>`;
+const DRAWINGS = {
+  logo: (ink, t) => file(128, 128, `<rect width="128" height="128" rx="28" fill="${t === 'hell' ? '#7a3fb0' : '#c79bf0'}"/><circle cx="64" cy="64" r="34" fill="${ink}"/>`),
+  // one line, with room around it
+  word: (ink) => file(340, 100, letters(20, 24, 52, 7, 44, ink)),
+  // a name above a small line
+  two: (ink) => file(320, 100, letters(2, 4, 56, 8, 40, ink) + letters(2, 76, 20, 14, 22, ink)),
+  long: (ink) => file(640, 100, letters(4, 18, 64, 16, 39, ink)),
+  // strokes below the line, like the letters g, p and y
+  tail: (ink) => file(420, 100, letters(4, 12, 52, 9, 46, ink) + `<path fill="${ink}" d="M54 64h9v30h-9zM192 64h9v30h-9z"/>`),
+};
+/** `kinds` per project folder, e.g. { apfelkiste: { logo: 'logo', wortmarke: 'word', nur: 'hell' } }: the field "marke" and the files. */
+export function brands(projects, kinds) {
+  const files = {};
+  const list = projects.map((p) => {
+    const own = kinds[decodeURIComponent(p.pfad)];
+    if (!own) return p;
+    const marke = { logo: null, wortmarke: null };
+    for (const kind of ['logo', 'wortmarke']) {
+      if (!own[kind]) continue;
+      marke[kind] = {};
+      for (const theme of ['hell', 'dunkel']) {
+        const has = !(kind === 'wortmarke' && own.nur && own.nur !== theme);
+        marke[kind][theme] = has ? `/${p.pfad}/_marke/${kind}-${theme}` : null;
+        if (has && own[kind] !== 'missing') files[`${decodeURIComponent(p.pfad)}/${kind}-${theme}`] = DRAWINGS[own[kind]](INK[theme], theme);
+      }
+    }
+    return { ...p, marke };
+  });
+  return { projects: list, files };
+}
 
 /** Without anything urgent, so the head of the overview holds only lists and mockups. */
 export function sampleSecurity() {
@@ -143,7 +200,7 @@ addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e
  */
 export async function startMock(initial = {}) {
   const state = { projects: sampleProjects(), versions: sampleVersions(), open: {}, fail: null, failChangelog: false, down: false, version: 'v2026.12.1.0.1',
-    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, ...initial };
+    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, files: {}, pictures: [], ...initial };
   const send = (res, status, type, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
     res.end(body);
@@ -173,6 +230,12 @@ export async function startMock(initial = {}) {
         return json(res, 200, state.security);
       }
       if (path === '/_api/projekte') return json(res, 200, { projekte: projects() });
+      const r = /^\/_api\/roadmap\/([^/]+)$/.exec(path);
+      if (r) {
+        if (state.failRoad) return send(res, 500, 'text/plain', 'kaputt');
+        if (projects().some((x) => decodeURIComponent(x.pfad) === r[1] && x.roadmap)) return json(res, 200, state.road);
+        return json(res, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine lesbare Roadmap.' });
+      }
       const m = /^\/_api\/changelog\/([^/]+)$/.exec(path);
       const p = m && projects().find((x) => decodeURIComponent(x.pfad) === m[1]);
       if (state.failChangelog) return send(res, 500, 'text/plain', 'kaputt');
@@ -196,6 +259,11 @@ export async function startMock(initial = {}) {
     if (!m) return send(res, 404, 'text/plain', 'Nicht gefunden.');
     const p = projects().find((x) => decodeURIComponent(x.pfad) === m[1]);
     const rest = m[2] || '';
+    if (rest.startsWith('/_marke/')) {
+      const file = state.files[m[1] + '/' + rest.slice('/_marke/'.length)];
+      state.pictures.push(path);
+      return file ? send(res, 200, TYPES['.svg'], file, { 'Cache-Control': 'no-cache' }) : send(res, 404, 'text/plain', 'Nicht gefunden.');
+    }
     if (rest === '/mockups/hell.svg' && p) return send(res, 200, TYPES['.svg'], picture('#eaeff6', '#1c4c97'));
     if (rest === '/mockups/dunkel.svg' && p) return send(res, 200, TYPES['.svg'], picture('#12151b', '#aac8ff'));
     // the generated Zentrale of a project, with the script the web server adds
@@ -210,6 +278,7 @@ export async function startMock(initial = {}) {
     if (state.zentrale && rest === '/mockups/') return send(res, 200, TYPES['.html'], ZENTRALE, { 'Content-Security-Policy': MOCKUP_CSP });
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
     if (rest === '/changelog/' && p && p.liste) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Changelog prüfen</title><h1 id="stub">Changelog prüfen</h1>');
+    if (rest === '/roadmap/') return shell(p && p.roadmap ? 200 : 404);
     if (rest !== '/' && rest !== '/changelog/' && rest !== '/sicherheit/') return send(res, 404, 'text/plain', 'Nicht gefunden.');
     const onlyChecked = rest === '/sicherheit/' && Object.keys(state.security.projekte || {}).some((n) => n.toLowerCase() === m[1]);
     return shell(p || onlyChecked ? 200 : 404);

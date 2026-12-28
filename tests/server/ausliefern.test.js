@@ -30,7 +30,7 @@ test('Übersicht: Zahlen, Bild und neueste Version', async () => {
     davor: [{ v: 'v2026.1.2', kanal: 'release', datum: '' }], versionen: 2, kanaele: ['release', 'nightly'] });
   assert.equal(alpha.liste, null);
   assert.equal(beta.mockups, null);
-  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null });
+  assert.deepEqual(defekt, { ordner: 'Defekt', pfad: 'defekt', mockups: { zahlen: null, bild: null }, changelog: null, liste: null, roadmap: null, marke: { logo: null, wortmarke: null } });
 });
 
 test('Übersicht: von der Roadmap nur die Zahlen', async () => {
@@ -43,6 +43,29 @@ test('Übersicht: von der Roadmap nur die Zahlen', async () => {
   assert.ok(!('Nur-Intern' in nach), 'a roadmap alone makes no tile');
   assert.equal((await get('/nur-intern/')).status, 404);
   assert.ok(!a.text.includes(GEHEIM));
+});
+
+test('Roadmap eines Projekts: dieselben Zahlen wie in der Kachel, nur die gezählten Punkte', async () => {
+  const a = await get('/_api/roadmap/alpha'), j = JSON.parse(a.text);
+  assert.equal(a.status, 200);
+  assert.match(a.headers['content-type'], /^application\/json/);
+  assert.equal(a.headers['cache-control'], 'no-store');
+  assert.deepEqual(j.zahlen, JSON.parse((await get('/_api/projekte')).text).projekte[0].roadmap.zahlen);
+  assert.deepEqual(j.punkte.map((p) => [p.nummer, p.stand]), [['1.1', 'fertig'], ['1.2', 'arbeit'], ['1.3', 'offen']]);
+  assert.equal(j.gekuerzt, false);
+  assert.deepEqual(JSON.parse((await get('/_api/roadmap/%C3%BCbung')).text), { zahlen: null, punkte: [], gekuerzt: false });
+  for (const p of ['beta', 'defekt', 'gibtsnicht']) assert.equal((await get('/_api/roadmap/' + p)).status, 404, p);
+});
+
+test('Roadmap-Seite: Adresse, Schrägstrich, ohne Roadmap 404', async () => {
+  const s = await get('/alpha/roadmap/');
+  assert.equal(s.status, 200);
+  assert.equal(s.text, (await get('/')).text);
+  assert.match(s.headers['content-security-policy'], /default-src 'none'/);
+  const w = await get('/alpha/roadmap');
+  assert.equal(w.status, 301);
+  assert.match(w.headers.location, /\/alpha\/roadmap\/$/);
+  for (const p of ['/beta/roadmap/', '/beta/roadmap', '/defekt/roadmap/', '/gibtsnicht/roadmap/', '/alpha/roadmap/x']) assert.equal((await get(p)).status, 404, p);
 });
 
 test('Changelog eines Projekts', async () => {
@@ -135,14 +158,22 @@ test('Riesige Dateien eines Projekts reißen die Seite nicht mit', async () => {
   mkdirSync(join(p, 'intern/mockups/_zentrale'), { recursive: true });
   writeFileSync(join(p, 'intern/mockups/index.html'), 'Riese');
   const roadmap = async () => JSON.parse((await get('/_api/projekte')).text).projekte.find((x) => x.ordner === 'Riese').roadmap;
+  const liste = async () => { const a = await get('/_api/roadmap/riese'); assert.equal(a.status, 200); return JSON.parse(a.text); };
   try {
     // many different numbers are the most there is to remember; above the size limit the file is not read at all
     writeFileSync(join(p, 'intern/ROADMAP.md'), Array.from({ length: 60000 }, (_, i) => `- [ ] 1.${i} x\n`).join(''));
     assert.deepEqual(await roadmap(), { zahlen: { alle: 60000, offen: 60000, arbeit: 0, fertig: 0 } });
+    const l = await liste();
+    assert.deepEqual([l.zahlen.alle, l.punkte.length, l.gekuerzt], [60000, 2000, true]);
+    // the most text there can be, asked for several times at once
+    writeFileSync(join(p, 'intern/ROADMAP.md'), Array.from({ length: 250 }, (_, i) => `- [ ] 1.${i} ` + 'ä**b** `c` '.repeat(300) + '\n').join('').slice(0, 900000));
+    for (const x of await Promise.all(Array.from({ length: 8 }, liste))) assert.equal(x.punkte.length, x.zahlen.alle);
     writeFileSync(join(p, 'intern/ROADMAP.md'), '\n'.repeat(1024 * 1024));
     assert.deepEqual(await roadmap(), { zahlen: null });
     writeFileSync(join(p, 'intern/ROADMAP.md'), '- [ ] 1.1 x\n'.repeat(600000));
     assert.equal(await roadmap(), null);
+    assert.equal((await get('/_api/roadmap/riese')).status, 404);
+    assert.equal((await get('/riese/roadmap/')).status, 404);
     rmSync(join(p, 'intern/ROADMAP.md'));
     for (const mb of [0.9, 7]) {
       for (const d of dateien) writeFileSync(join(p, d), text(mb));

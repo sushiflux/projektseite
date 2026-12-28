@@ -22,6 +22,10 @@ export const inTests = (pfad) => ordnerVon(pfad).some((t) => TESTS.test(t));
 /** Used only for developing and testing, judged by the place alone. */
 export const nurEntwicklung = (pfad) => ordnerVon(pfad).some((t) => TESTS.test(t) || WERKZEUGE.test(t));
 
+const PROBEN = /^(tests?|e2e|__tests__|specs?|.+\.tests?)$/i;
+/** Test code and examples, where a password is nearly always an invented one. Folders for building are not among them. */
+export const istProbe = (pfad) => ordnerVon(pfad).some((t) => PROBEN.test(t) || VERSUCHE.has(t.toLowerCase())) || /[._-](tests?|spec)\.[a-z]+$/i.test(pfad) || /[a-z0-9]Tests?\.[a-z]+$/.test(pfad) || /(^|[/._-])(example|sample|template|openapi|swagger)([._-][^/]*)?$/i.test(pfad);
+
 /** Listed under the development packages by convention, but shipped with every program built on it. */
 export const MITGELIEFERT = new Set(['electron']);
 
@@ -46,7 +50,9 @@ export function dateiArt(name) {
   if (/^(dockerfile|containerfile)(\..+)?$/.test(klein) || klein.endsWith('.dockerfile')) return { art: 'dockerfile' };
   if (/^(docker-)?compose([.-].+)?\.ya?ml$/.test(klein)) return { art: 'compose' };
   if (klein === 'cmakelists.txt' || klein === 'vcpkg.json' || klein === 'conanfile.txt' || klein === 'conanfile.py') return { art: 'cpp' };
-  if (klein === 'build.gradle' || klein === 'build.gradle.kts' || klein === 'pom.xml') return { art: 'java' };
+  if (klein === 'build.gradle' || klein === 'build.gradle.kts') return { art: 'gradle' };
+  if (klein === 'libs.versions.toml') return { art: 'gradle-katalog' };
+  if (klein === 'pom.xml') return { art: 'java' };
   if (klein === 'pyproject.toml') return { art: 'python-projekt' };
   if (klein === 'cargo.toml') return { art: 'rust-projekt' };
   return null;

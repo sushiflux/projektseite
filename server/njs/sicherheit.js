@@ -8,7 +8,8 @@ const ALT = 48 * 3600 * 1000;
 const FRIST = 3000; // ms; reading all projects can keep the only worker busy for over a second
 
 const GRUPPEN = ['dringend', 'luecke', 'update', 'ende'];
-const ARTEN = ['npm', 'nuget', 'go', 'python', 'image', 'laufzeit', 'sonstige'];
+const ARTEN = ['npm', 'nuget', 'go', 'python', 'java', 'cpp', 'image', 'laufzeit', 'sonstige'];
+const LIZENZARTEN = ['npm', 'nuget', 'go', 'python'];
 const STUFEN = ['kritisch', 'hoch', 'mittel', 'niedrig', 'unbekannt'];
 const HOSTS = ['osv.dev', 'nvd.nist.gov', 'github.com', 'www.cisa.gov', 'endoflife.date', 'www.npmjs.com', 'www.nuget.org', 'hub.docker.com', 'pypi.org', 'pkg.go.dev'];
 
@@ -29,6 +30,38 @@ function quelle(s, id) {
   return host && HOSTS.includes(host) ? 'https://' + host + (m[2] || '/') : 'https://osv.dev/vulnerability/' + encodeURIComponent(id);
 }
 
+// Fields added later: missing in a result from before, which stays valid and says null here
+const fehlt = (wert) => wert === undefined || wert === null;
+
+/** Advisory of the BSI; the page builds the link from the id, so its form is what counts. */
+function amt(b) {
+  objekt(b, 'bsi');
+  pruefe(typeof b.id === 'string' && /^WID-SEC-\d{4}-\d{1,6}$/.test(b.id), 'bsi');
+  return { id: b.id, titel: text(b.titel, 400, 'bsi'), stufe: eine(b.stufe, STUFEN.slice(0, 4), 'bsi') };
+}
+
+/** Passwords and keys: kind, file and line. Any other field would not get through, so a value never could. */
+function geheimnisse(g) {
+  if (fehlt(g)) return null;
+  objekt(g, 'geheimnisse');
+  return {
+    stand: eine(g.stand, ['ok', 'fehler', 'nichts'], 'geheimnisse'),
+    funde: liste(g.funde, 500, (f) => { objekt(f, 'geheimnis'); return { art: text(f.art, 100, 'geheimnis'), datei: text(f.datei, 400, 'geheimnis'), zeile: zahl(f.zeile, 'geheimnis'), sicher: janein(f.sicher, 'geheimnis') }; }, 'geheimnisse'),
+  };
+}
+
+function lizenzen(l) {
+  if (fehlt(l)) return null;
+  objekt(l, 'lizenzen');
+  return {
+    stand: eine(l.stand, ['ok', 'teils', 'fehler', 'nichts'], 'lizenzen'), geprueft: zahl(l.geprueft, 'lizenzen'),
+    funde: liste(l.funde, 500, (f) => {
+      objekt(f, 'lizenz');
+      return { programm: text(f.programm, 200, 'lizenz'), art: eine(f.art, LIZENZARTEN, 'lizenz'), version: text(f.version, 200, 'lizenz'), lizenz: oderNull(f.lizenz, (s) => text(s, 300, 'lizenz')), grund: eine(f.grund, ['copyleft', 'unbekannt', 'eigene'], 'lizenz'), dev: janein(f.dev, 'lizenz') };
+    }, 'lizenzen'),
+  };
+}
+
 function meldung(m) {
   objekt(m, 'meldung');
   const id = text(m.id, 100, 'id');
@@ -36,6 +69,7 @@ function meldung(m) {
   return {
     id, cve: oderNull(m.cve, (c) => { pruefe(typeof c === 'string' && /^CVE-\d{4}-\d{4,10}$/.test(c), 'cve'); return c; }), titel: text(m.titel, 400, 'titel'), stufe: eine(m.stufe, STUFEN, 'stufe'),
     ausgenutzt: janein(m.ausgenutzt, 'ausgenutzt'), epss: m.epss, behoben: oderNull(m.behoben, (s) => text(s, 200, 'behoben')), quelle: quelle(m.quelle, id),
+    bsi: fehlt(m.bsi) ? null : amt(m.bsi),
   };
 }
 
@@ -56,17 +90,17 @@ function projekt(p, jetzt) {
   pruefe(stand === 'fehler' || (geprueft !== null && Date.parse(geprueft) < jetzt + 3600 * 1000), 'geprueft');
   const zahlen = {};
   for (const g of GRUPPEN) zahlen[g] = zahl(z[g], 'zahlen');
-  const funde = liste(p.funde, 1000, fund, 'funde');
+  const funde = liste(p.funde, 1000, fund, 'funde'), geheim = geheimnisse(p.geheimnisse);
   // findings without numbers, or the other way round, would show a wrong tile
-  pruefe((funde.length > 0) === GRUPPEN.some((g) => zahlen[g] > 0), 'zahlen');
+  pruefe((funde.length + (geheim ? geheim.funde.length : 0) > 0) === GRUPPEN.some((g) => zahlen[g] > 0), 'zahlen');
   const saetze = (l, was) => liste(l, 50, (s) => text(s, 400, was), was);
   return {
     stand, geprueft, alt: geprueft !== null && jetzt - Date.parse(geprueft) > ALT, fehler: oderNull(p.fehler, (s) => text(s, 400, 'fehler')),
-    luecken_im_blick: saetze(p.luecken_im_blick, 'luecken'), hinweise: saetze(p.hinweise, 'hinweise'), umfang: { pakete: zahl(u.pakete, 'pakete'), images: zahl(u.images, 'images') }, zahlen, funde,
+    luecken_im_blick: saetze(p.luecken_im_blick, 'luecken'), hinweise: saetze(p.hinweise, 'hinweise'), umfang: { pakete: zahl(u.pakete, 'pakete'), images: zahl(u.images, 'images') }, zahlen, funde, geheimnisse: geheim, lizenzen: lizenzen(p.lizenzen),
   };
 }
 
-const leer = (stand, fehler) => ({ stand, geprueft: null, alt: false, fehler, luecken_im_blick: [], hinweise: [], umfang: { pakete: 0, images: 0 }, zahlen: { dringend: 0, luecke: 0, update: 0, ende: 0 }, funde: [] });
+const leer = (stand, fehler) => ({ stand, geprueft: null, alt: false, fehler, luecken_im_blick: [], hinweise: [], umfang: { pakete: 0, images: 0 }, zahlen: { dringend: 0, luecke: 0, update: 0, ende: 0 }, funde: [], geheimnisse: null, lizenzen: null });
 
 function datei(name, max) {
   try {
@@ -90,8 +124,9 @@ const eintrag = (e, name) => (e && Object.prototype.hasOwnProperty.call(e.projek
 const pruefbar = (p) => !!p && p.stand !== 'nichts';
 
 async function frage(weg, einstellung) {
-  const frist = new Promise((fertig) => { setTimeout(() => fertig(null), FRIST); });
-  try { return await Promise.race([ngx.fetch(PRUEFER + weg, einstellung), frist]); } catch (fehler) { return null; }
+  let uhr; // a running timer keeps the connection busy, the next request on it would wait for its end
+  const frist = new Promise((fertig) => { uhr = setTimeout(() => { uhr = null; fertig(null); }, FRIST); });
+  try { return await Promise.race([ngx.fetch(PRUEFER + weg, einstellung), frist]); } catch (fehler) { return null; } finally { if (uhr !== null) clearTimeout(uhr); } // clearing one that has fired kills the worker
 }
 
 /** true while a check runs, false when not, null when the checker does not answer. */

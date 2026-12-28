@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { eintrag, zip } from './hilfen.js';
+import { eintrag, gitIndexBauen, zip } from './hilfen.js';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..'), NAME = 'projektseite-test-p', C = NAME + '-pruefer';
 const lauf = promisify(execFile), slash = (p) => p.replace(/\\/g, '/');
@@ -27,6 +27,9 @@ const DB = {
     ['GHSA-eeee-eeee-eeee.json', JSON.stringify({ schema_version: '1.7.0', id: 'GHSA-eeee-eeee-eeee', modified: '2026-01-01T00:00:00Z', summary: 'spätere', database_specific: { severity: 'HIGH' }, affected: [{ package: { ecosystem: 'npm', name: 'kritisch-paket' }, ranges: [{ type: 'SEMVER', events: [{ introduced: '1.5.0' }, { fixed: '1.6.0' }] }] }] })]],
   NuGet: [eintrag('GHSA-ffff-ffff-ffff', 'NuGet', 'Alt.Paket', { cve: 'CVE-2026-0004' }), eintrag('GHSA-gggg-gggg-gggg', 'NuGet', 'Alt.Indirekt', { stufe: 'CRITICAL' })],
   Go: [eintrag('GO-2026-0001', 'Go', 'github.com/beispiel/alt', { cve: 'CVE-2026-0005', behoben: '2.0.0' }), eintrag('GO-2026-0002', 'Go', 'stdlib', { behoben: '1.27.5' })],
+  Maven: [eintrag('GHSA-jjjj-jjjj-jjjj', 'Maven', 'androidx.alt:alt', { cve: 'CVE-2026-0007' })],
+  GIT: [['CVE-2026-0008.json', JSON.stringify({ schema_version: '1.7.0', id: 'CVE-2026-0008', modified: '2026-01-01T00:00:00Z', summary: 'Lücke in altlib', severity: [{ type: 'CVSS_V4', score: 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N' }],
+    affected: [{ ranges: [{ type: 'GIT', repo: 'https://github.com/beispiel/altlib', events: [{ introduced: '0' }, { fixed: 'a'.repeat(40) }], database_specific: { extracted_events: [{ range: [{ introduced: '0' }, { fixed: '1.2.0' }], source: 'AFFECTED_FIELD' }] } }] }] })]],
   PyPI: [eintrag('GHSA-hhhh-hhhh-hhhh', 'PyPI', 'altpython', { cve: 'CVE-2026-0006' }), eintrag('MAL-2026-2', 'PyPI', 'schadpython', { behoben: null })],
 };
 const BAU = (z) => 'sha256:' + z.repeat(64);
@@ -41,6 +44,10 @@ const quellen = createServer(async (q, a) => {
   else if (q.url === '/kev') ende(JSON.stringify({ count: 2, vulnerabilities: [{ cveID: 'CVE-2026-0003' }, { cveID: 'CVE-2026-9999' }] }));
   else if (q.url === '/epss') ende(gzipSync('cve,epss,percentile\nCVE-2026-0001,0.25,0.9\nCVE-2026-0002,0.5,0.9\n'));
   else if (q.url === '/ende/nodejs.json') ende(JSON.stringify([{ cycle: '26', eol: '2099-01-01', lts: true }, { cycle: '16', eol: '2023-09-11', lts: true }]));
+  else if (q.url === '/bsi-frei') ende('2026/wid-sec-w-2026-0001.json\n2026/wid-sec-w-2026-0002.json\n');
+  else if (q.url.startsWith('/bsi?')) ende(JSON.stringify({ content: [{ name: 'WID-SEC-2026-0001', title: 'altlib: Schwachstelle', classification: 'hoch', cves: ['CVE-2026-0008'] }, { name: 'WID-SEC-2026-0002', title: 'x', classification: 'mittel', cves: [] }, { name: 'WID-SEC-2026-0003', title: 'nicht frei', classification: 'hoch', cves: ['CVE-2026-0001'] }], page: { totalElements: 3 } }));
+  else if (q.url === '/nugetliz/oben/index.json') ende(JSON.stringify({ items: [{ items: [{ catalogEntry: { version: '1.0.0', licenseExpression: 'AGPL-3.0-only' } }] }] }));
+  else if (q.url.startsWith('/google/androidx/alt/alt/')) ende('<metadata><versioning><versions><version>9.0.0</version></versions></versioning></metadata>');
   else if (q.url.startsWith('/npm/')) ende(JSON.stringify({ version: '9.0.0' }));
   else if ((m = /packageid:([^&]+)/.exec(q.url))) ende(JSON.stringify({ data: [{ id: m[1], version: '9.0.0' }] }));
   else if (q.url.startsWith('/go/')) ende(JSON.stringify({ Version: 'v9.0.0' }));
@@ -67,6 +74,10 @@ const sperre = (direkt, dev, pakete) => JSON.stringify({ name: 'x', lockfileVers
 const schreib = (pfad, inhalt) => { const ziel = join(projekte, pfad); mkdirSync(dirname(ziel), { recursive: true }); writeFileSync(ziel, inhalt); };
 const FALLE = 'console.log(1); require("fs").writeFileSync("/projekte/AUSGEFUEHRT", "x")';
 
+// made up anew for every run, so that nothing in this file looks like a real one
+const zufall = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[randomInt(57)]).join('');
+const WERTE = { sicher: 'ghp_' + zufall(36), verdacht: zufall(32), erlaubt: zufall(32), liste: zufall(32), probe: zufall(32), fremd: 'ghp_' + zufall(36), utf16: 'ghp_' + zufall(36) };
+
 function anlegen() {
   schreib('Npm/package.json', JSON.stringify({ name: 'npm-projekt', scripts: { preinstall: `node -e '${FALLE}'` } }));
   schreib('Npm/package-lock.json', sperre(['alt-paket', 'ausgenutzt-paket', 'gut-paket', 'eigenes-paket', 'privat-paket', 'npm-projekt'], ['kritisch-paket', 'schad-paket'], [paket('alt-paket', '1.0.0'), paket('ausgenutzt-paket', '1.0.0'), paket('gut-paket', '1.0.0'), paket('kritisch-paket', '1.0.0', { dev: true }), paket('schad-paket', '6.6.6', { dev: true }),
@@ -83,6 +94,22 @@ function anlegen() {
   schreib('Rest/requirements.txt', 'altpython==1.0.0\nschadpython==1.0.0\n');
   schreib('Rest/Dockerfile', 'FROM golang:1.27.4 AS bau\nFROM node:16-alpine\nCOPY --from=bau /x /x\n');
   schreib('Rest/docker-compose.yml', 'services:\n  db:\n    image: postgres:18-alpine\n  weg:\n    image: gibtsnicht/x:1\n');
+  schreib('Mehr/App/App.csproj', '<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include="Oben" Version="1.0.0" /></ItemGroup></Project>');
+  schreib('Mehr/App/obj/project.assets.json', JSON.stringify({ packageFolders: { 'C:\\Users\\geheimername\\': {} }, targets: { 'net10.0': { 'Oben/1.0.0': { type: 'package', dependencies: { 'Alt.Indirekt': '1.0.0' } }, 'Alt.Indirekt/1.0.0': { type: 'package' } } }, libraries: {}, project: { restore: { projectPath: 'C:\\Users\\geheimername\\x' }, frameworks: { 'net10.0': { dependencies: { Oben: { target: 'Package', version: '[1.0.0, )' } } } } } }));
+  schreib('Mehr/third_party/manifest.json', JSON.stringify({ components: [{ name: 'Altlib (gepatcht)', version: '1.0.0', source: 'https://github.com/beispiel/altlib' }, { name: 'Niegehoert', version: '1.0', source: 'https://github.com/beispiel/niegehoert' }] }));
+  schreib('Mehr/handy/build.gradle.kts', 'dependencies { implementation("androidx.alt:alt:1.0.0") }\nexec { commandLine("touch", "/projekte/AUSGEFUEHRT") }');
+  schreib('Mehr/package-lock.json', JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { gut: '1', streng: '1' } }, 'node_modules/gut': { version: '1.0.0', license: '(MIT OR GPL-3.0-only)', resolved: R + 'g' }, 'node_modules/streng': { version: '1.0.0', license: 'GPL-3.0-only', resolved: R + 's' }, 'node_modules/nurdev': { version: '1.0.0', license: 'GPL-3.0-only', dev: true, resolved: R + 'n' } } }));
+  // passwords: only files in the index count, and nothing in the project can switch the search off
+  schreib('Geheim/src/ü $(id).js', `// eins\nconst t = "${WERTE.sicher}";\nconst api_key = "${WERTE.verdacht}";\nconst api_key2 = "${WERTE.erlaubt}"; // gitleaks:allow\n`);
+  schreib('Geheim/src/liste.js', `const api_key = "${WERTE.liste}";\n`);
+  schreib('Geheim/tests/a.js', `const api_key = "${WERTE.probe}";\n`);
+  schreib('Geheim/src/fremd.js', `const t = "${WERTE.fremd}";\n`);
+  schreib('Geheim/win.ps1', Buffer.from('\ufeff$t = "' + WERTE.utf16 + '"\r\n', 'utf16le'));
+  schreib('Geheim/.gitleaksignore', 'src/liste.js:generic-api-key:1\n');
+  schreib('Geheim/.gitleaks.toml', '[allowlist]\npaths = [".*"]\n');
+  schreib('Geheim/.git/hooks/post-index-change', '#!/bin/sh\ntouch /projekte/AUSGEFUEHRT\n');
+  schreib('Geheim/.git/config', '[core]\n\tfsmonitor = touch /projekte/AUSGEFUEHRT\n');
+  schreib('Geheim/.git/index', gitIndexBauen(['.gitleaks.toml', '.gitleaksignore', '../Npm/package.json', 'geloescht.js', 'src/liste.js', 'src/ü $(id).js', 'tests/a.js', 'win.ps1'].sort()));
   schreib('Leer/README.md', 'nichts');
   // hostile: names that mean something to a shell, broken, huge and deep files
   schreib('Boese $(touch AUSGEFUEHRT);`id`&x/package-lock.json', sperre(['alt-paket'], [], [paket('alt-paket', '1.0.0')]));
@@ -118,8 +145,8 @@ let env, vorher;
 const compose = (...a) => ['compose', '-p', NAME, '--project-directory', repo, '-f', join(repo, 'docker-compose.yml'), '-f', join(basis, 'test.yml'), '--env-file', join(basis, 'leer.env'), ...a];
 const einstellen = (zeiten = {}) => {
   const w = `http://host.docker.internal:${quellen.address().port}`;
-  writeFileSync(join(config, 'test.json'), JSON.stringify({ zeiten: { sichtbar: 300, frisch: 0, frischNeueste: 0, ...zeiten }, mindestens: { npm: 3, NuGet: 2, Go: 1, PyPI: 1, kev: 2, epss: 2, trivyBytes: 1000 },
-    adressen: { osv: w + '/osv', kev: w + '/kev', epss: w + '/epss', ende: w + '/ende', npm: w + '/npm', nuget: w + '/nuget', pypi: w + '/pypi', go: w + '/go', registry: { 'docker.io': w + '/reg' }, anmeldung: {} } }));
+  writeFileSync(join(config, 'test.json'), JSON.stringify({ zeiten: { sichtbar: 300, frisch: 0, frischNeueste: 0, ...zeiten }, mindestens: { npm: 3, NuGet: 2, Go: 1, PyPI: 1, Maven: 1, GIT: 1, bsi: 2, kev: 2, epss: 2, trivyBytes: 1000 },
+    adressen: { osv: w + '/osv', kev: w + '/kev', epss: w + '/epss', ende: w + '/ende', npm: w + '/npm', nuget: w + '/nuget', nugetLizenz: w + '/nugetliz', maven: w + '/maven', mavenGoogle: w + '/google', bsi: w + '/bsi', bsiFrei: w + '/bsi-frei', pypi: w + '/pypi', go: w + '/go', registry: { 'docker.io': w + '/reg' }, anmeldung: {} } }));
 };
 const log = () => docker('logs', C);
 const warte = async (pruefung, was, ms = 60_000) => { for (const ende = Date.now() + ms; Date.now() < ende;) { if (pruefung()) return; await new Promise((ok) => setTimeout(ok, 150)); } throw new Error('Zeit abgelaufen: ' + was + '\n' + log().slice(-3000)); };
@@ -136,8 +163,10 @@ before(async () => {
   await new Promise((ok) => quellen.listen(0, '127.0.0.1', ok));
   einstellen();
   writeFileSync(join(config, 'trivy'), TRIVY);
+  // the real Gitleaks, with a note of what it was called with
+  writeFileSync(join(config, 'gitleaks'), '#!/bin/sh\necho "$@" >> /datenbank/aufrufe.txt\nexec /usr/local/bin/gitleaks "$@"\n');
   writeFileSync(join(basis, 'leer.env'), '');
-  writeFileSync(join(basis, 'test.yml'), `services:\n  pruefer:\n    environment: { PRUEFER_TEST: /config/test.json, PRUEFER_TRIVY: /config/trivy }\n    volumes: [{ type: bind, source: "${slash(config)}", target: /config, read_only: true }]\n`);
+  writeFileSync(join(basis, 'test.yml'), `services:\n  pruefer:\n    environment: { PRUEFER_TEST: /config/test.json, PRUEFER_TRIVY: /config/trivy, PRUEFER_GITLEAKS: /config/gitleaks }\n    volumes: [{ type: bind, source: "${slash(config)}", target: /config, read_only: true }]\n`);
   env = { ...process.env, PROJEKTE_ORDNER: slash(projekte), LISTEN_ORDNER: slash(join(basis, 'listen')), PROJEKTSEITE_NAME: NAME };
   helfer(LINKS);
   vorher = abdruck(projekte);
@@ -183,6 +212,41 @@ test('Go, Python, Images und Laufzeiten', () => {
   assert.equal(p.umfang.images, 2);
 });
 
+test('Indirekte .NET-Pakete, Android und C++; BSI-Meldung zur selben CVE', () => {
+  const p = ergebnis().projekte.Mehr;
+  assert.deepEqual(kurzform(p), ['dringend Alt.Indirekt 1.0.0 2.0.0', 'dringend Altlib 1.0.0 1.2.0', 'luecke androidx.alt:alt 1.0.0 2.0.0']);
+  const lib = p.funde.find((f) => f.programm === 'Altlib').meldungen[0];
+  assert.deepEqual([lib.stufe, lib.behoben, lib.quelle, lib.bsi], ['kritisch', '1.2.0', 'https://nvd.nist.gov/vuln/detail/CVE-2026-0008', { id: 'WID-SEC-2026-0001', titel: 'altlib: Schwachstelle', stufe: 'hoch' }]);
+  assert.equal(ergebnis().projekte.Npm.funde.find((f) => f.programm === 'alt-paket').meldungen[0].bsi, null, 'nicht freigegeben');
+  const l = p.luecken_im_blick.join('\n');
+  assert.ok(/nicht geprüft: Niegehoert/.test(l) && /Indirekte Java- und Android-Pakete/.test(l) && !/Indirekte \.NET/.test(l), l);
+  assert.ok(!JSON.stringify(ergebnis()).includes('geheimername') && !log().includes('geheimername'));
+});
+
+test('Lizenzen: Folgen genannt, Auswahl und Entwicklerpakete nicht', () => {
+  const l = ergebnis().projekte.Mehr.lizenzen;
+  assert.deepEqual([l.stand, l.geprueft], ['teils', 3]);
+  assert.deepEqual(l.funde, [{ programm: 'Oben', art: 'nuget', version: '1.0.0', lizenz: 'AGPL-3.0-only', grund: 'copyleft', dev: false }, { programm: 'streng', art: 'npm', version: '1.0.0', lizenz: 'GPL-3.0-only', grund: 'copyleft', dev: false }]);
+  assert.equal(ergebnis().projekte.Leer.lizenzen.stand, 'nichts');
+});
+
+test('Passwörter: gefunden mit Datei und Zeile, der Wert steht nirgends', () => {
+  const p = ergebnis().projekte.Geheim;
+  assert.equal(p.stand, 'ok');
+  assert.deepEqual(p.geheimnisse, { stand: 'ok', funde: [{ art: 'GitHub-Token', datei: 'src/ü $(id).js', zeile: 2, sicher: true }, { art: 'GitHub-Token', datei: 'win.ps1', zeile: 1, sicher: true }, { art: 'Passwort oder Schlüssel', datei: 'src/ü $(id).js', zeile: 3, sicher: false }] });
+  assert.deepEqual(p.zahlen, { dringend: 2, luecke: 0, update: 0, ende: 0 });
+  const h = p.hinweise.join('\n');
+  assert.ok(/2 Stellen hat das Projekt selbst ausgenommen/.test(h) && /Eine verdächtige Stelle in Testdateien/.test(h) && /nicht in ihrer Vergangenheit/.test(h), h);
+  assert.equal(ergebnis().projekte.Leer.geheimnisse.stand, 'nichts');
+  const spuren = docker('exec', C, 'sh', '-c', 'cat /ergebnis/* /datenbank/geheimnisse/* /datenbank/aufrufe.txt; ls -R /datenbank/tmp /tmp') + log();
+  assert.ok(spuren.includes('--redact'));
+  for (const [was, wert] of Object.entries(WERTE)) {
+    assert.ok(!spuren.includes(wert) && !spuren.includes(wert.slice(4, 16)), was);
+    assert.throws(() => docker('exec', C, 'grep', '-rqF', wert, '/ergebnis', '/datenbank', '/tmp'), was + ' liegt noch in einer Datei');
+  }
+  assert.ok(!docker('exec', C, 'cat', '/datenbank/aufrufe.txt').includes('$(id)'), 'kein Name aus einem Projekt in einem Aufruf');
+});
+
 test('Nichts Prüfbares heißt „nichts“', () => assert.deepEqual([ergebnis().projekte.Leer.stand, ergebnis().projekte.Leer.zahlen.dringend], ['nichts', 0]));
 
 test('Bösartige Dateien: gefunden, was lesbar ist, der Rest genannt, nichts ausgeführt', () => {
@@ -201,7 +265,7 @@ test('Bösartige Dateien: gefunden, was lesbar ist, der Rest genannt, nichts aus
 
 test('Was hinausgeht: keine eigenen, privaten oder fremd gehosteten Namen', () => {
   const alles = netz.anfragen.join('\n').toLowerCase();
-  for (const geheim of ['privat-paket', 'eigenes-paket', 'npm-projekt', 'beispielkonto', 'geheim', 'boese', '169.254', 'firma', 'intern', 'beispiel/rest', 'alt.indirekt', 'cve-', 'app.csproj', '/npm/schad-paket']) assert.ok(!alles.includes(geheim), geheim);
+  for (const geheim of ['privat-paket', 'eigenes-paket', 'npm-projekt', 'beispielkonto', 'geheim', 'boese', '169.254', 'firma', 'intern', 'beispiel/rest', 'alt.indirekt', 'cve-', 'app.csproj', '/npm/schad-paket', '/npm/nurdev', 'niegehoert', 'altlib', 'agpl']) assert.ok(!alles.includes(geheim), geheim);
   assert.ok(alles.includes('/npm/gut-paket/latest') && alles.includes('packageid:oben'));
 });
 

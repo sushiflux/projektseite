@@ -3,7 +3,7 @@
 // page works without it). All of it is foreign text and goes into the page as text only; a link is taken only if it is https.
 window.ProjektSicherheit = function (H) {
   'use strict';
-  const { el, svg, fixed, str, list, count, sign, hrefOf, ui, pad2, clock } = H;
+  const { el, svg, fixed, str, list, count, mark, hrefOf, ui, pad2, clock } = H;
   const doc = document;
   const URL_GET = '/_api/sicherheit', URL_POST = '/_api/sicherheit/pruefen';
   const RUN_POLL_MS = 2000, GIVE_UP_MS = 10000, LATE_MS = 700, DAY_MS = 86400000;
@@ -22,6 +22,7 @@ window.ProjektSicherheit = function (H) {
     warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01" stroke-width="2.6"/>',
     spin: '<path d="M12 3a9 9 0 1 0 9 9"/>',
     ext: '<path d="M12 6H6v12h12v-6M11 13l8-8M15 5h4v4"/>',
+    licence: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   };
   const icon = (name, cls) => {
     const node = fixed(svg(DRAW[name]));
@@ -36,7 +37,7 @@ window.ProjektSicherheit = function (H) {
   const many = { dringend: () => 'dringend', luecke: (n) => (n === 1 ? 'Lücke' : 'Lücken'), ende: () => 'Support endet', update: (n) => (n === 1 ? 'Update' : 'Updates') };
   // the short word inside a tile, where four of them share one narrow line
   const shortWord = (g, n) => (g === 'ende' ? 'Support' : many[g](n));
-  const KIND = { npm: 'npm-Paket', nuget: 'NuGet-Paket', go: 'Go-Modul', python: 'Python-Paket', image: 'Docker-Image', laufzeit: 'Laufzeit', sonstige: 'Programm' };
+  const KIND = { npm: 'npm-Paket', nuget: 'NuGet-Paket', go: 'Go-Modul', python: 'Python-Paket', image: 'Docker-Image', laufzeit: 'Laufzeit', cpp: 'C++-Bibliothek', java: 'Java-Paket', sonstige: 'Programm' };
   const LEVELS = ['kritisch', 'hoch', 'mittel', 'niedrig', 'unbekannt'];
   const rank = (g) => GROUPS.indexOf(g);
 
@@ -59,11 +60,18 @@ window.ProjektSicherheit = function (H) {
     } catch (e) { return null; }
   }
   const obj = (v) => (v && typeof v === 'object' ? v : {});
+  const isObj = (v) => !!v && typeof v === 'object';
   const num = (v) => Math.max(0, Math.floor(Number(v)) || 0);
+  const WID = /^WID-SEC-\d{4}-\d{1,6}$/;
+  /** A warning of the BSI. The link is built here from the number, never taken over. */
+  function cleanBsi(b) {
+    const titel = str(obj(b).titel), id = str(obj(b).id);
+    return titel ? { titel, url: WID.test(id) ? 'https://wid.cert-bund.de/portal/wid/securityadvisory?name=' + id : null } : null;
+  }
   function cleanReport(m) {
     return {
       id: str(m.id), cve: str(m.cve), titel: str(m.titel), stufe: LEVELS.includes(m.stufe) ? m.stufe : 'unbekannt',
-      ausgenutzt: m.ausgenutzt === true, epss: typeof m.epss === 'number' ? m.epss : 0, behoben: str(m.behoben), quelle: safeUrl(m.quelle),
+      ausgenutzt: m.ausgenutzt === true, epss: typeof m.epss === 'number' ? m.epss : 0, behoben: str(m.behoben), quelle: safeUrl(m.quelle), bsi: cleanBsi(m.bsi),
     };
   }
   function cleanFind(f) {
@@ -85,16 +93,44 @@ window.ProjektSicherheit = function (H) {
     }
     return out;
   };
+  /** Keys found in the code, one entry per file: sure ones are urgent, suspected ones count as a hole. */
+  function cleanSecrets(raw) {
+    const o = obj(raw);
+    const hits = list(o.funde).filter(isObj).map((f) => ({ art: str(f.art) || 'Schlüssel', datei: str(f.datei) || 'unbekannte Datei', zeile: num(f.zeile), sicher: f.sicher === true }));
+    return {
+      stand: ['ok', 'fehler', 'nichts'].includes(o.stand) ? o.stand : null,
+      files: [...groupBy(hits, (h) => h.datei)].map(([datei, own]) => ({ datei, hits: own, gruppe: own.some((h) => h.sicher) ? 'dringend' : 'luecke' })),
+    };
+  }
+  const REASONS = ['copyleft', 'eigene', 'unbekannt'];
+  /** Without a state, as in older results, nothing is said about licences at all. */
+  function cleanLicences(raw) {
+    const o = obj(raw);
+    return {
+      stand: ['ok', 'teils', 'fehler', 'nichts'].includes(o.stand) ? o.stand : null, seen: num(o.geprueft),
+      funde: list(o.funde).filter(isObj).map((f) => ({
+        programm: str(f.programm), art: str(f.art), version: str(f.version), lizenz: str(f.lizenz), grund: REASONS.includes(f.grund) ? f.grund : 'unbekannt', dev: f.dev === true,
+      })),
+    };
+  }
   function cleanProject(raw) {
-    const o = obj(raw), funde = list(o.funde).filter((f) => f && typeof f === 'object').map(cleanFind);
+    const o = obj(raw), funde = list(o.funde).filter(isObj).map(cleanFind);
+    const secrets = cleanSecrets(o.geheimnisse);
     const z = {};
     for (const g of GROUPS) z[g] = num(obj(o.zahlen)[g]);
     // findings without numbers must never read as "nothing found"
-    if (!total(z) && funde.length) for (const finds of groupBy(funde, programKey).values()) z[topGroup(finds)]++;
+    if (!total(z)) {
+      for (const finds of groupBy(funde, programKey).values()) z[topGroup(finds)]++;
+      for (const file of secrets.files) z[file.gruppe]++;
+    }
+    const gaps = list(o.luecken_im_blick).map(str).filter(Boolean), hints = list(o.hinweise).map(str).filter(Boolean);
+    // a search that failed or could not run is said, unless the checker says it itself
+    const unsaid = (all) => !all.some((t) => t.includes('Schlüssel'));
+    if (secrets.stand === 'fehler' && unsaid(gaps)) gaps.push('Schlüssel im Code: Die Suche ist gescheitert.');
+    if (secrets.stand === 'nichts' && unsaid(hints)) hints.push('Nach Schlüsseln im Code wurde nicht gesucht: Der Ordner ist kein Git-Projekt.');
     return {
       stand: ['ok', 'fehler', 'nie', 'nichts'].includes(o.stand) ? o.stand : 'fehler', geprueft: when(o.geprueft), alt: o.alt === true,
-      fehler: str(o.fehler), gaps: list(o.luecken_im_blick).map(str).filter(Boolean), hints: list(o.hinweise).map(str).filter(Boolean),
-      pakete: num(obj(o.umfang).pakete), images: num(obj(o.umfang).images), z, funde,
+      fehler: str(o.fehler), gaps, hints, pakete: num(obj(o.umfang).pakete), images: num(obj(o.umfang).images), z, funde, secrets, licences: cleanLicences(o.lizenzen),
     };
   }
 
@@ -221,13 +257,16 @@ window.ProjektSicherheit = function (H) {
     if (!S.data) return { kind: S.fail ? 'unread' : 'loading', e: null, z: NO_NUMBERS };
     const e = S.data.map.get(name) || null;
     const has = !!(e && e.geprueft);
+    const found = !!e && (total(e.z) > 0 || e.funde.length > 0 || e.secrets.files.length > 0);
+    // a project without packages and images still counts if a key was found in its code
+    const fine = !!e && (e.stand === 'ok' || e.stand === 'nichts');
     let kind;
-    if (e && e.stand === 'nichts') kind = 'none';
+    if (e && e.stand === 'nichts' && !found) kind = 'none';
     else if (S.data.pruefer === 'weg') kind = 'gone';
-    else if (!e || e.stand === 'nie' || (e.stand === 'ok' && !e.geprueft)) kind = 'never';
-    else if (e.stand !== 'ok') kind = 'failed';
+    else if (!e || e.stand === 'nie' || (fine && !e.geprueft)) kind = 'never';
+    else if (!fine) kind = 'failed';
     else if (e.alt) kind = 'old';
-    else if (total(e.z) || e.funde.length) kind = 'found';
+    else if (found) kind = 'found';
     else kind = S.fail ? 'unread' : e.gaps.length ? 'part' : 'good';
     return { kind, e, z: has ? e.z : NO_NUMBERS };
   }
@@ -390,7 +429,7 @@ window.ProjektSicherheit = function (H) {
   function reportsOf(finds) {
     const seen = new Map();
     for (const f of finds) for (const m of f.meldungen) { const key = m.id || m.cve || m.titel; if (!seen.has(key)) seen.set(key, m); }
-    return [...seen.values()].sort((a, b) => Number(b.ausgenutzt) - Number(a.ausgenutzt) || LEVELS.indexOf(a.stufe) - LEVELS.indexOf(b.stufe) || b.epss - a.epss || a.id.localeCompare(b.id));
+    return [...seen.values()].sort((a, b) => Number(b.ausgenutzt) - Number(a.ausgenutzt) || LEVELS.indexOf(a.stufe) - LEVELS.indexOf(b.stufe) || Number(!!b.bsi) - Number(!!a.bsi) || b.epss - a.epss || a.id.localeCompare(b.id));
   }
 
   /**
@@ -458,12 +497,17 @@ window.ProjektSicherheit = function (H) {
     return goals.length ? 'Auf ' + goals[0] + ' aktualisieren' : 'Noch kein Update verfügbar';
   }
 
+  const bsiNote = (b) => (!b ? null : b.url
+    ? el('a', { c: 'bsi', a: { href: b.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': 'BSI warnt: ' + b.titel + '. Meldung des BSI öffnen, neues Fenster' } }, [el('span', {}, ['BSI warnt: ', b.titel]), icon('ext')])
+    : el('p', { c: 'bsi' }, [el('span', {}, ['BSI warnt: ', b.titel])]));
+
   function report(m, image) {
     const about = m.cve || m.id || 'dieser Meldung';
     return el('div', { c: 'rep' }, [
       el('p', { c: 'rm' }, [m.ausgenutzt ? el('b', { c: 'hot', t: 'Wird schon ausgenutzt' }) : null, el('span', { c: 'lv', t: 'Stufe ' + m.stufe }),
         m.cve || m.id ? el('span', { c: 'id', t: m.cve || m.id }) : null]),
       m.titel ? el('p', { c: 'rt', t: m.titel, a: { lang: 'en' } }) : null,
+      bsiNote(m.bsi),
       el('p', { c: 'rf' }, [el('span', { t: m.behoben ? (image ? 'Paket repariert ab ' : 'Behoben ab ') + m.behoben : 'Noch nicht repariert' }), sourceLink(m.quelle, about)])]);
   }
 
@@ -498,6 +542,78 @@ window.ProjektSicherheit = function (H) {
       el('div', { c: 'reps' }, reports.length ? [report(reports[0], image),
         rest.length ? details(id + ' rep', count(rest.length, 'weitere Meldung', 'weitere Meldungen'),
           el('div', { c: 'scroll' }, [el('ul', {}, rest.map((m) => el('li', {}, [report(m, image)])))])) : null] : [])]);
+  }
+
+  // ---------- keys in the code: the value itself is never part of the data ----------
+  const SECRET = 'Schlüssel im Code';
+  const HIDDEN = 'Der Wert selbst wird absichtlich nicht angezeigt.';
+  const secretWords = (g) => (g === 'dringend'
+    ? { what: 'Die Form passt eindeutig zu einem echten Schlüssel.', todo: 'Schlüssel beim Anbieter sperren und neu erzeugen, dann aus dem Code nehmen. Löschen allein reicht nicht, er bleibt im Git-Verlauf.' }
+    : { what: 'Verdacht: Das sieht nach einem Schlüssel aus, sicher ist es nicht.', todo: 'Nachsehen, ob es ein echter Schlüssel ist. Wenn ja: beim Anbieter sperren, neu erzeugen und aus dem Code nehmen. Löschen allein reicht nicht, er bleibt im Git-Verlauf.' });
+  const lineText = (hits) => {
+    const n = unique(hits.map((h) => h.zeile).filter(Boolean)).sort((a, b) => a - b);
+    if (n.length < 2) return n.length ? 'Zeile ' + n[0] : '';
+    return n.length > 8 ? 'Zeilen ' + n.slice(0, 8).join(', ') + ' und ' + (n.length - 8) + ' weitere' : 'Zeilen ' + n.slice(0, -1).join(', ') + ' und ' + n[n.length - 1];
+  };
+  const kindsOf = (hits) => [...groupBy(hits, (h) => h.art)];
+  const secretKey = (name, file) => 'key|' + name + '|' + file.datei;
+
+  function secretCard(name, file) {
+    const words = secretWords(file.gruppe);
+    const kinds = kindsOf(file.hits).map(([art, hits]) => el('p', { c: 'sk' }, [el('b', { t: art }), ' ', el('span', { t: lineText(hits) })]));
+    return el('li', { c: 'card secret t-' + file.gruppe, k: secretKey(name, file) }, [
+      el('div', { c: 'ch' }, [tag(file.gruppe), el('small', { t: SECRET })]),
+      el('h2', {}, breakable(file.datei)),
+      el('div', { c: 'vers' }, kinds.length > 4 ? [...kinds.slice(0, 3), details(name + ' ' + file.datei + ' arten', (kinds.length - 3) + ' weitere Arten', el('div', {}, kinds.slice(3)))] : kinds),
+      el('p', { c: 'pl', t: words.what }),
+      el('p', { c: 'do', t: words.todo }),
+      el('div', { c: 'used' }, [el('p', { t: HIDDEN })]),
+      el('div', { c: 'reps' })]);
+  }
+
+  /** The same finding on the page across all projects, with its project. */
+  function secretRow(p, file) {
+    const words = secretWords(file.gruppe);
+    return el('li', { c: 'xr secret t-' + file.gruppe, k: secretKey(p.ordner, file) }, [
+      el('div', { c: 'xh' }, [tag(file.gruppe), el('h2', {}, breakable(file.datei)), el('p', { t: SECRET + (file.gruppe === 'luecke' ? ', Verdacht' : '') }),
+        el('small', { t: kindsOf(file.hits).map(([art]) => art).join(', ') })]),
+      el('div', { c: 'xb' }, [el('p', { t: words.what }), el('p', { c: 'do', t: words.todo }), el('p', { c: 'um', t: HIDDEN })]),
+      el('div', { c: 'xps' }, [el('ul', { c: 'xp' }, [el('li', {}, [projectChip(p, lineText(file.hits))])])])]);
+  }
+
+  // ---------- licences: at the bottom of the project page, never in the tile ----------
+  const REASON = {
+    copyleft: ['Starkes Copyleft', 'Gibst du das Programm weiter, kann die Lizenz (zum Beispiel GPL) verlangen, dass auch dein Quellcode unter ihr offenliegt. Bei AGPL kann das schon gelten, wenn andere eine geänderte Fassung über das Netz benutzen.'],
+    eigene: ['Eigene Bedingungen', 'Statt einer üblichen Lizenz gelten eigene Regeln. Vor dem Weitergeben den Lizenztext lesen.'],
+    unbekannt: ['Lizenz unbekannt', 'Es ließ sich nicht feststellen, unter welcher Lizenz das Paket steht. Vor dem Weitergeben nachsehen.'],
+  };
+  const LICENCE_SHOWN = 24;
+  function licenceText(l) {
+    if (l.stand === 'fehler') return 'Die Lizenzen konnten nicht geprüft werden.';
+    if (l.stand === 'nichts') return 'Keine Paketliste, also keine Lizenzen zu prüfen.';
+    const seen = count(l.seen, 'Paket', 'Pakete') + ' angesehen';
+    const found = l.funde.length ? 'bei ' + l.funde.length + ' lohnt ein Blick.' : l.stand === 'teils' ? 'bei diesen ist nichts aufgefallen.' : 'nichts fällt beim Weitergeben auf.';
+    return (l.stand === 'teils' ? 'Nur ein Teil ließ sich prüfen: ' : '') + seen + ', ' + found;
+  }
+  const licenceRow = (f) => el('li', { c: 'lrow', k: [f.art, f.programm, f.version, f.lizenz].join('|') }, [
+    el('div', { c: 'uh' }, [el('h4', {}, breakable(f.programm)), el('div', { c: 'uv' }, [version(f.version, '')])]),
+    el('p', { c: 'um', t: [f.lizenz || 'keine Angabe', KIND[f.art] || f.art, f.dev ? DEV : ''].filter(Boolean).join(' · ') })]);
+  function licenceSection(name, e) {
+    const l = e.licences;
+    if (!l.stand) return null;
+    const groups = REASONS.map((reason) => {
+      const own = l.funde.filter((f) => f.grund === reason).sort((a, b) => Number(a.dev) - Number(b.dev) || a.programm.localeCompare(b.programm, 'de'));
+      if (!own.length) return null;
+      const rest = own.slice(LICENCE_SHOWN);
+      return el('div', { c: 'lgroup', k: 'l-' + reason }, [
+        el('h3', { t: REASON[reason][0] + ' (' + own.length + ')' }), el('p', { c: 'lwhy', t: REASON[reason][1] }),
+        el('ul', { c: 'uplist' }, own.slice(0, LICENCE_SHOWN).map(licenceRow)),
+        rest.length ? details(name + ' ' + reason, rest.length + ' weitere', el('ul', { c: 'uplist' }, rest.map(licenceRow))) : null]);
+    });
+    return el('section', { c: 'lic', k: 'lic', a: { 'aria-label': 'Lizenzen' } }, [
+      el('div', { c: 'uptop', k: 'lictop' }, [icon('licence'), el('h2', { t: 'Lizenzen' }), el('p', { t: licenceText(l) })]),
+      el('p', { c: 'law', k: 'law', t: 'Einschätzung, keine Rechtsberatung. Lizenzen zählen nicht in die Kachel.' }),
+      ...groups]);
   }
 
   // ---------- updates: many and alike, so a compact list instead of cards ----------
@@ -577,7 +693,10 @@ window.ProjektSicherheit = function (H) {
     const s = view(p.ordner), name = p.ordner;
     if (s.kind === 'loading') return skeleton();
     if (s.kind === 'unread' && !s.e) return [loadProblem()];
-    if (s.kind === 'none') return [stateCard('shield', 'Nichts zu prüfen', 'In ' + name + ' gibt es keine Paketliste und kein Container-Image.')];
+    if (s.kind === 'none') {
+      const searched = s.e.secrets.stand === 'ok' ? ' Nach Schlüsseln im Code wurde gesucht, gefunden wurde keiner.' : '';
+      return [stateCard('shield', 'Nichts zu prüfen', 'In ' + name + ' gibt es keine Paketliste und kein Container-Image.' + searched)];
+    }
     if (!s.e && s.kind === 'gone') return [stateCard('warn', 'Der Prüfdienst ist nicht erreichbar', 'Für ' + name + ' liegt kein Ergebnis vor. Bitte nachsehen, ob der Dienst „pruefer“ läuft.', [checkActs()])];
     if (s.kind === 'never' || !s.e) {
       return [stateCard('never', 'Noch nie geprüft', ['Ob ' + name + ' Lücken hat, ist noch offen.', running() ? 'Die Prüfung läuft.' : nextText()].filter(Boolean).join(' '), [checkActs()])];
@@ -585,14 +704,22 @@ window.ProjektSicherheit = function (H) {
     const sorted = [...groupBy(s.e.geprueft ? s.e.funde : [], programKey)]
       .sort((a, b) => rank(topGroup(a[1])) - rank(topGroup(b[1])) || a[1][0].programm.localeCompare(b[1][0].programm, 'de'));
     const out = [summary(p, s)];
-    const cards = sorted.filter(([, finds]) => topGroup(finds) !== 'update'), updates = sorted.filter(([, finds]) => topGroup(finds) === 'update');
-    if (cards.length) out.push(el('ul', { c: 'cards', k: 'cards', a: { 'aria-label': 'Programme' } }, cards.map(([key, finds]) => programCard(p.pfad, key, finds))));
+    const updates = sorted.filter(([, finds]) => topGroup(finds) === 'update');
+    const files = s.e.geprueft ? s.e.secrets.files : [];
+    // programs and files with keys share the cards; within a group the keys come first
+    const cards = [
+      ...files.map((file) => ({ group: file.gruppe, key: 0, name: file.datei, node: () => secretCard(name, file) })),
+      ...sorted.filter(([, finds]) => topGroup(finds) !== 'update').map(([key, finds]) => ({ group: topGroup(finds), key: 1, name: finds[0].programm, node: () => programCard(p.pfad, key, finds) })),
+    ].sort((a, b) => rank(a.group) - rank(b.group) || a.key - b.key || a.name.localeCompare(b.name, 'de'));
+    if (cards.length) out.push(el('ul', { c: 'cards', k: 'cards', a: { 'aria-label': 'Befunde' } }, cards.map((c) => c.node())));
     if (updates.length) out.push(updateList(updates.map(([key, finds]) => projectUpdate(p.pfad, key, finds))));
-    if (sorted.length) return out;
+    const licences = s.e.geprueft ? licenceSection(name, s.e) : null;
+    if (cards.length || updates.length) return licences ? [...out, licences] : out;
     if (!s.e.geprueft) out.push(stateCard('never', 'Noch kein Ergebnis', 'Sobald eine Prüfung gelingt, steht es hier.', [checkActs()]));
-    else if (s.kind === 'good') out.push(stateCard('good', 'Nichts gefunden', 'Keine bekannte Lücke, kein Update, kein auslaufender Support.', [], 'fine'));
+    else if (s.kind === 'good') out.push(stateCard('good', 'Nichts gefunden', 'Keine bekannte Lücke, kein Update, kein auslaufender Support' + (s.e.secrets.stand === 'ok' ? ', kein Schlüssel im Code.' : '.'), [], 'fine'));
     else if (s.kind === 'part') out.push(stateCard('shield', 'Nichts gefunden', 'Ein Teil konnte nicht geprüft werden, siehe oben.'));
     else out.push(stateCard('old', 'Beim letzten gelungenen Mal nichts gefunden', 'Ob das noch gilt, ist offen.'));
+    if (licences) out.push(licences);
     return out;
   }
 
@@ -601,7 +728,7 @@ window.ProjektSicherheit = function (H) {
   const inProjects = (n) => (n === 1 ? 'in 1 Projekt' : 'in ' + n + ' Projekten');
   const headline = (g, n) => ({ dringend: 'Dringend ', luecke: 'Lücke ', update: 'Veraltet ', ende: 'Support endet ' }[g]) + inProjects(n);
 
-  const projectChip = (p, text) => el('a', { c: 'pchip', a: { href: secHref(p) } }, [sign(p), el('span', { c: 'pn', t: p.ordner }),
+  const projectChip = (p, text) => el('a', { c: 'pchip', a: { href: secHref(p) } }, [...mark(p), el('span', { c: 'pn', t: p.ordner }),
     text ? el('b', {}, text.split(/(\([0-9a-f]{12,64}\))/).map((part, i) => (i % 2 ? el('small', { t: part }) : part))) : null]);
 
   /** What could not be checked, always on top and in the same place. */
@@ -677,7 +804,7 @@ window.ProjektSicherheit = function (H) {
     if (!S.data) return S.fail ? [loadProblem()] : skeleton();
     const only = new URLSearchParams(location.search).get('nur') || '';
     const chosen = FILTERS.some(([key]) => key === only) ? only : '';
-    const found = [];
+    const found = [], keys = [];
     let never = 0, checkable = 0, incomplete = false, partial = false;
     for (const p of projects) {
       const s = view(p.ordner);
@@ -687,22 +814,26 @@ window.ProjektSicherheit = function (H) {
       if (s.kind === 'never' || isStale(s.kind)) incomplete = true;
       if (s.e && s.e.gaps.length) partial = true;
       for (const f of s.e && s.e.geprueft ? s.e.funde : []) found.push({ p, f });
+      for (const file of s.e && s.e.geprueft ? s.e.secrets.files : []) keys.push({ p, file });
     }
     // a choice looks at its own findings only, so "Updates" also has the programs that have a hole elsewhere
-    const rows = [...groupBy(found.filter((x) => !chosen || x.f.gruppe === chosen), (x) => programKey(x.f))].map(([key, entries]) => {
+    const programs = [...groupBy(found.filter((x) => !chosen || x.f.gruppe === chosen), (x) => programKey(x.f))].map(([key, entries]) => {
       const group = topGroup(entries.map((x) => x.f));
-      return { key, entries, group, n: new Set(entries.filter((x) => x.f.gruppe === group).map((x) => x.p.ordner)).size };
-    }).sort((a, b) => rank(a.group) - rank(b.group) || b.n - a.n || a.entries[0].f.programm.localeCompare(b.entries[0].f.programm, 'de'));
+      return { key, entries, group, n: new Set(entries.filter((x) => x.f.gruppe === group).map((x) => x.p.ordner)).size, name: entries[0].f.programm };
+    });
+    const secretRows = keys.filter((x) => !chosen || x.file.gruppe === chosen).map((x) => ({ secret: x, group: x.file.gruppe, n: 1, name: x.file.datei }));
+    // urgent first; within a group the keys, then what most projects share
+    const rows = [...secretRows, ...programs].sort((a, b) => rank(a.group) - rank(b.group) || Number(!a.secret) - Number(!b.secret) || b.n - a.n || a.name.localeCompare(b.name, 'de'));
     const filter = el('nav', { c: 'seg filter', k: 'filter', a: { 'aria-label': 'Auswahl' } }, FILTERS.map(([key, name]) =>
       el('a', { c: 'sg', k: 'f' + key, t: name, a: { href: '/sicherheit/' + (key ? '?nur=' + key : ''), 'data-push': 'only', 'aria-current': key === chosen ? 'true' : null } })));
     const holes = rows.filter((r) => r.group !== 'update'), updates = rows.filter((r) => r.group === 'update');
     if (rows.length) {
       return [completeness(projects), filter,
-        holes.length ? el('ul', { c: 'cross', k: 'cross', a: { 'aria-label': 'Programme' } }, holes.map(crossRow)) : null,
+        holes.length ? el('ul', { c: 'cross', k: 'cross', a: { 'aria-label': 'Befunde' } }, holes.map((r) => (r.secret ? secretRow(r.secret.p, r.secret.file) : crossRow(r)))) : null,
         updates.length ? updateList(updates.map(crossUpdate)) : null].filter(Boolean);
     }
     let content;
-    if (found.length) content = stateCard('shield', 'Nichts in dieser Auswahl', 'Unter „Alle“ stehen die übrigen Befunde.');
+    if (found.length || keys.length) content = stateCard('shield', 'Nichts in dieser Auswahl', 'Unter „Alle“ stehen die übrigen Befunde.');
     else if (checkable && never === checkable) content = stateCard('never', 'Noch nie geprüft', ['Sobald die erste Prüfung gelaufen ist, steht hier das Ergebnis.', nextText()].filter(Boolean).join(' '), [checkActs()]);
     else if (incomplete) content = stateCard('old', 'Bisher nichts gefunden', 'Die Prüfung ist nicht vollständig, siehe oben.');
     else if (!checkable) content = stateCard('shield', 'Nichts zu prüfen', 'In keinem Projekt gibt es eine Paketliste oder ein Container-Image.');

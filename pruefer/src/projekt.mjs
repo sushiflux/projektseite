@@ -3,6 +3,7 @@ import { nurEntwicklung } from './auswahl.mjs';
 import { aufzaehlung } from './einsammeln.mjs';
 import { Klartext, GRENZEN } from './einstellungen.mjs';
 import { ART, fund, gruppeVon, kurz, meldungenVon, quelleVon, sortiert, zahlen } from './funde.mjs';
+import { einstufung } from './lizenz.mjs';
 import { neuererTag } from './registry.mjs';
 import { hoechste, vergleich } from './versionen.mjs';
 
@@ -140,7 +141,7 @@ async function neuere(p, d, betroffen, eigene) {
     try { neu = await d.neueste(x.art, x.name); } catch { stumm.add(x.art); return; }
     if (neu && vergleich(neu, x.version) > 0) funde.push(fund({ gruppe: 'update', programm: x.name, art: x.art, version: x.version, ziel: neu, wo: x.wo, dev: x.dev }));
   });
-  if (stumm.size) p.luecken.push('Neuere Versionen für ' + [...stumm].map((a) => ({ npm: 'npm', nuget: '.NET', go: 'Go', python: 'Python' })[a]).join(', ') + ': Die Quelle antwortet nicht.');
+  if (stumm.size) p.luecken.push('Neuere Versionen für ' + [...stumm].map((a) => ({ npm: 'npm', nuget: '.NET', go: 'Go', python: 'Python', java: 'Java und Android' })[a]).join(', ') + ': Die Quelle antwortet nicht.');
   return funde;
 }
 
@@ -159,18 +160,88 @@ async function laufzeiten(p, d) {
 
 const saetze = (l) => [...new Set(l)].map((s) => kurz(s)).slice(0, GRENZEN.luecken);
 
-/** Result of one project in the shape of the contract, without `alt` (the web server knows the time of the question). */
-export async function pruefeProjekt(p, d, eigene) {
-  const jetzt = () => new Date().toISOString();
-  if (!p.pruefbar) {
-    if (p.gescheitert) throw new Klartext('Die Paketlisten des Projekts sind nicht lesbar.');
-    return { stand: 'nichts', geprueft: jetzt(), fehler: null, luecken_im_blick: [], hinweise: saetze([...p.luecken, ...p.hinweise]), umfang: { pakete: 0, images: 0 }, zahlen: zahlen([]), funde: [] };
+/** C++ libraries of the project's own list, compared with the entries for their repositories. */
+async function bibliotheken(p, d, dringlich) {
+  if (!p.cpp.length) return { anzahl: 0, funde: [] };
+  const { pakete: betroffen, ohne, offen, alter } = await d.cpp.pruefe(p.cpp);
+  if (alter > 48 * 3600_000) p.luecken.push(`Die Lücken für C++ sind ${Math.round(alter / 3600_000)} Stunden alt, die Quelle antwortet nicht.`);
+  const satz = (text, liste) => { for (const dev of [false, true]) { const l = liste.filter(([b]) => b.dev === dev).map(([, name]) => name); if (l.length) (dev ? p.hinweise : p.luecken).push(text + aufzaehlung(l, 14)); } };
+  satz('C++-Bibliotheken, zu denen die Datenbank gar nichts weiß, also nicht geprüft: ', ohne.map((b) => [b, b.name]));
+  satz('C++-Meldungen, bei denen nicht erkennbar ist, ob sie deine Version treffen: ', offen.map(([b, z]) => [b, `${b.name} (${z})`]));
+  p.hinweise.push('C++-Bibliotheken: Verglichen wird die Versionsnummer aus third_party/manifest.json. Eigene Änderungen am Code sieht die Prüfung nicht, und neuere Versionen fragt sie nicht ab.');
+  return { anzahl: p.cpp.length - ohne.length, funde: betroffen.map(({ x, ziel }) => { const meldungen = meldungenVon(x, dringlich); return fund({ gruppe: gruppeVon(meldungen, x.dev), programm: x.name, art: 'cpp', version: x.anzeige, ziel, wo: x.wo, dev: x.dev, meldungen }); }) };
+}
+
+/** Passwords and keys. When this fails the last result stays, and the failure is said. */
+async function geheimes(p, d, { quelle, alt }) {
+  try {
+    const g = await d.geheimnisse.pruefe(quelle, p.ordner);
+    if (g.stand === 'ok') p.hinweise.push('Passwörter und Schlüssel: Gesucht wird in den Dateien, die Git kennt, nicht in ihrer Vergangenheit.');
+    if (g.ausgenommen) p.hinweise.push(`Passwörter und Schlüssel: ${g.ausgenommen === 1 ? 'Eine Stelle hat' : g.ausgenommen + ' Stellen hat'} das Projekt selbst ausgenommen (.gitleaksignore oder gitleaks:allow), sie ${g.ausgenommen === 1 ? 'fehlt' : 'fehlen'} hier.`);
+    if (g.proben) p.hinweise.push(`Passwörter und Schlüssel: ${g.proben === 1 ? 'Eine verdächtige Stelle' : g.proben + ' verdächtige Stellen'} in Testdateien und Beispielen ${g.proben === 1 ? 'zählt' : 'zählen'} nicht, dort sind Passwörter meist erfunden. Schlüssel in der Form eines bekannten Anbieters zählen auch dort.`);
+    if (g.zuGross.length) p.luecken.push('Nicht auf Passwörter geprüft, weil zu groß: ' + aufzaehlung(g.zuGross));
+    if (g.unlesbar.length) p.luecken.push('Nicht auf Passwörter geprüft, weil nicht lesbar: ' + aufzaehlung(g.unlesbar));
+    if (g.funde.length > GRENZEN.geheimnisse) p.luecken.push(`Nur die ersten ${GRENZEN.geheimnisse} von ${g.funde.length} möglichen Passwörtern werden gezeigt.`);
+    return { stand: g.stand, funde: g.funde.slice(0, GRENZEN.geheimnisse).map((f) => ({ ...f, datei: kurz(f.datei) })) };
+  } catch (fehler) {
+    d.melde(`${p.ordner}: Die Suche nach Passwörtern ist gescheitert: ${fehler.message}`);
+    p.luecken.push('Passwörter und Schlüssel: Die Suche ist gescheitert, gezeigt wird höchstens der letzte Stand.');
+    return { stand: 'fehler', funde: alt?.geheimnisse?.funde ?? [] };
   }
-  const dringlich = await d.dringlichkeit();
+}
+
+/** Licences of what is shipped. Only what has consequences or is unknown is named; the rest is counted. */
+async function lizenzliste(p, d, eigene) {
+  const nach = new Map(), ohne = new Set(p.ohneLizenz), nimm = (x) => { const k = x.art + '|' + x.programm + '|' + x.version, da = nach.get(k); nach.set(k, { ...x, dev: x.dev && da?.dev !== false }); };
+  for (const x of p.lizenzen) if (!eigene.pakete.has(x.name.toLowerCase())) nimm({ art: 'npm', programm: x.name, version: x.version, lizenz: x.lizenz, dev: x.dev });
+  const fragen = p.direkt.filter((x) => (x.art === 'nuget' || x.art === 'python') && !x.dev && !eigene.pakete.has(x.name.toLowerCase()));
+  let stumm = 0;
+  await je(fragen, async (x) => {
+    try {
+      const lizenz = await d.lizenzen.lizenz(x.art, x.name, x.version);
+      if (lizenz !== undefined) nimm({ art: x.art, programm: x.name, version: x.version, lizenz, dev: false }); else ohne.add(x.art === 'nuget' ? 'einzelne .NET-Pakete' : 'Python-Pakete');
+    } catch { stumm++; }
+  });
+  const geliefert = [...p.sperrdateien, ...p.einzelne].filter((x) => !x.dev), direkte = new Set(p.direkt.map((x) => x.art + '|' + x.name.toLowerCase()));
+  for (const x of geliefert) {
+    if (x.oeko === 'npm') { if (!/(package-lock|npm-shrinkwrap)\.json$/i.test(x.pfad ?? '')) ohne.add('npm-Pakete aus ' + (x.pfad ?? x.wo)); }
+    else if (x.oeko === 'NuGet') { if (x.indirekt || x.pakete || !direkte.has('nuget|' + String(x.name).toLowerCase())) ohne.add('indirekte .NET-Pakete'); }
+    else if (x.oeko === 'PyPI' && !x.pfad) ohne.add('indirekte Python-Pakete');
+    else ohne.add({ Go: 'Go-Pakete', Maven: 'Java- und Android-Pakete', PyPI: 'Python-Pakete', 'crates.io': 'Rust-Pakete' }[x.oeko] ?? 'Pakete für ' + x.oeko);
+  }
+  if (p.cpp.some((x) => !x.dev)) ohne.add('C++-Bibliotheken');
+  const alle = [...nach.values()].filter((x) => !x.dev);
+  if (stumm) p.luecken.push('Lizenzen: Die Quelle antwortet für ' + stumm + ' Pakete nicht.');
+  if (!alle.length && !ohne.size && !stumm) return { stand: 'nichts', geprueft: 0, funde: [] };
+  if (ohne.size) p.hinweise.push('Lizenzen: Nicht geprüft sind ' + aufzaehlung([...ohne].sort(), 8) + '.');
+  const funde = alle.map((x) => ({ ...x, grund: einstufung(x.lizenz) })).filter((x) => x.grund !== 'ok').sort((a, b) => GRUENDE.indexOf(a.grund) - GRUENDE.indexOf(b.grund) || (a.programm < b.programm ? -1 : 1));
+  if (funde.length > GRENZEN.lizenzen) p.luecken.push(`Nur die ersten ${GRENZEN.lizenzen} von ${funde.length} Lizenzen werden gezeigt.`);
+  return { stand: stumm && !alle.length ? 'fehler' : ohne.size || stumm ? 'teils' : 'ok', geprueft: alle.length,
+    funde: funde.slice(0, GRENZEN.lizenzen).map((x) => ({ programm: kurz(x.programm, 200), art: x.art, version: kurz(x.version, 100), lizenz: x.lizenz ? kurz(x.lizenz, 200) : null, grund: x.grund, dev: false })) };
+}
+const GRUENDE = ['copyleft', 'eigene', 'unbekannt'];
+
+/**
+ * Result of one project in the shape of the contract, without `alt` (the web server knows the time of the question).
+ * `woher`: { quelle, alt } where the files come from, and the last result of this project.
+ */
+export async function pruefeProjekt(p, d, eigene, woher) {
+  const jetzt = () => new Date().toISOString();
+  if (!p.pruefbar && p.gescheitert) throw new Klartext('Die Paketlisten des Projekts sind nicht lesbar.');
+  const geheimnisse = await geheimes(p, d, woher);
+  if (!p.pruefbar) {
+    // without packages there is nothing to check, unless a password turned up
+    const da = geheimnisse.funde.length > 0;
+    return { stand: da ? 'ok' : 'nichts', geprueft: jetzt(), fehler: null, luecken_im_blick: da ? saetze(p.luecken) : [], hinweise: saetze(da ? p.hinweise : [...p.luecken, ...p.hinweise]), umfang: { pakete: 0, images: 0 },
+      zahlen: zahlen([], geheimnisse.funde), funde: [], geheimnisse, lizenzen: { stand: 'nichts', geprueft: 0, funde: [] } };
+  }
+  const dringlich = await d.dringlichkeit(), amt = await d.bsi();
   p.luecken.push(...dringlich.luecken);
-  const a = await pakete(p, d, dringlich), b = await images(p, d, dringlich, eigene);
+  if (!amt.da) p.hinweise.push('Meldungen des BSI fehlen: Die Liste ließ sich nicht laden. Die Lücken selbst sind trotzdem geprüft.');
+  const a = await pakete(p, d, dringlich), k = await bibliotheken(p, d, dringlich), b = await images(p, d, dringlich, eigene);
   const c = await neuere(p, d, new Set(a.funde.map((f) => f.art + '|' + f.programm.toLowerCase())), eigene);
-  const funde = sortiert([...a.funde, ...b.funde, ...c, ...await laufzeiten(p, d)]);
+  const funde = sortiert([...a.funde, ...k.funde, ...b.funde, ...c, ...await laufzeiten(p, d)]), lizenzen = await lizenzliste(p, d, eigene);
+  for (const f of funde) for (const m of f.meldungen) { const w = m.cve ? amt.zu(m.cve) : null; m.bsi = w ? { id: w.id, titel: kurz(w.titel), stufe: w.stufe } : null; }
   if (funde.length > GRENZEN.funde) p.luecken.push(`Nur die ersten ${GRENZEN.funde} von ${funde.length} Funden werden gezeigt.`);
-  return { stand: 'ok', geprueft: jetzt(), fehler: null, luecken_im_blick: saetze(p.luecken), hinweise: saetze(p.hinweise), umfang: { pakete: a.anzahl, images: b.anzahl }, zahlen: zahlen(funde), funde: funde.slice(0, GRENZEN.funde) };
+  return { stand: 'ok', geprueft: jetzt(), fehler: null, luecken_im_blick: saetze(p.luecken), hinweise: saetze(p.hinweise), umfang: { pakete: a.anzahl + k.anzahl, images: b.anzahl }, zahlen: zahlen(funde, geheimnisse.funde), funde: funde.slice(0, GRENZEN.funde), geheimnisse, lizenzen };
 }

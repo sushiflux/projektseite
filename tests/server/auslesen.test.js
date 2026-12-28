@@ -161,3 +161,73 @@ test('Roadmap: lange Folgen von Leerzeichen dauern nicht', () => {
   for (const text of [leer, leer + 'x', '- ' + leer + 'x', '- [ ]' + leer + 'x', '- [ ] **' + leer + '1.1', '```' + leer + 'x', '- [ ] ' + '1.'.repeat(5e5) + 'x', (' '.repeat(1000) + '\n').repeat(1000)]) a.roadmap(text);
   assert.ok(Date.now() - beginn < 2000);
 });
+
+const liste = (text) => a.roadmapListe(text).punkte;
+const einer = (text) => { const p = liste(text); assert.equal(p.length, 1, text); return p[0]; };
+
+test('Roadmap-Liste: Titel, Rest und Datum', () => {
+  for (const [zeile, titel, mehr, datum] of [
+    ['- [x] 1.1 Kurzer Name (27.12.2026). Fertig, wenn alles steht.', 'Kurzer Name', 'Fertig, wenn alles steht.', '2026-12-27'],
+    ['- [x] 1.1 (27.12.2026) Name. Rest.', 'Name', 'Rest.', '2026-12-27'],
+    ['- [x] 1.1 2026-12-27 Name', 'Name', null, '2026-12-27'],
+    ['- [ ] 1.1 (Nutzer, 27.12.2026) Name', 'Name', 'Nutzer, 27.12.2026', null],
+    ['- [ ] **1.1 Fetter Name** — *Ziel:* Etwas `a_b_c`. *Fertig wenn:* x', 'Fetter Name', 'Ziel: Etwas a_b_c. Fertig wenn: x', null],
+    ['- [ ] 1.1 **Fetter Name.** Und mehr', 'Fetter Name', 'Und mehr', null],
+    ['- [ ] 1.1 Für z. B. Müller. Dann weiter', 'Für z. B. Müller', 'Dann weiter', null],
+    ['- [ ] 1.1 Umfang (Zusage: erst alles. Dann B) und C', 'Umfang', '(Zusage: erst alles. Dann B) und C', null],
+    ['- [x] 1.1 Name. Fertig, wenn X da ist (2026-12-28)', 'Name', 'Fertig, wenn X da ist (2026-12-28)', null],
+    ['- [x] 1.1 Name, erledigt am 2026-12-28', 'Name, erledigt am 2026-12-28', null, '2026-12-28'],
+    ['- [x] 1.1 (99.99.2026) Name', 'Name', null, null],
+    ['- [ ] 1.1', 'Unterphase 1.1', null, null],
+    ['- [ ] 1.1 [Text](https://a.example/b) und ![Bild](x.png) <b>roh</b>', 'Text und Bild <b>roh</b>', null, null],
+    ['- [ ] 1.1 Name mit ~~altem~~ Wort\u202e', 'Name mit Wort', null, null],
+  ]) { const p = einer(zeile); assert.deepEqual([p.titel, p.mehr, p.datum], [titel, mehr, datum], zeile); }
+  const lang = einer('- [ ] 1.1 ' + 'Wort '.repeat(100));
+  assert.ok(lang.titel.length <= 160 && /Wort…$/.test(lang.titel) && lang.mehr.startsWith('Wort'));
+});
+
+test('Roadmap-Liste: Phase, eingerückter Text, Überschriften, Tabellen, Code', () => {
+  const p = liste(['# Fahrplan', '- [ ] 0.1 davor', '## Phase 1: **A**', '- [x] 1.1 Eins', '  - [x] Teil', '  - Rest', '', '  Absatz', '  ```', '  geheim', '  ```', '- nicht dazu', '  - auch nicht',
+    '### [~] 1.2 Zwei', 'Text darunter', '- Punkt', '- [ ] ~~1.3 weg~~', 'gehört zu nichts', '## Phase 2 ##', '| Nr | Name | Ziel |', '|---|:--|---|', '| [x] 2.1 | Drei | Dies \\| das | ', '| [ ] 2.2 | Vier | |',
+    '| Name | Ziel |', '|---|---|', '| [ ] 2.3 Fünf | Jenes |', '- [x] 1.1 noch einmal'].join('\r\n'));
+  assert.deepEqual(p.map((x) => [x.nummer, x.phase, x.titel, x.mehr]), [
+    ['0.1', null, 'davor', null],
+    ['1.1', 'Phase 1: A', 'Eins', '✓ Teil\n• Rest\nAbsatz'],
+    ['1.2', 'Phase 1: A', 'Zwei', 'Text darunter\n• Punkt'],
+    ['2.1', 'Phase 2', 'Drei', 'Ziel: Dies | das'],
+    ['2.2', 'Phase 2', 'Vier', null],
+    ['2.3', 'Phase 2', 'Fünf', 'Ziel: Jenes'],
+  ]);
+});
+
+test('Roadmap-Liste: Zahlen und Liste gehen nie auseinander', () => {
+  const teile = ['- [ ] ', '- [x] ', '## [~] ', '| [X] ', '1.1', '1.2 ', '2.1a', '**', '~~', '\n', '\n', '\n## ', '```', '|', ' x ', '\r', '(', ')', '2026-12-28', '`'];
+  let z = 7;
+  for (let i = 0; i < 3000; i++) {
+    let t = '';
+    for (let k = 0; k < 25; k++) { z = (z * 1103515245 + 12345) % 2147483648; t += teile[Math.floor(z / 65536) % teile.length]; }
+    const l = a.roadmapListe(t), n = a.roadmap(t);
+    assert.deepEqual(l.zahlen, n, JSON.stringify(t));
+    assert.equal(l.punkte.length, n ? n.alle : 0);
+    if (n) for (const s of ['offen', 'arbeit', 'fertig']) assert.equal(l.punkte.filter((p) => p.stand === s).length, n[s]);
+  }
+  assert.deepEqual(a.roadmapListe('- [x] 1.1\n### 1.2 B'), { zahlen: null, punkte: [], gekuerzt: false });
+});
+
+test('Roadmap-Liste: Grenzen, und feindliche Texte dauern nicht', () => {
+  const viele = a.roadmapListe(Array.from({ length: 2500 }, (_, i) => `- [ ] 1.${i} x`).join('\n'));
+  assert.deepEqual([viele.zahlen.alle, viele.punkte.length, viele.gekuerzt], [2500, 2000, true]);
+  assert.ok(einer('- [ ] 1.1 x\n' + '  viel Text hier\n'.repeat(9000)).mehr.length <= 2000);
+  const beginn = Date.now(), n = 1024 * 1024;
+  for (const s of ['(', '**', '*', '_', '`', '[', '![', '](', '~~', '<!--', '\\|', '|', ' ', '. ', 'A. ', '((', '[a](', ' _a', '1.', '\u202e']) {
+    const viel = s.repeat(Math.floor(n / s.length));
+    for (const vor of ['- [x] 1.1 ', '- [x] 1.1 **', '| [x] 1.1 |', '# ', '- [x] 1.1 a\n  ']) a.roadmapListe(vor + viel);
+    a.roadmapListe(('- [x] 1.1 a\n  ' + s.repeat(200) + '\n').repeat(4000));
+  }
+  assert.ok(Date.now() - beginn < 8000, String(Date.now() - beginn));
+});
+
+test('Roadmap-Liste: eine lange Bemerkung hinter dem Namen der Phase entfällt', () => {
+  const p = liste(['## Phase 1: Kurz (heute)', '- [ ] 1.1 Eins', '## Phase 2: Lang (' + 'Wort '.repeat(30) + ')', '- [ ] 2.1 Zwei'].join('\n'));
+  assert.deepEqual(p.map((x) => x.phase), ['Phase 1: Kurz (heute)', 'Phase 2: Lang']);
+});

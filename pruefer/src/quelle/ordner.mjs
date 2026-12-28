@@ -1,7 +1,8 @@
-// Source "ordner": projects as folders below one root, read-only. Another source (GitHub) offers the same four functions:
+// Source "ordner": projects as folders below one root, read-only. Another source (GitHub) offers the same five functions:
 //   projekte()                      -> [name]
 //   dateien(projekt, auswahl)       -> { pfade, ausgelassen, voll }   paths relative to the project, with "/"
 //   lesen(projekt, pfad, max)       -> Buffer, or throws Lesefehler
+//   zustand(projekt, pfad)          -> { groesse, zeit } of an ordinary file, or null; a change of the file changes one of them
 //   eigentuemer(projekt)            -> account the repository belongs to, or null
 import { constants } from 'node:fs';
 import { lstat, open, readdir, readlink } from 'node:fs/promises';
@@ -91,6 +92,10 @@ export function ordnerQuelle(wurzel) {
     } finally { await datei?.close(); }
   }
 
+  async function zustand(projekt, pfad) {
+    try { const i = await lstat(join(wurzel, projekt, ...pfad.split('/'))); return i.isFile() ? { groesse: i.size, zeit: i.mtimeMs } : null; } catch { return null; }
+  }
+
   /** Only the account name from the address of "origin", so that the owner's own packages and images are never asked for. */
   async function eigentuemer(projekt) {
     try {
@@ -99,5 +104,5 @@ export function ordnerQuelle(wurzel) {
     } catch { return null; }
   }
 
-  return { projekte, dateien, lesen, eigentuemer };
+  return { projekte, dateien, lesen, zustand, eigentuemer };
 }

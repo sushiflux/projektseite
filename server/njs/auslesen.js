@@ -129,14 +129,109 @@ const TEILPHASE = /^[ \t]*(?:[-*+]|#{1,6}|\|)[ \t]*\[([ ~xX])\][ \t]*(?:\*\*|__)
 const OHNE_KASTEN = /^#{1,6}[ \t]+(?:\*\*|__)?(\d{1,3}\.\d{1,3}[a-zA-Z]?)(?![a-zA-Z0-9]|\.\d)/;
 const ZAUN = /^[ \t]*(`{3,}|~{3,})/;
 
+const PUNKTE = 2000, TITEL = 160, MEHR = 2000, MEHR_ALLE = 600000, ZEILE = 6000;
+const DATUM = /(\d{4})-(\d\d)-(\d\d)(?!\d)|(\d\d?)\.(\d\d?)\.(\d{4})(?!\d)/;
+
+function tag(m) {
+  if (!m) return null;
+  const [j, mo, t] = m[1] ? [m[1], m[2], m[3]] : [m[6], m[5].padStart(2, '0'), m[4].padStart(2, '0')];
+  return Number(mo) >= 1 && Number(mo) <= 12 && Number(t) >= 1 && Number(t) <= 31 ? j + '-' + mo + '-' + t : null;
+}
+
+/** Markdown of one line as plain text. What stands in `code` stays as it is; what is struck through is gone. */
+function reinerText(roh) {
+  const teile = roh.slice(0, ZEILE).split('`');
+  let aus = '';
+  teile.forEach((t, i) => {
+    if (i % 2 && i < teile.length - 1) { aus += t; return; }
+    aus += t.replace(/<!--.{0,2000}?-->/g, '').replace(/<br ?\/?>/gi, ' ').replace(/~~[^~]{0,2000}~~/g, '')
+      .replace(/!?\[([^[\]]{0,500})\]\([^()\s]{0,1000}\)/g, '$1').replace(/\*{1,3}/g, '').replace(/(^|[\s(„"])_{1,2}(?=\S)|(\S)_{1,2}(?=[\s).,:;!?“"]|$)/g, '$1$2').replace(/\\([|*_`[\]#~])/g, '$1');
+  });
+  return aus.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/ {2,}/g, ' ').trim();
+}
+
+/** Cells of a table row, without the empty ones at both ends. */
+const zellen = (zeile) => zeile.slice(0, ZEILE).trim().replace(/^\|/, '').replace(/\\\|/g, '\u0001').replace(/\|$/, '').split('|').map((z) => z.replace(/\u0001/g, '|').trim());
+
+const ZEICHENENDE = /^[\s.:)–—-]+/;
+/** Where the first sentence ends: not after "z. B.", "ca." or a number, and only before a new beginning. */
+function satzende(t) {
+  const muster = /[.!?](?=\s+["„»(*]?[A-ZÄÖÜ0-9])/g;
+  for (let m; (m = muster.exec(t));) if (m[0] !== '.' || !/(^|[\s(])([a-zäöü]|[A-ZÄÖÜ]|ca|bzw|usw|inkl|ggf|evtl|vgl|Nr|Abs|St|Dr|\d{1,3})$/.test(t.slice(Math.max(0, m.index - 8), m.index))) return m.index + 1;
+  return t.length;
+}
+
+/** Name, rest and date out of what stands behind the number. */
+function titelUnd(roh, fertig) {
+  let t = roh.slice(0, ZEILE), vorn = '', titel, rest;
+  // "**1.1 Name** more": the bold part began before the number
+  const fettOffen = /^(?:(?!\*\*).){1,400}?\*\*/.test(t) && (t.slice(0, 402).match(/\*\*/g) || []).length % 2 === 1 && !/^\s*\*\*/.test(t);
+  t = t.replace(/^(\*\*|__)/, '').replace(ZEICHENENDE, '');
+  let datum = null;
+  let klammer = null;
+  for (let k, i = 0; i < 3 && (k = /^\(([^()]{1,300})\)\s*/.exec(t)); i++) {
+    klammer = k;
+    t = t.slice(k[0].length).replace(ZEICHENENDE, '');
+    const m = DATUM.exec(k[1]);
+    if (!datum && m && m.index === 0) datum = tag(m);
+    if (!(m && m.index === 0 && m[0].length === k[1].length)) vorn += (vorn ? '; ' : '') + k[1];
+  }
+  if (!klammer) {
+    const m = DATUM.exec(t.slice(0, 12));
+    if (m && m.index === 0) { datum = tag(m); if (datum) t = t.slice(m[0].length).replace(ZEICHENENDE, ''); }
+  }
+  const fett = fettOffen && !klammer ? /^((?:(?!\*\*).){1,400})\*\*/.exec(t) : /^\*\*((?:(?!\*\*).){1,400})\*\*/.exec(t);
+  if (fett) { titel = reinerText(fett[1]); rest = reinerText(t.slice(fett[0].length)); }
+  else { const ganz = reinerText(t), e = satzende(ganz); titel = ganz.slice(0, e); rest = ganz.slice(e); }
+  // the date of completion is shown on its own
+  const am = /\s*\((\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4})\)\.?$/.exec(titel);
+  if (am) { titel = titel.slice(0, am.index); if (!datum) datum = tag(DATUM.exec(am[1])); }
+  if (titel.length > TITEL) {
+    const zeichen = titel.search(/[:;] /), doppelpunkt = zeichen >= 15 && zeichen < TITEL ? zeichen : -1, wort = titel.lastIndexOf(' ', TITEL - 1), ab = doppelpunkt > 0 ? doppelpunkt : wort > 40 ? wort : TITEL - 1;
+    rest = titel.slice(ab) + rest;
+    titel = titel.slice(0, ab) + (ab === doppelpunkt ? '' : '…');
+  }
+  // a bracket that only closes in the rest belongs there as a whole
+  const auf = titel.lastIndexOf('(');
+  if (auf > 0 && titel.indexOf(')', auf) < 0 && rest.includes(')')) { rest = titel.slice(auf) + rest; titel = titel.slice(0, auf); }
+  rest = rest.replace(/^[\s.:;–—-]+/, '');
+  // "(27.12.2026, Mockup 1)" behind the name of something finished
+  if (!datum && fertig) datum = erledigt(roh.slice(0, ZEILE)) || tag(DATUM.exec((/\((\d[\d.-]{7,9})(?=[,;)])/.exec(titel) || [])[1] || ''));
+  return { titel: titel.replace(/[.:;]$/, '').trim(), rest: [vorn && reinerText(vorn), rest].filter(Boolean).join('\n'), datum };
+}
+/** A date that says when something was done; "Fertig, wenn …" does not. */
+function erledigt(t) {
+  const m = /(?:erledigt|fertig|abgeschlossen|gebaut|umgesetzt)(?!,? wenn)(?: seit| am|:)?[ *(]{0,4}(\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4})/i.exec(t);
+  return m ? tag(DATUM.exec(m[1])) : null;
+}
+
+/** The phase stands under every entry: a long remark in brackets after its name is left out there. */
+function kurzePhase(text) {
+  const klammer = text.length > 80 ? text.indexOf(' (') : -1;
+  return klammer >= 5 ? text.slice(0, klammer).trim() : text;
+}
+
 /**
- * Sub-phases of a roadmap, only counted: { alle, offen, arbeit, fertig }, or null when there is none. Also null when a
- * heading names a sub-phase that has no box anywhere: half a count would look like a finished project.
+ * Sub-phases of a roadmap: { zahlen, punkte, gekuerzt }. Tile and page both come from here, so their numbers cannot differ.
+ * `zahlen` ({ alle, offen, arbeit, fertig }) is null when there is none, and also when a heading names a sub-phase that has no
+ * box anywhere: half a count would look like a finished project. The texts are only put together with `mitText`.
  */
-function roadmap(text) {
+function roadmapLesen(text, mitText) {
   const inhalt = String(text), gezaehlt = new Set(), ohne = new Set();
   const zahlen = { alle: 0, offen: 0, arbeit: 0, fertig: 0 };
-  let zaun = '';
+  let punkte = [], gekuerzt = false, menge = 0, ueberschriften = [], ersteUeberschrift = true, kopf = [], vorige = '';
+  let jetzt = null, zaun = ''; // jetzt: the sub-phase whose text is still being read
+  const fertigLesen = () => {
+    if (!jetzt) return;
+    let mehr = jetzt.zeilen.join('\n').trim();
+    if (mehr.length > MEHR) { const g = mehr.lastIndexOf(' ', MEHR - 1); mehr = mehr.slice(0, g > MEHR / 2 ? g : MEHR - 1) + '…'; }
+    if (menge + mehr.length > MEHR_ALLE) { gekuerzt = gekuerzt || mehr !== ''; mehr = ''; }
+    menge += mehr.length;
+    jetzt.punkt.mehr = mehr || null;
+    jetzt = null;
+  };
+  const dazu = (zeile) => { if (zeile && jetzt.laenge <= MEHR) { jetzt.zeilen.push(zeile); jetzt.laenge += zeile.length + 1; } };
+
   // one line at a time: splitting a large file into an array costs too much of the 64 MB
   for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von < inhalt.length; von = bis + 1) {
     bis = inhalt.indexOf('\n', von);
@@ -151,19 +246,60 @@ function roadmap(text) {
     // three backticks around a word within a line are no code block
     if (m && !(m[1][0] === '`' && zeile.indexOf('`', m[0].length) >= 0)) { zaun = m[1]; continue; }
     m = TEILPHASE.exec(zeile);
-    if (!m) {
-      m = OHNE_KASTEN.exec(zeile);
-      if (m) ohne.add(m[1]);
+    const ohneKasten = m ? null : OHNE_KASTEN.exec(zeile);
+    if (ohneKasten) ohne.add(ohneKasten[1]);
+    const neu = m && !gezaehlt.has(m[2]), stand = m && (m[1] === ' ' ? 'offen' : m[1] === '~' ? 'arbeit' : 'fertig');
+    if (neu) { gezaehlt.add(m[2]); zahlen.alle++; zahlen[stand]++; }
+    if (!mitText) continue;
+
+    const h = /^(#{1,6})[ \t]/.exec(zeile), ebene = h ? h[1].length : 0;
+    if (neu) {
+      fertigLesen();
+      const tabelle = /^[ \t]*\|/.test(zeile);
+      if (h) ueberschriften = ueberschriften.filter((u) => u.ebene < ebene);
+      const phase = ueberschriften.length ? kurzePhase(ueberschriften[ueberschriften.length - 1].text) : null;
+      if (punkte.length >= PUNKTE) { gekuerzt = true; continue; }
+      // "| [x] 1.1 | name | goal |" and "| [x] 1.1 name | goal |"
+      const dahinter = zeile.slice(m[0].length), eigene = /^[\s*_]*\|/.test(dahinter) ? 1 : 0;
+      const spalten = tabelle ? zellen(eigene ? dahinter.slice(dahinter.indexOf('|')) : dahinter) : null;
+      const t = titelUnd(spalten ? spalten[0] : zeile.slice(m[0].length), stand === 'fertig');
+      const zeilen = t.rest ? [t.rest] : [];
+      if (spalten) {
+        for (let i = 1; i < spalten.length; i++) { const w = reinerText(spalten[i]); if (w) zeilen.push((kopf[i + eigene] ? kopf[i + eigene] + ': ' : '') + w); }
+        if (!t.datum && stand === 'fertig') t.datum = erledigt(spalten.slice(1).join(' | '));
+      }
+      const punkt = { nummer: m[2], stand, phase, titel: t.titel || 'Unterphase ' + m[2], mehr: null, datum: t.datum };
+      punkte.push(punkt);
+      jetzt = { punkt, zeilen, laenge: zeilen.join('\n').length, einzug: tabelle ? -1 : h ? 0 : /^[ \t]*/.exec(zeile)[0].length, ueberschrift: !!h };
+      if (tabelle) fertigLesen();
       continue;
     }
-    if (gezaehlt.has(m[2])) continue;
-    gezaehlt.add(m[2]);
-    zahlen.alle++;
-    zahlen[m[1] === ' ' ? 'offen' : m[1] === '~' ? 'arbeit' : 'fertig']++;
+    if (h) {
+      fertigLesen();
+      const name = reinerText(zeile.slice(ebene, ZEILE).trim().replace(/[ \t]#+[ \t]*$/, '')).replace(/^\[[ ~xX]\]\s*/, '').slice(0, 200);
+      ueberschriften = ueberschriften.filter((u) => u.ebene < ebene);
+      // the title of the file is no phase
+      if (!(ersteUeberschrift && ebene === 1) && name) ueberschriften.push({ ebene, text: name });
+      ersteUeberschrift = false;
+      continue;
+    }
+    if (/^[ \t]*\|/.test(zeile) && /^[\s|:-]+$/.test(zeile.slice(0, ZEILE)) && zeile.includes('-')) kopf = zellen(vorige).map(reinerText);
+    vorige = /^[ \t]*\|/.test(zeile) ? zeile : '';
+    if (!jetzt || !zeile.trim()) continue;
+    // struck through, or the same number once more: only the second belongs to this one
+    const kasten = /^[ \t]*(?:[-*+]|\|)[ \t]*\[[ ~xX]\][ \t]*(?:\*\*|__)?~~/.test(zeile);
+    if (kasten || (m && m[2] !== jetzt.punkt.nummer) || (!jetzt.ueberschrift && /^[ \t]*/.exec(zeile)[0].length <= jetzt.einzug)) { fertigLesen(); continue; }
+    const punktzeile = /^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(?:\[([ ~xX])\][ \t]+)?/.exec(zeile);
+    if (!jetzt.punkt.datum && jetzt.punkt.stand === 'fertig' && m) jetzt.punkt.datum = erledigt(zeile.slice(0, ZEILE));
+    const inhaltDerZeile = reinerText(punktzeile ? zeile.slice(punktzeile[0].length) : zeile.replace(/^[ \t]*>?[ \t]*/, ''));
+    if (inhaltDerZeile && !/^[-|:\s]+$/.test(inhaltDerZeile)) dazu((punktzeile ? (punktzeile[1] === 'x' || punktzeile[1] === 'X' ? '✓ ' : punktzeile[1] ? '○ ' : '• ') : '') + inhaltDerZeile);
   }
-  for (const nummer of ohne) if (!gezaehlt.has(nummer)) return null;
-  return zahlen.alle ? zahlen : null;
+  fertigLesen();
+  if (!zahlen.alle || [...ohne].some((nummer) => !gezaehlt.has(nummer))) return { zahlen: null, punkte: [], gekuerzt: false };
+  return { zahlen, punkte, gekuerzt };
 }
+const roadmap = (text) => roadmapLesen(text, false).zahlen;
+const roadmapListe = (text) => roadmapLesen(text, true);
 
 const ganz = (n, von, bis) => typeof n === 'number' && Number.isInteger(n) && n >= von && n <= bis;
 
@@ -189,4 +325,4 @@ function teile(rest) {
   return namen;
 }
 
-export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, bilder, roadmap, anmeldung, teile };
+export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, bilder, roadmap, roadmapListe, anmeldung, teile };

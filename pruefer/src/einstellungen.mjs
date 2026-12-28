@@ -10,7 +10,7 @@ export const GRENZEN = {
   pfadLaenge: 250,
   scanMs: 5 * MINUTE, imageMs: 5 * MINUTE, datenbankMs: 20 * MINUTE, werkzeugAusgabe: 200 * MB,
   // what ends up in the result file; the web server refuses a larger one
-  funde: 400, meldungen: 60, orte: 30, luecken: 25, text: 300,
+  funde: 400, geheimnisse: 200, lizenzen: 200, meldungen: 60, orte: 30, luecken: 25, text: 300,
 };
 
 export const ZEITEN = {
@@ -30,6 +30,11 @@ export const ADRESSEN = {
   ende: 'https://endoflife.date/api',
   npm: 'https://registry.npmjs.org',
   nuget: 'https://azuresearch-usnc.nuget.org/query',
+  nugetLizenz: 'https://api.nuget.org/v3/registration5-gz-semver2',
+  maven: 'https://repo1.maven.org/maven2',
+  mavenGoogle: 'https://dl.google.com/dl/android/maven2',
+  bsi: 'https://wid.cert-bund.de/content/public/securityAdvisory',
+  bsiFrei: 'https://wid.cert-bund.de/.well-known/csaf/white/index.txt',
   pypi: 'https://pypi.org/pypi',
   go: 'https://proxy.golang.org',
   registry: { 'docker.io': 'https://registry-1.docker.io', 'ghcr.io': 'https://ghcr.io', 'mcr.microsoft.com': 'https://mcr.microsoft.com', 'quay.io': 'https://quay.io' },
@@ -37,13 +42,13 @@ export const ADRESSEN = {
 };
 
 // Fewest entries a downloaded database must have. The real ones hold far more; an emptied one must not pass as "nothing found".
-export const MINDESTENS = { npm: 50_000, NuGet: 500, Go: 1000, PyPI: 5000, 'crates.io': 500, Packagist: 1000, RubyGems: 300, Maven: 1000, Pub: 3, Hex: 10, kev: 1000, epss: 100_000, trivyBytes: 100 * MB };
+export const MINDESTENS = { npm: 50_000, NuGet: 500, Go: 1000, PyPI: 5000, 'crates.io': 500, Packagist: 1000, RubyGems: 300, Maven: 1000, Pub: 3, Hex: 10, GIT: 50_000, bsi: 10_000, kev: 1000, epss: 100_000, trivyBytes: 100 * MB };
 
 /** Settings of this process. PRUEFER_TEST names a JSON file with other addresses and minimums, for the tests only. */
 export function einstellungen(env = process.env) {
   const e = {
     projekte: env.PRUEFER_PROJEKTE || '/projekte', ergebnis: env.PRUEFER_ERGEBNIS || '/ergebnis', datenbank: env.PRUEFER_DATENBANK || '/datenbank',
-    port: Number(env.PRUEFER_PORT || 8080), osv: env.PRUEFER_OSV || 'osv-scanner', trivy: env.PRUEFER_TRIVY || 'trivy',
+    port: Number(env.PRUEFER_PORT || 8080), osv: env.PRUEFER_OSV || 'osv-scanner', trivy: env.PRUEFER_TRIVY || 'trivy', gitleaks: env.PRUEFER_GITLEAKS || 'gitleaks',
     adressen: ADRESSEN, mindestens: MINDESTENS, zeiten: ZEITEN,
   };
   if (env.PRUEFER_TEST) {

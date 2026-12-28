@@ -74,7 +74,9 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         const r = (sel ? t.querySelector(sel) : t).getBoundingClientRect();
         return [[0.5, 0.5], [0.05, 0.1], [0.95, 0.9]].map(([x, y]) => document.elementFromPoint(r.x + r.width * x, r.y + r.height * y).closest('a')?.getAttribute('href'));
       }, selector);
-      assert.deepEqual(await under('[data-row="roadmap"]'), ['/sternwarte/', '/sternwarte/', '/sternwarte/']);
+      assert.deepEqual(await under('[data-row="roadmap"]'), Array(3).fill('/sternwarte/roadmap/'));
+      // the free space around name and rows belongs to the project
+      assert.deepEqual(await under('a.name .sign'), Array(3).fill('/sternwarte/'));
       assert.deepEqual(await under('[data-row="mockups"]'), Array(3).fill('/sternwarte/mockups/'));
       assert.deepEqual(await under('[data-row="changelog"]'), Array(3).fill('/sternwarte/changelog/'));
       assert.deepEqual(await under('[data-row="sicherheit"]'), Array(3).fill('/sternwarte/sicherheit/'));
@@ -83,8 +85,8 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
 
       // hover marks the whole tile
       const calm = await tile.evaluate((t) => getComputedStyle(t).boxShadow);
-      const roadmap = tile.locator('[data-row="roadmap"]');
-      const box = await roadmap.boundingBox();
+      // free space of the tile: the sign beside the name, not one of the rows
+      const box = await tile.locator('a.name .sign').boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.waitForFunction((was) => [...document.querySelectorAll('.tiles .tile:hover')].some((t) => getComputedStyle(t).boxShadow !== was), calm);
 

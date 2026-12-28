@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { gruppeVon, meldungenVon, quelleVon, sortiert, zahlen, fund, kurz } from '../../pruefer/src/funde.mjs';
-import { laufzeitVonDotnet, laufzeitVonImage, unterstuetzung } from '../../pruefer/src/neueste.mjs';
+import { laufzeitVonDotnet, laufzeitVonImage, laufzeitVonNpm, unterstuetzung } from '../../pruefer/src/neueste.mjs';
 import { image } from '../../pruefer/src/lesen/docker.mjs';
 import { zaehlt } from '../../pruefer/src/projekt.mjs';
 import { neuererTag } from '../../pruefer/src/registry.mjs';
@@ -86,5 +86,7 @@ test('Laufzeiten und ihr Ende', async () => {
   const tag = (n) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
   const frage = unterstuetzung({ e: { adressen: { ende: '' }, zeiten: { bald: 90 * 86400_000 } }, netz: { json: async () => [{ cycle: '12', eol: tag(700), lts: false }, { cycle: '11', eol: tag(600), lts: true }, { cycle: '10', eol: tag(89) }, { cycle: '9', eol: tag(-1) }, { cycle: '8', eol: true }, { cycle: '7', eol: false }] } });
   const s = async (version) => { const r = await frage({ produkt: 'x', version }); return r && [r.version, r.faellig, r.ziel]; };
-  assert.deepEqual([await s('12.0'), await s('10.0.5'), await s('9'), await s('8'), await s('7'), await s('3')], [['12', false, '11'], ['10', true, '11'], ['9', true, '11'], ['8', true, '11'], ['7', false, '11'], null]);
+  assert.deepEqual([await s('12.0'), await s('10.0.5'), await s('9'), await s('8'), await s('7'), await s('3')], [['12', false, null], ['10', true, '11'], ['9', true, '11'], ['8', true, '11'], ['7', false, '11'], null], 'nie zu einer älteren');
+  const el = laufzeitVonNpm('electron', '10.3.1');
+  assert.deepEqual([(await frage(el)).faellig, (await frage({ ...el, version: '9.1.0' })).faellig, laufzeitVonNpm('electron-builder', '1.0.0')], [false, true, null], 'Electron erst einen Monat vorher');
 });

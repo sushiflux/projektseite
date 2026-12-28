@@ -1,6 +1,6 @@
 // Headless checks of everything security: the fourth row, the head, the check button, the security page of a project
 // and the page across all projects. Runs as part of check.mjs, which hands over its helpers.
-import { sampleProjects, sampleSecurity, urgentSecurity, securityOf, checked, finding, report, ago } from './mock.mjs';
+import { sampleProjects, sampleSecurity, urgentSecurity, securityOf, checked, finding, report, ago, key, secrets, licence, licences, bsi } from './mock.mjs';
 
 const clone = (data) => structuredClone(data);
 const later = (data) => ({ ...data, letzte: ago(0), pruefer: 'bereit' });
@@ -465,6 +465,212 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(t);
     });
 
+    const withKeys = () => {
+      const data = urgentSecurity();
+      data.projekte.Apfelkiste = checked([finding('dringend', 'foto-kit'), finding('luecke', 'zip-lesen'), finding('update', 'React')], {
+        geheimnisse: secrets([
+          key('server/src/einstellungen.js'), key('server/src/einstellungen.js', { zeile: 40 }), key('server/src/einstellungen.js', { art: 'Privater Schlüssel', zeile: 7, sicher: false }),
+          key('tools/altes-skript.ps1', { art: 'Passwort in einer Adresse', zeile: 3, sicher: false }),
+        ]),
+      });
+      return data;
+    };
+
+    test('keys in the code: a card per file, what to do, the value never shown, and the tile counts the same', async () => {
+      const t = await openPage({ security: withKeys() }, '/');
+      const { page } = t;
+      const tile = (await rows(page)).Apfelkiste;
+      assert.deepEqual(tile.words, ['2 dringend', '2 Lücken', '1 Update']);
+      assert.match(await page.locator('.todo[data-kind="sicherheit"]').first().textContent(), /2 dringend/);
+
+      await t.v.go('/apfelkiste/sicherheit/');
+      await ready(page);
+      assert.deepEqual(await page.$$eval('.counts .ct', (els) => els.map((e) => e.textContent)), ['2dringend', '2Lücken', '0Support endet', '1Update']);
+      // keys come first within their group
+      assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['server/src/einstellungen.js', 'foto-kit', 'tools/altes-skript.ps1', 'zip-lesen']);
+      assert.equal(await page.locator('.cards .card').count(), 4);
+      const sure = page.locator('.card.secret').first(), maybe = page.locator('.card.secret').nth(1);
+      assert.match(await sure.getAttribute('class'), /t-dringend/);
+      assert.match(await maybe.getAttribute('class'), /t-luecke/);
+      assert.equal(await sure.locator('.ch').textContent(), 'DringendSchlüssel im Code');
+      assert.deepEqual(await sure.locator('.sk').allTextContents(), ['GitHub-Token Zeilen 12 und 40', 'Privater Schlüssel Zeile 7']);
+      assert.equal(await sure.locator('.do').textContent(), 'Schlüssel beim Anbieter sperren und neu erzeugen, dann aus dem Code nehmen. Löschen allein reicht nicht, er bleibt im Git-Verlauf.');
+      assert.match(await maybe.locator('.pl').textContent(), /^Verdacht:/);
+      assert.match(await maybe.locator('.do').textContent(), /^Nachsehen, ob es ein echter Schlüssel ist\. .*Löschen allein reicht nicht/);
+      for (const card of [sure, maybe]) assert.equal(await card.locator('.used').textContent(), 'Der Wert selbst wird absichtlich nicht angezeigt.');
+      await inspect(page, 'keys in the code');
+
+      await t.v.go('/sicherheit/');
+      await ready(page);
+      const titles = await page.locator('.cross h2').allTextContents();
+      assert.deepEqual(titles.slice(0, 2), ['server/src/einstellungen.js', 'foto-kit']);
+      const row = page.locator('.xr.secret').first();
+      assert.equal(await row.locator('.xh p').textContent(), 'Schlüssel im Code');
+      assert.equal(await row.locator('.xh small').textContent(), 'GitHub-Token, Privater Schlüssel');
+      assert.equal(await row.locator('.pchip').textContent(), 'ApfelkisteZeilen 7, 12 und 40');
+      assert.equal(await row.locator('.pchip').getAttribute('href'), '/apfelkiste/sicherheit/');
+      assert.equal(await page.locator('.xr.secret').nth(1).locator('.xh p').textContent(), 'Schlüssel im Code, Verdacht');
+      await inspect(page, 'keys on the page across all projects');
+      await page.click('.filter a:has-text("Dringend")');
+      assert.equal(await page.locator('.xr.secret').count(), 1);
+      await page.click('.filter a:has-text("Lücken")');
+      assert.deepEqual(await page.locator('.xr.secret h2').allTextContents(), ['tools/altes-skript.ps1']);
+      await page.click('.filter a:has-text("Updates")');
+      assert.equal(await page.locator('.xr.secret').count(), 0);
+      await finish(t);
+    });
+
+    test('keys alone, without packages, with a failed search and in an older result', async () => {
+      const security = securityOf({
+        // nothing but a key, in a project without package list and image
+        Apfelkiste: checked([], { stand: 'nichts', umfang: { pakete: 0, images: 0 }, geheimnisse: secrets([key('start.ps1')]) }),
+        'Müller': checked([], { geheimnisse: secrets([], 'fehler') }),
+        Sternwarte: checked([], { geheimnisse: secrets([], 'nichts') }),
+        Zeitwerk: checked([], { geheimnisse: secrets([]) }),
+        // an older result knows none of this
+        'Bergblick-Verwaltungsportal': checked(),
+      });
+      const t = await openPage({ security }, '/');
+      const { page } = t;
+      const tiles = await rows(page);
+      assert.deepEqual(tiles.Apfelkiste.words, ['1 dringend']);
+      assert.deepEqual(tiles['Müller'].words, ['Nichts gefunden']);
+      assert.equal(tiles['Müller'].note, 'teils ungeprüft');
+      assert.deepEqual(tiles.Zeitwerk.words, ['Alles gut, nichts gefunden']);
+      assert.deepEqual(tiles['Bergblick-Verwaltungsportal'].words, ['Alles gut, nichts gefunden']);
+      const at = async (path) => { await t.v.go(path); await ready(page); };
+      await at('/apfelkiste/sicherheit/');
+      assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['start.ps1']);
+      assert.equal(await page.locator('.sstate').count(), 0);
+      await at('/m%C3%BCller/sicherheit/');
+      assert.match(await page.textContent('.gaps'), /Schlüssel im Code: Die Suche ist gescheitert\./);
+      assert.doesNotMatch(await page.textContent('main'), /Alles gut|kein Schlüssel im Code/);
+      await at('/sternwarte/sicherheit/');
+      assert.match(await page.textContent('.hints'), /nicht gesucht: Der Ordner ist kein Git-Projekt/);
+      assert.doesNotMatch(await page.textContent('.sstate'), /Schlüssel/);
+      await at('/zeitwerk/sicherheit/');
+      assert.match(await page.textContent('.sstate'), /kein Schlüssel im Code\./);
+      await at('/bergblick-verwaltungsportal/sicherheit/');
+      assert.doesNotMatch(await page.textContent('main'), /Schlüssel|Lizenz|BSI/);
+      assert.equal(await page.locator('.lic, .bsi, .gaps').count(), 0);
+      await finish(t);
+    });
+
+    test('the warning of the BSI: inside the message, the link built from the number only', async () => {
+      const security = securityOf({ Apfelkiste: checked([
+        finding('luecke', 'zip-lesen', { meldungen: [report({ bsi: bsi() })] }),
+        finding('luecke', 'foto-kit', { meldungen: [report({ id: 'A', stufe: 'kritisch' }), report({ id: 'B', stufe: 'mittel', bsi: bsi({ id: 'WID-SEC-2026-77', titel: 'Zweite Warnung' }) })] }),
+        ...['javascript:alert(1)', 'WID-SEC-2026-1&x=1', 'wid-sec-2026-1', 'WID-SEC-26-1', '', 'WID-SEC-2026-1234567'].map((id, i) => finding('luecke', 'x' + i, { meldungen: [report({ id: 'C' + i, bsi: bsi({ id, titel: '<img src=x>' }) })] })),
+      ]) });
+      const t = await openPage({ security }, '/apfelkiste/sicherheit/');
+      const { page } = t;
+      const card = (name) => page.locator('.card', { has: page.locator('h2', { hasText: name }) });
+      const link = card('zip-lesen').locator('.rep a.bsi');
+      assert.equal(await link.textContent(), 'BSI warnt: Beispielbibliothek: Schwachstelle ermöglicht Codeausführung');
+      assert.equal(await link.getAttribute('href'), 'https://wid.cert-bund.de/portal/wid/securityadvisory?name=WID-SEC-2026-1234');
+      assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.ok((await link.boundingBox()).height >= 48);
+      await card('foto-kit').locator('.reps summary').click();
+      assert.equal(await card('foto-kit').locator('.scroll a.bsi').getAttribute('href'), 'https://wid.cert-bund.de/portal/wid/securityadvisory?name=WID-SEC-2026-77');
+      // a number that does not look right never becomes a link
+      assert.equal(await page.locator('a.bsi').count(), 2);
+      assert.equal(await page.locator('p.bsi').count(), 6);
+      assert.equal(await page.locator('main img').count(), 0);
+      await inspect(page, 'BSI warnings');
+      await finish(t);
+    });
+
+    test('licences: at the bottom of the project page, honest in every state, never in the tile', async () => {
+      const funde = [licence('pdf-bauer'), licence('karten-dienst', { lizenz: 'AGPL-3.0-only', art: 'nuget' }), licence('altlib', { lizenz: null, grund: 'unbekannt', art: 'cpp', dev: true }),
+        licence('jar-teil', { lizenz: 'Eigene Lizenz von Beispiel', grund: 'eigene', art: 'java' }),
+        ...Array.from({ length: 30 }, (x, i) => licence('viel-' + String(i).padStart(2, '0'), { grund: 'unbekannt', lizenz: null, art: 'go' }))];
+      const security = securityOf({
+        Apfelkiste: checked([finding('luecke', 'zip-lesen', { art: 'java' }), finding('update', 'fmt', { art: 'cpp' })], { lizenzen: licences(funde, 'teils') }),
+        Sternwarte: checked([], { lizenzen: licences([]) }),
+        Zeitwerk: checked([], { lizenzen: licences([], 'fehler', 0) }),
+        'Müller': checked([], { lizenzen: licences([], 'nichts', 0) }),
+        Nordlicht: checked([], { lizenzen: licences([], 'teils', 1) }),
+      });
+      const t = await openPage({ security }, '/');
+      const { page } = t;
+      assert.doesNotMatch(await page.textContent('.tiles'), /Lizenz/);
+      assert.deepEqual((await rows(page)).Sternwarte.words, ['Alles gut, nichts gefunden']);
+      const at = async (path) => { await t.v.go(path); await ready(page); };
+      await at('/apfelkiste/sicherheit/');
+      assert.equal(await page.locator('.card .ch small').textContent(), 'Java-Paket');
+      assert.match(await page.textContent('.uplist .um'), /^C\+\+-Bibliothek/);
+      assert.equal(await page.textContent('.lic .uptop p'), 'Nur ein Teil ließ sich prüfen: 512 Pakete angesehen, bei 34 lohnt ein Blick.');
+      assert.match(await page.textContent('.law'), /Einschätzung, keine Rechtsberatung\./);
+      assert.deepEqual(await page.locator('.lgroup h3').allTextContents(), ['Starkes Copyleft (2)', 'Eigene Bedingungen (1)', 'Lizenz unbekannt (31)']);
+      assert.equal(await page.locator('.lrow').count(), 34);
+      assert.equal(await page.locator('.lrow:visible').count(), 27);
+      const row = (name) => page.locator('.lrow', { has: page.locator('h4', { hasText: name }) });
+      assert.equal(await row('karten-dienst').locator('.um').textContent(), 'AGPL-3.0-only · NuGet-Paket');
+      await page.locator('.lgroup summary').click();
+      assert.equal(await row('altlib').locator('.um').textContent(), 'keine Angabe · C++-Bibliothek · nur beim Entwickeln benutzt');
+      assert.equal(await row('jar-teil').locator('.um').textContent(), 'Eigene Lizenz von Beispiel · Java-Paket');
+      // the section is the last thing on the page
+      assert.ok((await page.locator('.lic').boundingBox()).y > (await page.locator('.ups').boundingBox()).y);
+      await refresh(page);
+      assert.equal(await row('altlib').isVisible(), true);
+      await inspect(page, 'licences');
+      for (const [path, text] of [['/sternwarte', '512 Pakete angesehen, nichts fällt beim Weitergeben auf.'], ['/zeitwerk', 'Die Lizenzen konnten nicht geprüft werden.'],
+        ['/m%C3%BCller', 'Keine Paketliste, also keine Lizenzen zu prüfen.'], ['/nordlicht', 'Nur ein Teil ließ sich prüfen: 1 Paket angesehen, bei diesen ist nichts aufgefallen.']]) {
+        await at(path + '/sicherheit/');
+        assert.equal(await page.textContent('.lic .uptop p'), text);
+        assert.ok((await page.locator('.lic').boundingBox()).y > (await page.locator('.sstate').boundingBox()).y);
+      }
+      await at('/sicherheit/');
+      assert.doesNotMatch(await page.textContent('main'), /Lizenz/);
+      await finish(t);
+    });
+
+    test('keys, warnings and licences from outside stay text', async () => {
+      const bad = '<img src=x onerror="document.title=\'broken\'"><script>document.title="broken"</script>';
+      const security = securityOf({ Apfelkiste: checked([finding('luecke', 'zip-lesen', { meldungen: [report({ bsi: bsi({ id: bad, titel: bad, stufe: bad }) })] })], {
+        geheimnisse: secrets([key(bad, { art: bad, zeile: bad }), key('__proto__', { art: 'constructor', sicher: 'ja' })]),
+        lizenzen: licences([licence(bad, { art: bad, version: bad, lizenz: bad, grund: bad })]),
+      }) });
+      const t = await openPage({ security }, '/apfelkiste/sicherheit/', { width: 390 });
+      const { page } = t;
+      for (const path of ['/apfelkiste/sicherheit/', '/sicherheit/']) {
+        await t.v.go(path);
+        await ready(page);
+        await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
+        assert.equal(await page.locator('main img, main script, a.bsi').count(), 0, path);
+        assert.doesNotMatch(await page.title(), /broken/, path);
+        assert.match(await page.textContent('main'), /<img src=x onerror=/);
+        await inspect(page, 'foreign keys ' + path);
+      }
+      await finish(t);
+    });
+
+    for (const [width, mode] of [[390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark'], [1920, 'light'], [1920, 'dark']]) {
+      test(`keys, warnings and licences look right and nothing moves, ${width} px ${mode}`, async () => {
+        const security = withKeys();
+        const apple = security.projekte.Apfelkiste;
+        apple.funde[0].meldungen = [report({ bsi: bsi() })];
+        apple.geheimnisse.funde.push(key('sehr/tief/verschachtelter/ordner/mit-einem-wirklich-sehr-langen-dateinamen-ohne-trennstellen.config.json', { art: 'Schlüssel für einen Cloud-Speicher', sicher: false }));
+        apple.zahlen.luecke++;
+        apple.lizenzen = licences([licence('pdf-bauer'), licence('@ein-sehr-langer-bereich/mit-einem-noch-viel-laengeren-paketnamen-fuer-schmale-fenster', { grund: 'unbekannt', lizenz: null })]);
+        const t = await openPage({ security }, '/apfelkiste/sicherheit/', { width, mode });
+        const { page } = t;
+        await inspect(page, `${width} ${mode} keys and licences`);
+        await shot(page, `${width}-${mode}-keys`);
+        const calm = await boxes(page, '.cards .card, .lic');
+        t.mock.state.security = { ...t.mock.state.security, pruefer: 'laeuft' };
+        await refresh(page);
+        await page.waitForSelector('.chk .when.going');
+        assert.deepEqual(await boxes(page, '.cards .card, .lic'), calm, 'moved when a check started');
+        await t.v.go('/sicherheit/');
+        await ready(page);
+        await inspect(page, `${width} ${mode} keys on all findings`);
+        await shot(page, `${width}-${mode}-keys-all`);
+        await finish(t);
+      });
+    }
+
     test('text from outside stays text, and only https becomes a link', async () => {
       const bad = '<img src=x onerror="document.title=\'broken\'"><script>document.title="broken"</script>';
       const sources = ['javascript:document.title="broken"', 'JAVASCRIPT://https://x', 'data:text/html,x', 'http://example.org/x', '//example.org/x', 'https://name:secret@example.org/x', 'https://', ' https://example.org/x', 42];
@@ -637,6 +843,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const row = page.locator('main .area-sicherheit');
       assert.equal(await row.getAttribute('href'), '/apfelkiste/sicherheit/');
       assert.deepEqual(await row.locator('.w').allTextContents(), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      // it stands above mockups, changelog and roadmap
+      assert.ok((await row.boundingBox()).y + (await row.boundingBox()).height < (await page.locator('.trio').boundingBox()).y);
       await row.click();
       await ready(page);
       assert.equal(new URL(page.url()).pathname, '/apfelkiste/sicherheit/');

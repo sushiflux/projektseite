@@ -5,8 +5,8 @@ function teile(v) {
   if (!m) return { zahlen: [], rest: s };
   return { zahlen: m[1].split('.').map(Number), rest: m[2].replace(/^[-._]/, '') };
 }
-// "post" and "sp" come after the release, everything else before it
-const NACH = /^(post|sp|r\d|final|ga)/i;
+// "post" and "sp" come after the release, "jre" and "android" name the same one for a platform, everything else comes before it
+const NACH = /^(post|sp|r\d|final|ga|jre|android|release)/i;
 
 export const istVorab = (v) => { const { zahlen, rest } = teile(v); return !zahlen.length || (rest !== '' && !NACH.test(rest)); };
 

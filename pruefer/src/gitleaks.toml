@@ -1,0 +1,3 @@
+# Rules of Gitleaks itself. Settings inside a project are never used, otherwise it could hide something without a word.
+[extend]
+useDefault = true

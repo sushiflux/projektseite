@@ -16,8 +16,7 @@ export class Netzfehler extends Error {
 }
 
 export function netz({ ordner, zeiten, adressen }) {
-  const erlaubt = new Set([adressen.osv, adressen.kev, adressen.epss, adressen.ende, adressen.npm, adressen.nuget, adressen.pypi, adressen.go,
-    ...Object.values(adressen.registry), ...Object.values(adressen.anmeldung)].map((a) => new URL(a).origin));
+  const erlaubt = new Set(Object.values(adressen).flatMap((a) => (typeof a === 'string' ? [a] : Object.values(a))).map((a) => new URL(a).origin));
   let frei = GLEICHZEITIG;
   const schlange = [];
   const platz = () => (frei > 0 ? (frei--, Promise.resolve()) : new Promise((ok) => schlange.push(ok)));
@@ -72,9 +71,9 @@ export function netz({ ordner, zeiten, adressen }) {
   /**
    * JSON of a public address, or null when the source says there is no such thing (404). Kept on disk: a fresh copy is used
    * without asking, an older one is asked for with its ETag, and it still counts for a while when the source is down.
-   * `kuerze` keeps only what is needed of a large answer.
+   * `kuerze` keeps only what is needed of a large answer, `lies` reads one that is not JSON.
    */
-  async function json(adresse, { frisch = zeiten.frischNeueste, kopf = {}, kuerze = (x) => x } = {}) {
+  async function json(adresse, { frisch = zeiten.frischNeueste, kopf = {}, kuerze = (x) => x, lies = JSON.parse } = {}) {
     const datei = kopie(adresse), alt = await liesJson(datei), alter = alt ? Date.now() - alt.geholt : Infinity;
     if (alter >= 0 && alter < frisch) return alt.wert;
     try {
@@ -83,7 +82,7 @@ export function netz({ ordner, zeiten, adressen }) {
         if (a.status === 304 && alt) { await a.body?.cancel(); wert = alt.wert; }
         else if (a.status === 404 || a.status === 410) { await a.body?.cancel(); wert = null; }
         else if (!a.ok) { await a.body?.cancel(); throw new Netzfehler('Status ' + a.status, a.status); }
-        else try { wert = kuerze(JSON.parse((await inhalt(a)).toString('utf8'))); } catch (fehler) { throw fehler instanceof Netzfehler ? fehler : new Netzfehler('Antwort nicht lesbar'); }
+        else try { wert = kuerze(lies((await inhalt(a)).toString('utf8'))); } catch (fehler) { throw fehler instanceof Netzfehler ? fehler : new Netzfehler('Antwort nicht lesbar'); }
         await schreibe(datei, JSON.stringify({ geholt: Date.now(), etag: a.headers.get('etag') ?? alt?.etag ?? null, wert }));
         return wert;
       }, { kopf: alt?.etag ? { ...kopf, 'If-None-Match': alt.etag } : kopf });

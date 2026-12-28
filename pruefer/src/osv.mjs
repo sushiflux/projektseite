@@ -6,6 +6,7 @@ import { liesJson, schreibe } from './ablage.mjs';
 import { MITGELIEFERT } from './auswahl.mjs';
 import { GRENZEN, Klartext } from './einstellungen.mjs';
 import { starte } from './prozess.mjs';
+import { zipSchreiben } from './zip.mjs';
 
 /** Number of entries of a zip file, from its last block; 0 when the file is cut off or no zip file. */
 export async function zipEintraege(pfad) {
@@ -28,7 +29,7 @@ export function osv({ e, netz, melde }) {
   const wurzel = join(e.datenbank, 'osv'), stand = new Map();
 
   /** Makes the database of one ecosystem usable; { alter } in ms. Throws when there is no whole, recent one. */
-  async function datenbank(oeko) {
+  async function datenbank(oeko, frisch = e.zeiten.frisch) {
     if (stand.has(oeko)) return stand.get(oeko);
     const ordner = join(wurzel, 'osv-scalibr', oeko), ziel = join(ordner, 'all.zip'), zettel = join(ordner, 'stand.json');
     const mindestens = e.mindestens[oeko] ?? 1;
@@ -37,7 +38,7 @@ export function osv({ e, netz, melde }) {
     const ganz = async (datei, groesse) => { const info = await stat(datei).catch(() => null); return !!info && (groesse === undefined || info.size === groesse) && (await zipEintraege(datei)) >= mindestens; };
     const brauchbar = !!alt && (await ganz(ziel, alt.groesse));
     if (alt && !brauchbar) melde(`Die Datenbank ${oeko} ist beschädigt und wird neu geladen.`);
-    if (!brauchbar || Date.now() - alt.geprueft >= e.zeiten.frisch || alt.geprueft > Date.now()) {
+    if (!brauchbar || Date.now() - alt.geprueft >= frisch || alt.geprueft > Date.now()) {
       const neu = join(ordner, 'neu.zip');
       try {
         const a = await netz.datei(e.adressen.osv + '/' + encodeURIComponent(oeko) + '/all.zip', neu, { etag: brauchbar ? alt.etag : null, max: 2 ** 31, frist: GRENZEN.datenbankMs });
@@ -59,12 +60,12 @@ export function osv({ e, netz, melde }) {
     return ergebnis;
   }
 
-  async function scanne(ordner, dateien, liste) {
+  async function scanne(ordner, dateien, liste, woher = wurzel) {
     const aus = join(ordner, 'ergebnis.json');
     await rm(aus, { force: true });
     const a = await starte(e.osv, ['scan', 'source', '--offline', '--no-resolve', '--no-call-analysis', 'all', '--all-packages', '--format', 'json', '--output-file', aus,
       ...dateien.flatMap((d) => ['--lockfile', d.ort]), ...(liste ? ['--lockfile', 'osv-scanner:' + liste] : [])],
-    { ms: GRENZEN.scanMs, env: { OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: wurzel, TMPDIR: ordner, HOME: ordner } });
+    { ms: GRENZEN.scanMs, env: { OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY: woher, TMPDIR: ordner, HOME: ordner } });
     // 0 nothing found, 1 something found, 128 no packages. Everything else is a failure, even though a result is printed then too.
     if (a.code === 128) return [];
     if (a.code !== 0 && a.code !== 1) throw new Error('OSV-Scanner endete mit ' + a.code + ': ' + a.fehlertext.split('\n').at(-1));
@@ -126,5 +127,29 @@ export function osv({ e, netz, melde }) {
     } finally { await rm(ordner, { recursive: true, force: true }); }
   }
 
-  return { datenbank, pruefe, neuerLauf: () => stand.clear() };
+  /**
+   * Lets the scanner rate and group records already known to fit (its rating knows every CVSS version): for each list of records
+   * { gruppen, eintraege }. They are put into a small database of their own, under an invented package.
+   */
+  async function bewerte(listen) {
+    if (!listen.length) return [];
+    await mkdir(join(e.datenbank, 'tmp'), { recursive: true });
+    const ordner = await mkdtemp(join(e.datenbank, 'tmp', 'osv-'));
+    try {
+      const ort = join(ordner, 'db', 'osv-scalibr', 'npm'), dateien = {};
+      listen.forEach((l, i) => { for (const [n, x] of l.entries()) dateien[`${i}-${n}.json`] = JSON.stringify({ schema_version: '1.7.0', modified: '2000-01-01T00:00:00Z', ...x, affected: [{ package: { ecosystem: 'npm', name: 'nummer-' + i }, versions: ['1.0.0'] }] }); });
+      await mkdir(ort, { recursive: true });
+      await writeFile(join(ort, 'all.zip'), zipSchreiben(dateien));
+      const liste = join(ordner, 'einzelne.json');
+      await writeFile(liste, JSON.stringify({ results: [{ packages: listen.map((_, i) => ({ package: { name: 'nummer-' + i, version: '1.0.0', ecosystem: 'npm' } })) }] }));
+      const pakete = (await scanne(ordner, [], liste, join(ordner, 'db'))).flatMap((r) => r.packages ?? []);
+      return listen.map((l, i) => {
+        const p = pakete.find((x) => x.package?.name === 'nummer-' + i);
+        if ((p?.vulnerabilities ?? []).length !== l.length) throw new Error('OSV-Scanner hat Meldungen ausgelassen');
+        return { gruppen: p.groups ?? [], eintraege: p.vulnerabilities };
+      });
+    } finally { await rm(ordner, { recursive: true, force: true }); }
+  }
+
+  return { datenbank, pruefe, bewerte, neuerLauf: () => stand.clear() };
 }

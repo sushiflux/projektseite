@@ -6,7 +6,7 @@ export const GRUPPEN = ['dringend', 'luecke', 'ende', 'update'];
 export const STUFEN = ['kritisch', 'hoch', 'mittel', 'niedrig', 'unbekannt'];
 const GHSA = { CRITICAL: 'kritisch', HIGH: 'hoch', MODERATE: 'mittel', MEDIUM: 'mittel', LOW: 'niedrig' };
 const ausPunkten = (n) => (!(n > 0) ? 'unbekannt' : n >= 9 ? 'kritisch' : n >= 7 ? 'hoch' : n >= 4 ? 'mittel' : 'niedrig');
-export const ART = { npm: 'npm', NuGet: 'nuget', Go: 'go', PyPI: 'python' };
+export const ART = { npm: 'npm', NuGet: 'nuget', Go: 'go', PyPI: 'python', Maven: 'java', GIT: 'cpp' };
 
 /** Address of a message at its source, built from its id only: addresses inside the records are foreign text. */
 export function quelleVon(id, cve) {
@@ -58,9 +58,13 @@ export function fund({ gruppe, programm, art, version, ziel = null, ende = null,
 const reihe = (a, b) => GRUPPEN.indexOf(a.gruppe) - GRUPPEN.indexOf(b.gruppe) || a.programm.toLowerCase().localeCompare(b.programm.toLowerCase(), 'de') || (a.version < b.version ? -1 : 1);
 export const sortiert = (funde) => funde.sort(reihe);
 
-/** Number of programs per group; a program in several versions or groups counts once, in its highest group. */
-export function zahlen(funde) {
+/**
+ * Number of programs per group; a program in several versions or groups counts once, in its highest group. A file with a password
+ * or key in it counts like a program.
+ */
+export function zahlen(funde, geheimnisse = []) {
   const hoch = new Map();
+  for (const g of geheimnisse) if (g.sicher || !hoch.has('datei|' + g.datei)) hoch.set('datei|' + g.datei, g.sicher ? 'dringend' : 'luecke');
   for (const f of funde) { const k = f.art + '|' + f.programm; if (!hoch.has(k) || GRUPPEN.indexOf(f.gruppe) < GRUPPEN.indexOf(hoch.get(k))) hoch.set(k, f.gruppe); }
   return Object.fromEntries(['dringend', 'luecke', 'update', 'ende'].map((g) => [g, [...hoch.values()].filter((x) => x === g).length]));
 }

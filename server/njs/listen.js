@@ -37,8 +37,9 @@ async function antwortet(liste, slug) {
 async function offene(slug, dateien) {
   const liste = gemeldet(slug, dateien || vorhandene());
   if (!liste) return null;
-  const frist = new Promise((fertig) => { setTimeout(() => fertig(false), FRIST); });
-  return (await Promise.race([antwortet(liste, slug), frist])) ? liste : null;
+  let uhr; // must not outlive the question: it would hold up the next request on the same connection
+  const frist = new Promise((fertig) => { uhr = setTimeout(() => { uhr = null; fertig(false); }, FRIST); });
+  try { return (await Promise.race([antwortet(liste, slug), frist])) ? liste : null; } finally { if (uhr !== null) clearTimeout(uhr); } // clearing one that has fired kills the worker
 }
 
 export default { vorhandene, offene };
