@@ -1,4 +1,4 @@
-# Checker of the Projektseite: a small Node program with three scanners taken from their official images (OSV-Scanner and
+# Checker of Projuvo: a small Node program with three scanners taken from their official images (OSV-Scanner and
 # Trivy: Apache-2.0, Gitleaks: MIT).
 # Pinned to version and digest, because they read foreign files; a new version is entered here on purpose.
 FROM ghcr.io/google/osv-scanner:v2.8.1@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612 AS osv
@@ -6,7 +6,7 @@ FROM ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e0
 FROM ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f AS gitleaks
 
 FROM node:26-alpine
-LABEL org.opencontainers.image.description="Prüfer der Projektseite: sucht Sicherheitslücken und Updates in allen Projekten, ändert nichts an ihnen."
+LABEL org.opencontainers.image.description="Prüfer von Projuvo: sucht Sicherheitslücken und Updates in allen Projekten, ändert nichts an ihnen."
 # No package manager is needed in here. The result folder belongs to the group of the web server (101), nobody else can read it.
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
  && adduser -D -H -u 10001 -s /sbin/nologin pruefer \

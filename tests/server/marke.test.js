@@ -24,7 +24,7 @@ const PROJEKTE = {
 };
 // links only Linux can make here
 const LINKS = 'cd /f && mkdir -p Verweis/branding Verweisordner && printf "%s" "$SVG" > geheim.svg && ln -s ../../geheim.svg Verweis/branding/logo.svg && ln -s ../Eine/branding Verweis/branding/unter && ln -s ../Eine/branding Verweisordner/branding';
-const docker = (befehl) => execFileSync('docker', ['run', '--rm', '--name', 'projektseite-test-g-marke', '--label', 'description=Verweise im Testordner der Projektseite.', '-e', 'SVG=' + svg(GEHEIM), '-v', u.ordner.projekte.replace(/\\/g, '/') + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl]);
+const docker = (befehl) => execFileSync('docker', ['run', '--rm', '--name', 'projektseite-test-g-marke', '--label', 'description=Verweise im Testordner von Projuvo.', '-e', 'SVG=' + svg(GEHEIM), '-v', u.ordner.projekte.replace(/\\/g, '/') + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl]);
 
 let marken;
 before(async () => {

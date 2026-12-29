@@ -20,7 +20,7 @@ async function webserver(t, o, art, projekte) {
   const name = 'pspt-quel-' + randomBytes(3).toString('hex') + '-' + art, conf = join(o('conf-' + art), 'nginx.conf'), pfad = (p) => p.replace(/\\/g, '/');
   writeFileSync(conf, (art === 'ordner' ? '' : 'env BETRIEB=server;\n') + readFileSync(join(repo, 'server/nginx.conf'), 'utf8'));
   danach(t, () => { try { execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' }); } catch { /* never started */ } });
-  await lauf('docker', ['run', '-d', '--name', name, '--label', 'description=Test der Quellen der Projektseite, darf weg.', '-p', '127.0.0.1::80', '--read-only', '--tmpfs', '/tmp:mode=1777', '--user', '101:101', '--cap-drop', 'ALL', '--entrypoint', 'nginx',
+  await lauf('docker', ['run', '-d', '--name', name, '--label', 'description=Test der Quellen von Projuvo, darf weg.', '-p', '127.0.0.1::80', '--read-only', '--tmpfs', '/tmp:mode=1777', '--user', '101:101', '--cap-drop', 'ALL', '--entrypoint', 'nginx',
     '-v', pfad(projekte) + ':/projekte:ro', '-v', pfad(o('listen')) + ':/listen:ro', '-v', pfad(join(repo, 'web')) + ':/web:ro', '-v', pfad(join(repo, 'server')) + ':/server:ro', '-v', pfad(conf) + ':/quel.conf:ro', 'nginx:alpine', '-c', '/quel.conf', '-g', 'daemon off;']);
   const port = Number((await lauf('docker', ['port', name, '80'])).stdout.trim().split(':').at(-1));
   await bis(async () => (await hole(port, '/_api/status').catch(() => null))?.status === 200, 20_000, 'Webserver ' + art);

@@ -134,7 +134,7 @@ test('Der Befehl am PC: verbinden, noch einmal verbinden, trennen', { skip: proc
     assert.doesNotMatch(readFileSync(join(seite, '.env'), 'utf8'), /ABGLEICH_ADRESSE/);
   });
   await t.test('Falsche Adresse und falscher Code: der Grund steht da', async () => {
-    assert.match((await ps('verbinden', 'http://x/pfad')).text, /Bitte die Adresse der Projektseite auf Unraid angeben/);
+    assert.match((await ps('verbinden', 'http://x/pfad')).text, /Bitte die Adresse von Projuvo auf Unraid angeben/);
     const r = await ps('verbinden', adresse, 'AAAA-AAAA-AAAA-AAAA');
     assert.equal(r.ende, 1);
     assert.match(r.text, /FEHLER: Unraid nimmt diesen PC-Code nicht an/);

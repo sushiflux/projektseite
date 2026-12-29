@@ -71,7 +71,7 @@ before(async () => {
   writeFileSync(join(mockups, 'angriff.html'), ANGRIFF);
   writeFileSync(join(mockups, 'angriff-einstellungen.html'), ANGRIFF_EINSTELLUNGEN);
   dienst = u.name + '-einstellungen';
-  docker('run', '-d', '--name', dienst, '--label', 'description=Nachgestellter Dienst für die Einstellungen der Projektseite, nur für einen Test.', '--network', u.name + '-einstellungen', '--network-alias', 'einstellungen', '--read-only', '--cap-drop', 'ALL', '--user', '1000:1000', 'node:26-alpine', 'node', '-e', DIENST_EINSTELLUNGEN);
+  docker('run', '-d', '--name', dienst, '--label', 'description=Nachgestellter Dienst für die Einstellungen von Projuvo, nur für einen Test.', '--network', u.name + '-einstellungen', '--network-alias', 'einstellungen', '--read-only', '--cap-drop', 'ALL', '--user', '1000:1000', 'node:26-alpine', 'node', '-e', DIENST_EINSTELLUNGEN);
   writeFileSync(join(mockups, 'dienst.js'), DIENST);
   writeFileSync(join(mockups, 'speicher.html'), '<!doctype html><title>Speicher</title><form onsubmit="event.preventDefault();document.title=\'abgeschickt\'"><button id="b">x</button></form>');
   liste = createServer((q, a) => {

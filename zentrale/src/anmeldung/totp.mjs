@@ -35,4 +35,4 @@ export function pruefe(geheimnis, eingabe, zuletzt, jetzt) {
 }
 
 /** Address for the QR code of the authenticator app. */
-export const adresse = (geheimnis, wo) => 'otpauth://totp/' + encodeURIComponent('Projektseite:' + wo) + '?' + new URLSearchParams({ secret: base32(geheimnis), issuer: 'Projektseite', algorithm: 'SHA1', digits: '6', period: '30' });
+export const adresse = (geheimnis, wo) => 'otpauth://totp/' + encodeURIComponent('Projuvo:' + wo) + '?' + new URLSearchParams({ secret: base32(geheimnis), issuer: 'Projuvo', algorithm: 'SHA1', digits: '6', period: '30' });

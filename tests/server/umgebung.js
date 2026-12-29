@@ -83,7 +83,7 @@ export async function starten(teil, port) {
   const leer = join(basis, 'leer.env');
   writeFileSync(leer, '');
   const compose = (...args) => ['compose', '-p', name, '--project-directory', repo, '-f', join(repo, 'docker-compose.yml'), '--env-file', leer, ...args];
-  const links = (befehl) => ['run', '--rm', '--name', name + '-links', '--label', 'description=Verweise im Testordner der Projektseite.', '-v', slash(ordner.projekte) + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl];
+  const links = (befehl) => ['run', '--rm', '--name', name + '-links', '--label', 'description=Verweise im Testordner von Projuvo.', '-v', slash(ordner.projekte) + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl];
   let beendet = false;
   const beenden = () => {
     if (beendet) return;
@@ -106,14 +106,14 @@ export async function starten(teil, port) {
   const ergebnis = async (dateien) => {
     const befehle = Object.entries(dateien).map(([n, t]) => (t === null ? `rm -f /e/${n}` : `echo ${Buffer.from(t).toString('base64')} | base64 -d > /e/${n}`)).join(' && ');
     await new Promise((ok, nein) => {
-      const p = execFile('docker', ['run', '--rm', '-i', '--name', name + '-schreiber', '--label', 'description=Schreibt ein Testergebnis für die Projektseite.', '-v', name + '-ergebnis:/e', '--entrypoint', 'sh', 'nginx:alpine'], (f) => (f ? nein(f) : ok()));
+      const p = execFile('docker', ['run', '--rm', '-i', '--name', name + '-schreiber', '--label', 'description=Schreibt ein Testergebnis für Projuvo.', '-v', name + '-ergebnis:/e', '--entrypoint', 'sh', 'nginx:alpine'], (f) => (f ? nein(f) : ok()));
       p.stdin.end(befehle + '\n');
     });
   };
   /** Puts projects where the settings service would: { path below "projekte": text }. */
   const github = (dateien) => new Promise((ok, nein) => {
     const befehle = Object.entries(dateien).map(([n, t]) => `mkdir -p "/g/projekte/$(dirname "${n}")" && echo ${Buffer.from(t).toString('base64')} | base64 -d > "/g/projekte/${n}"`).join(' && ');
-    const p = execFile('docker', ['run', '--rm', '-i', '--name', name + '-schreiber', '--label', 'description=Schreibt Testprojekte für die Projektseite.', '-v', name + '-github:/g', '--entrypoint', 'sh', 'nginx:alpine'], (f) => (f ? nein(f) : ok()));
+    const p = execFile('docker', ['run', '--rm', '-i', '--name', name + '-schreiber', '--label', 'description=Schreibt Testprojekte für Projuvo.', '-v', name + '-github:/g', '--entrypoint', 'sh', 'nginx:alpine'], (f) => (f ? nein(f) : ok()));
     p.stdin.end(befehle + '\n');
   });
   return { port, name, ordner, beenden, ergebnis, github };

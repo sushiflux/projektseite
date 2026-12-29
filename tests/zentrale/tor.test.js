@@ -67,13 +67,13 @@ before(async () => {
   mkdirSync(join(basis, 'leer'));
   writeFileSync(join(basis, 'namen.conf'), zeilen([adresse(HOST), adresse('192.0.2.10:8080')]));
   const nur = (von, nach) => ['-v', `${slash(von)}:${nach}:ro`];
-  await docker('run', '-d', '--name', TOR, '--label', 'description=Test der Anmeldung der Projektseite: Webserver.', '-p', `127.0.0.1:${PORT}:8080`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '101:101', '--tmpfs', '/tmp:mode=1777',
+  await docker('run', '-d', '--name', TOR, '--label', 'description=Test der Anmeldung von Projuvo: Webserver.', '-p', `127.0.0.1:${PORT}:8080`, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '101:101', '--tmpfs', '/tmp:mode=1777',
     ...nur(p, '/projekte'), ...nur(join(basis, 'web'), '/web'), ...nur(join(repo, 'server'), '/server'), ...nur(join(repo, 'image'), '/image'), ...nur(join(basis, 'leer'), '/ergebnis'), ...nur(join(basis, 'namen.conf'), '/tmp/namen.conf'),
     // the folder of the inner socket is made as image/start.sh makes it
     '--entrypoint', 'sh', 'nginx:alpine', '-c', "mkdir -m 700 /tmp/innen && exec nginx -c /image/nginx.conf -g 'daemon off;'");
-  await docker('volume', 'create', '--label', 'description=Test der Anmeldung der Projektseite, darf weg.', DATEN);
-  await docker('run', '--rm', '--name', NAME + '-rechte', '--label', 'description=Test der Anmeldung der Projektseite: Rechte.', '-v', DATEN + ':/daten', 'node:26-alpine', 'chown', '99:100', '/daten');
-  await docker('run', '-d', '--name', ZENTRALE, '--label', 'description=Test der Anmeldung der Projektseite: Zentrale.', '--network', 'container:' + TOR, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '99:100',
+  await docker('volume', 'create', '--label', 'description=Test der Anmeldung von Projuvo, darf weg.', DATEN);
+  await docker('run', '--rm', '--name', NAME + '-rechte', '--label', 'description=Test der Anmeldung von Projuvo: Rechte.', '-v', DATEN + ':/daten', 'node:26-alpine', 'chown', '99:100', '/daten');
+  await docker('run', '-d', '--name', ZENTRALE, '--label', 'description=Test der Anmeldung von Projuvo: Zentrale.', '--network', 'container:' + TOR, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '99:100',
     '-e', 'ADRESSEN=' + HOST, '-v', DATEN + ':/daten', ...nur(join(repo, 'zentrale/src'), '/zentrale'), ...nur(join(repo, 'tests/zentrale'), '/test'), 'node:26-alpine', 'node', '/test/attrappe.mjs');
   await zentraleBereit();
   const code = /Einrichtungscode: (\S+)/.exec((await docker('logs', ZENTRALE)).stdout)[1];
@@ -89,6 +89,7 @@ const LESBAR = {
   '/': 200, '/sicherheit/': 200, '/sicherheit': 301, '/einstellungen/': 200, '/einstellungen': 301, '/_api/einstellungen': 200, ['/' + S + '/']: 200, ['/' + S]: 301, ['/' + S + '/changelog/']: 200, ['/' + S + '/roadmap/']: 200, ['/' + S + '/sicherheit/']: 200,
   ['/' + S + '/mockups/']: 200, ['/' + S + '/mockups/index.html']: 200, ['/' + S + '/mockups/bild.png']: 200, ['/' + S + '/mockups/gross.bin']: 200, ['/' + S + '/_marke/logo-hell']: 200, '/nurliste/': 200,
   '/_api/status': 200, '/_api/projekte': 200, '/_api/sicherheit': 200, ['/_api/changelog/' + S]: 200, ['/_api/roadmap/' + S]: 200, '/_seite/app.js': 200, '/_seite/style.css': 200, '/_seite/ueber.html': 200, '/_seite/konto.html': 200,
+  '/_seite/favicon.svg': 200, '/_seite/logo-mark-dark-bg.svg': 200, '/_seite/anmelden/wordmark-dark-bg.svg': 200,
   '/anmelden/mockups/': 200, '/anmelden/mockups/konto.js': 200, '/anmelden/changelog/': 200, '/anmelden/roadmap/': 200, '/anmelden/sicherheit/': 200, '/anmelden/mockups': 301, '/anmelden/_marke/logo-hell': 200, '/_api/changelog/anmelden': 200,
 };
 const NIE = [
@@ -200,7 +201,7 @@ test('Ein Projekt namens „Anmelden“ bleibt sichtbar, nur seine Startseite ge
   const p = JSON.parse((await mit('/_api/projekte')).text).projekte.find((x) => x.ordner === 'Anmelden');
   assert.equal(p?.pfad, 'anmelden');
   assert.equal((await mit('/anmelden/mockups/')).text, GEHEIM);
-  assert.match((await mit('/anmelden/')).text, /Anmelden · Projekte/);
+  assert.match((await mit('/anmelden/')).text, /Anmelden · Projuvo/);
 });
 
 test('Ändern: nur von der eigenen Seite', async () => {
@@ -256,7 +257,7 @@ test('Im Log steht nichts Geheimes', async () => {
 
 test('Echter Start mit den Quellen: antwortet, hört nur innen, endet sauber; ohne jede Einstellung, aber nicht mit einer falschen', async () => {
   const name = NAME + '-echt', app = ['zentrale/src', 'pruefer/src', 'server/njs'].flatMap((o) => ['-v', slash(join(repo, o)) + ':/app/' + o + ':ro']);
-  const start = (...mehr) => ['run', '--name', name, '--label', 'description=Test der Anmeldung der Projektseite: echter Start.', '--user', '99:100', '--read-only', '--cap-drop', 'ALL', '--tmpfs', '/daten:uid=99,gid=100', '--tmpfs', '/projekte:uid=99,gid=100', ...mehr, ...app, 'node:26-alpine', 'node', '/app/zentrale/src/dienst.mjs'];
+  const start = (...mehr) => ['run', '--name', name, '--label', 'description=Test der Anmeldung von Projuvo: echter Start.', '--user', '99:100', '--read-only', '--cap-drop', 'ALL', '--tmpfs', '/daten:uid=99,gid=100', '--tmpfs', '/projekte:uid=99,gid=100', ...mehr, ...app, 'node:26-alpine', 'node', '/app/zentrale/src/dienst.mjs'];
   try {
     await docker(...start('-d'));
     const innen = (host) => docker('exec', name, 'wget', '-qO-', '-T', '2', 'http://' + host + ':8090/_api/lebt').then((r) => r.stdout, () => null);

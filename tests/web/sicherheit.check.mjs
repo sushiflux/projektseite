@@ -309,7 +309,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     test('the page of a project: one card per program, what to do, reports and sources', async () => {
       const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/sicherheit/', { width: 1920 });
       const { page } = t;
-      assert.equal(await page.title(), 'Sicherheit · Apfelkiste · Projekte');
+      assert.equal(await page.title(), 'Sicherheit · Apfelkiste · Projuvo');
       assert.equal(await page.getAttribute('.crumbs li:last-child a', 'href'), '/apfelkiste/');
       assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
       // updates follow as a compact list
@@ -737,7 +737,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     test('across all projects: by program, incomplete checks on top, the choice in the address', async () => {
       const t = await openPage({ security: urgentSecurity() }, '/sicherheit/', { width: 1920 });
       const { page } = t;
-      assert.equal(await page.title(), 'Sicherheit aller Projekte · Projekte');
+      assert.equal(await page.title(), 'Sicherheit aller Projekte · Projuvo');
       assert.equal(await page.locator('.chk .allf').count(), 0);
       const first = page.locator('.xr').first();
       assert.equal(await first.locator('h2').textContent(), 'foto-kit');

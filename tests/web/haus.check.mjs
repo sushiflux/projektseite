@@ -211,7 +211,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         const bar = await page.$eval('#app > .top', (e) => [getComputedStyle(e).backgroundImage.includes('rgb(14, 62, 75)'), getComputedStyle(document.body).fontFamily.includes('Sofia Sans')]);
         assert.deepEqual(bar, [true, true]);
         assert.deepEqual(await page.$$eval('.ps-tools a', (els) => els.map((e) => [e.getAttribute('href'), e.getAttribute('aria-label')])),
-          [['/einstellungen/', 'Einstellungen'], ['/_seite/ueber.html', 'Über Projektseite']]);
+          [['/einstellungen/', 'Einstellungen'], ['/_seite/ueber.html', 'Über Projuvo']]);
         await inspect(page, `Zentrale ${width} ${mode}`);
         await page.click('.ps-home');
         await ready(page);

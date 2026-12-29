@@ -21,7 +21,7 @@ const start = (mehr = {}, body) => hole(PORT, '/_api/sicherheit/pruefen', { meth
 function pruefdienst(laeuft, status, warten = 0) {
   weg();
   const skript = `require('http').createServer((q,a)=>{console.log(q.method+' '+q.url+' '+JSON.stringify(q.headers));a.statusCode=q.method==='POST'?(q.headers['x-schluessel']==='${SCHLUESSEL}'?${status}:403):200;setTimeout(()=>a.end('{"ok":true,"laeuft":${laeuft}}'),${warten})}).listen(8080,()=>console.log('bereit'))`;
-  execFileSync('docker', ['run', '-d', '--name', pruefer, '--label', 'description=Steht im Test für den Prüfer der Projektseite.', '--network', u.name + '-intern', '--network-alias', 'pruefer', 'node:26-alpine', 'node', '-e', skript], { stdio: 'ignore' });
+  execFileSync('docker', ['run', '-d', '--name', pruefer, '--label', 'description=Steht im Test für den Prüfer von Projuvo.', '--network', u.name + '-intern', '--network-alias', 'pruefer', 'node:26-alpine', 'node', '-e', skript], { stdio: 'ignore' });
   while (!log().includes('bereit')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
 }
 const log = () => execFileSync('docker', ['logs', pruefer], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

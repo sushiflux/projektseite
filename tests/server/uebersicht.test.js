@@ -13,7 +13,7 @@ const ziel = (projekt, datei) => join(u.ordner.projekte, projekt, datei);
 /** Writes a file with an old date, so that it counts as finished and its result is kept. */
 const schreib = (projekt, datei, inhalt, sekunden = 1600000000) => { const z = ziel(projekt, datei); mkdirSync(dirname(z), { recursive: true }); writeFileSync(z, inhalt); utimesSync(z, sekunden, sekunden); };
 const neu = (projekt, dateien) => { schreib(projekt, 'CHANGELOG.md', '# Deutsch\n## v1.0\n- x\n'); for (const [d, i] of Object.entries(dateien)) schreib(projekt, d, i); };
-const docker = (befehl) => execFileSync('docker', ['run', '--rm', '--name', 'projektseite-test-h-git', '--label', 'description=Verweise im Testordner der Projektseite.', '-v', u.ordner.projekte.replace(/\\/g, '/') + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl]);
+const docker = (befehl) => execFileSync('docker', ['run', '--rm', '--name', 'projektseite-test-h-git', '--label', 'description=Verweise im Testordner von Projuvo.', '-v', u.ordner.projekte.replace(/\\/g, '/') + ':/f', '--entrypoint', 'sh', 'nginx:alpine', '-c', befehl]);
 async function lies() {
   const a = await hole(PORT, '/_api/projekte');
   assert.equal(a.status, 200);

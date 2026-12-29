@@ -1,4 +1,9 @@
-# Projektseite
+<h1>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="branding/logo-mark-dark-bg.svg"><img src="branding/logo-mark-light-bg.svg" alt="" width="60" height="60"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="branding/wordmark-dark-bg.svg"><img src="branding/wordmark-light-bg.svg" alt="Projuvo" width="196" height="56"></picture>
+</h1>
+
+Projuvo hieß früher Projektseite; Repo, Image und Befehle heißen weiter `projektseite`.
 
 Eine lokale Webseite für alle Projekte in einem Projekte-Ordner: je Projekt eine Kachel, dahinter die Mockups und die
 Changelogs, immer unter derselben Adresse. Ein zweiter Dienst, der Prüfer, sucht täglich nach bekannten Sicherheitslücken und
@@ -27,7 +32,7 @@ neueren Versionen. Ein dritter steht hinter der Einstellungsseite. Alles ist nur
 
 ## Start
 
-Im Ordner der Projektseite:
+Im Ordner von Projuvo:
 
 ```powershell
 .\projektseite.ps1 start
@@ -40,7 +45,7 @@ Im Ordner der Projektseite:
 | `restart` | hält an und startet neu |
 | `status` | zeigt Zustand, Port, Speicher, ob der Webserver antwortet und was der Prüfer zuletzt tat |
 | `logs` | zeigt die letzten 100 Meldungen von allen |
-| `verbinden <Adresse> <PC-Code>` | sendet den Stand dieses PCs an eine Projektseite auf Unraid, siehe unten |
+| `verbinden <Adresse> <PC-Code>` | sendet den Stand dieses PCs an Projuvo auf Unraid, siehe unten |
 | `trennen` | beendet das Senden |
 | `helfer-entfernen` | beendet das Hilfsprogramm und nimmt es aus dem Autostart von Windows; der nächste `start` richtet es wieder ein |
 
@@ -66,7 +71,7 @@ Nicht möglich sind ganze Laufwerke, Ordner von Windows, von Programmen oder dem
   `start` bringt es zurück.
 - **Der Ordner ist verschoben oder das Laufwerk fehlt:** Die Seite startet trotzdem und bietet den Wechsel an. Ist der Ordner wieder da, bindet das
   Hilfsprogramm ihn nach etwa einer halben Minute selbst wieder ein.
-- **Die Projektseite selbst ist umgezogen:** in ihrem neuen Ordner einmal `.\projektseite.ps1 start` ausführen. Liegt der Projekte-Ordner jetzt woanders,
+- **Projuvo selbst ist umgezogen:** in seinem neuen Ordner einmal `.\projektseite.ps1 start` ausführen. Liegt der Projekte-Ordner jetzt woanders,
   danach auf der Seite neu wählen.
 
 **Unraid:** Adresse und PC-Code eingeben, siehe [Abgleich mit Unraid](#abgleich-mit-unraid-optional).
@@ -100,15 +105,15 @@ Dieselbe App reicht für PC und Unraid, verbunden wird an jedem Ort einmal. Ande
 
 | Wert | Bedeutung | Vorgabe |
 |---|---|---|
-| `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden; wechseln geht auf der Einstellungsseite | der Ordner über der Projektseite |
+| `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden; wechseln geht auf der Einstellungsseite | der Ordner über dem von Projuvo |
 | `LISTEN_ORDNER` | Ordner für die Anmeldungen offener Listen | `.projektseite/offen` im Benutzerordner |
 | `PROJEKTSEITE_PORT` | Port auf `127.0.0.1` | 80 |
-| `ABGLEICH_ADRESSE` | Adresse der Projektseite auf Unraid, setzt `verbinden` | leer (aus) |
+| `ABGLEICH_ADRESSE` | Adresse von Projuvo auf Unraid, setzt `verbinden` | leer (aus) |
 | `PORTLISTE` | optional: JSON-Datei `{ "projektseite": { "web": 80 } }`, hat Vorrang vor dem Port | leer |
 
 ## Abgleich mit Unraid (optional)
 
-Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seinen Stand. Verbunden wird auf der Einstellungsseite oder mit diesem Befehl:
+Läuft Projuvo auch auf einem Unraid-Server, sendet dieser PC ihm seinen Stand. Verbunden wird auf der Einstellungsseite oder mit diesem Befehl:
 
 ```powershell
 .\projektseite.ps1 verbinden http://192.0.2.10:8080 ABCD-EFGH-IJKL-MNOP
@@ -148,7 +153,7 @@ Von selbst, sobald sein Ordner direkt im Projekte-Ordner eine Mockup-Seite oder 
 Gelesen werden `CHANGELOG.md`, `CHANGELOG.beta.md` und `CHANGELOG.nightly.md`, jeweils der Teil unter `# Deutsch` oder
 `## Deutsch`. Ordner, deren Name mit `.` oder `_` beginnt, und verlinkte Ordner zählen nicht.
 
-Wahlweise fasst `intern/CHANGELOG.kurz.md` jede Version für die Projektseite in ein, zwei Sätzen zusammen (höchstens 400
+Wahlweise fasst `intern/CHANGELOG.kurz.md` jede Version für Projuvo in ein, zwei Sätzen zusammen (höchstens 400
 Zeichen, die Datei selbst wird nie ausgeliefert):
 
 ```text

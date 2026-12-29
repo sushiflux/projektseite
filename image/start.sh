@@ -11,7 +11,7 @@ DATEN=/daten
 Z= P= N=
 
 sag() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
-abbruch() { echo "Die Projektseite startet nicht:
+abbruch() { echo "Projuvo startet nicht:
 - $*" >&2; exit 1; }
 
 # nginx, run without root, opens /dev/stdout and /dev/stderr again by name; the pipes belong to root

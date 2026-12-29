@@ -1,4 +1,4 @@
-/* The Mockup-Zentrale in the look of the rest of the Projektseite. Only while the web server serves it: web/haus.js
+/* The Mockup-Zentrale in the look of the rest of Projuvo. Only while the web server serves it: web/haus.js
    loads this file into the page, the files of the Zentrale stay untouched and look as before when opened from disk.
    The designs shown inside (frames and drawings) keep their own colours. */
 @font-face{font-family:'Sofia Sans Semi Condensed';font-weight:1 1000;font-display:block;src:url(fonts/sofia-sans-semi-condensed-latin-wght-normal.woff2) format('woff2')}

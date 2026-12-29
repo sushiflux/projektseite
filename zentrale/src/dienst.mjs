@@ -13,7 +13,7 @@ const FRIST_ENDE = 5000;
 export function hinweis(einrichtung, pc) {
   const teile = [];
   if (einrichtung) teile.push(`  Einrichtungscode: ${einrichtung}\n  Damit legst du im Browser dein Passwort fest: http://ADRESSE:8080/ öffnen und den Code eingeben.`);
-  if (pc) teile.push(`  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort auf der Einstellungsseite eingeben, oder im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}`);
+  if (pc) teile.push(`  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort auf der Einstellungsseite eingeben, oder im Ordner von Projuvo ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}`);
   if (!teile.length) return null;
   return ['Codes zum Einrichten. Jeder gilt nur einmal und ist danach wertlos.', ...teile, '  ADRESSE ist die IP-Adresse dieses Servers, 8080 der eingestellte Webport.\n'].join('\n\n');
 }
@@ -39,10 +39,10 @@ export async function dienst({ e = einstellungen(), quellen, sag = melde, jetzt,
     // nginx hands this address on as it was sent, so nothing in it may lead elsewhere
     else if (weg.startsWith('/_api/empfang/') && !/(\/|\\|%2f|%5c)(\.|%2e){1,2}(\/|\\|%2f|%5c|$)/i.test(weg)) {
       if (q2) await q2.empfang(q, a);
-      else { q.resume(); antworte(a, 503, { fehler: 'start', text: 'Die Projektseite startet noch.' }); }
+      else { q.resume(); antworte(a, 503, { fehler: 'start', text: 'Projuvo startet noch.' }); }
     } else if (weg === SETZEN || weg.startsWith(SETZEN + '/')) {
       if (setzen) await setzen(q, a, weg);
-      else { q.resume(); antworte(a, 503, { fehler: 'start', kopf: 'Einen Moment', text: 'Die Projektseite startet noch.' }); }
+      else { q.resume(); antworte(a, 503, { fehler: 'start', kopf: 'Einen Moment', text: 'Projuvo startet noch.' }); }
     } else { q.resume(); antworte(a, 404, { fehler: 'adresse', text: 'Nicht gefunden.' }); }
   }
 
@@ -88,7 +88,7 @@ if (process.argv[1]?.replace(/\\/g, '/').endsWith('/dienst.mjs')) {
     process.once('SIGTERM', ende);
     process.once('SIGINT', ende);
   } catch (fehler) {
-    console.error('Die Projektseite startet nicht:\n' + (fehler instanceof Startfehler ? fehler.saetze.map((s) => '- ' + s).join('\n') : (fehler.stack ?? fehler)));
+    console.error('Projuvo startet nicht:\n' + (fehler instanceof Startfehler ? fehler.saetze.map((s) => '- ' + s).join('\n') : (fehler.stack ?? fehler)));
     process.exit(1);
   }
 }

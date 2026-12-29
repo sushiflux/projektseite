@@ -3,7 +3,7 @@
 // invented. Runs as part of check.mjs, which hands over its helpers.
 import { sampleAccount, settingsOf, serverSettings, githubOf, githubOn, unraidOf, order, orderId, chosen, ago, NEW_APP } from './mock.mjs';
 
-const HELPER = 'Das Hilfsprogramm auf diesem PC läuft nicht. Es startet mit Windows, oder sofort mit diesem Befehl im Ordner der Projektseite: .\\projektseite.ps1 start';
+const HELPER = 'Das Hilfsprogramm auf diesem PC läuft nicht. Es startet mit Windows, oder sofort mit diesem Befehl im Ordner von Projuvo: .\\projektseite.ps1 start';
 const CODE = 'K7QM-2XHD-RF4P-N6TA';
 const signIn = (extra) => ({ code: 'WDJB-MJHT', adresse: 'https://github.com/login/device', bis: ago(-0.2), stand: 'wartet', ...extra });
 const folderError = (fehler, kopf, text) => ({ fehler, kopf, text: text + '\n\nOrdner: E:\\Sehr\\Tief\\Verschachtelt\\Projekte' });
@@ -441,7 +441,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.go('/einstellungen');
       await ready(v.page);
       assert.equal(new URL(v.page.url()).pathname, '/einstellungen/');
-      assert.equal(await v.page.title(), 'Einstellungen · Projekte');
+      assert.equal(await v.page.title(), 'Einstellungen · Projuvo');
       await refresh(v.page);
       await v.page.waitForTimeout(400);
       assert.deepEqual([...new Set(asked)], ['/_api/einstellungen']);

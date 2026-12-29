@@ -207,7 +207,7 @@ export function urgentSecurity() {
 }
 
 // ---------- the settings page, shaped like GET /_api/einstellungen; every name, path and address is invented ----------
-export const NEW_APP = 'https://github.com/settings/apps/new?name=Projektseite+abc123&contents=read';
+export const NEW_APP = 'https://github.com/settings/apps/new?name=Projuvo+abc123&contents=read';
 export const githubOf = (extra) => ({ stand: 'vorbereiten', kennung: null, vorbereiten: NEW_APP, anmeldung: null, fehler: null, konto: null, abgerufen: null, meldung: null, auswaehlen: null, repos: [], ...extra });
 export const githubOn = (extra) => githubOf({ stand: 'an', kennung: 'Iv23liBeispiel0001', konto: 'beispiel-konto', abgerufen: ago(0.07), auswaehlen: 'https://github.com/apps/projektseite-abc123/installations/new',
   repos: [{ repo: 'buecherregal', projekt: 'Bücherregal', art: 'github' }, { repo: 'apfelkiste', projekt: 'Apfelkiste', art: 'ordner' }, { repo: 'intern', projekt: null, art: 'privat' }], ...extra });
@@ -287,7 +287,7 @@ export async function startMock(initial = {}) {
         // while the folder is switched the web server is gone, or only the service behind it
         if (state.away === 'socket') { req.socket.destroy(); return; }
         if (state.away === 502) return send(res, 502, 'text/plain', 'Bad Gateway');
-        if (state.away === 503) return json(res, 503, { fehler: 'dienst', kopf: 'Die Einstellungen sind gerade nicht erreichbar', text: 'Der Dienst dafür läuft nicht. Dieser Befehl im Ordner der Projektseite startet ihn: .\\projektseite.ps1 start' });
+        if (state.away === 503) return json(res, 503, { fehler: 'dienst', kopf: 'Die Einstellungen sind gerade nicht erreichbar', text: 'Der Dienst dafür läuft nicht. Dieser Befehl im Ordner von Projuvo startet ihn: .\\projektseite.ps1 start' });
         if (state.away === 401) return json(res, 401, { fehler: 'sitzung' });
         return settingsRoute(path.slice('/_api/einstellungen'.length).replace(/^\//, ''), req, res);
       }
@@ -450,7 +450,7 @@ export async function startMock(initial = {}) {
       if (!k.angemeldet) return no(401, 'sitzung', 'Bitte melde dich an.');
       const given = name === 'passwort' ? body.alt : body.passwort;
       if (given !== k.passwort) return wrong();
-      if (name === 'zweiter/beginnen') return json(res, 200, { geheimnis: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', adresse: 'otpauth://totp/Projektseite%3Aexample.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Projektseite&algorithm=SHA1&digits=6&period=30' });
+      if (name === 'zweiter/beginnen') return json(res, 200, { geheimnis: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', adresse: 'otpauth://totp/Projuvo%3Aexample.test?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Projuvo&algorithm=SHA1&digits=6&period=30' });
       if (name === 'zweiter/bestaetigen') {
         if (body.zweiter !== k.code) return no(400, 'zweiter', 'Der Code stimmt nicht. Bitte prüfe auch die Uhrzeit des Handys.');
         k.zweiter = true;

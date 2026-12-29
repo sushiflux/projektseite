@@ -182,7 +182,7 @@ test('Falscher Schlüssel, falsche Uhr, falsche Adresse, Ausfall: jeder Grund ei
   assert.match(await text({ jetzt: () => Date.now() + 40 * 60_000 }), /40 Minuten/);
   assert.match(await text({ adresse: 'http://127.0.0.1:1' }), /nicht erreichbar/);
   assert.match(await text({ adresse: 'http://gibt-es-nicht.invalid' }), /IP-Adresse/);
-  for (const [status, satz] of [[421, /ADRESSEN/], [413, /9 MB/], [502, /startet gerade/], [401, /keine Projektseite/], [302, /keine Projektseite/], [200, /etwas anderes/]]) { a.z.stoerung = status; assert.match(await text({}), satz, String(status)); }
+  for (const [status, satz] of [[421, /ADRESSEN/], [413, /9 MB/], [502, /startet gerade/], [401, /kein Projuvo/], [302, /kein Projuvo/], [200, /etwas anderes/]]) { a.z.stoerung = status; assert.match(await text({}), satz, String(status)); }
   a.z.stoerung = null;
   for (const u of ['tower', 'ftp://x', 'http://a:b@x', 'http://x/pfad', 'http://x?y', '']) assert.throws(() => adresseLesen(u), /Adresse muss/);
   assert.deepEqual(sichtbar(a.ziel), stand);

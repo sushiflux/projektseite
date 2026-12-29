@@ -1,4 +1,4 @@
-// Projektseite front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
+// Projuvo front end: one shell for the overview, a project, its changelogs and its security findings, plus the about
 // page. What belongs to security is in sicherheit.js, the arrangement of the overview in uebersicht.js, its numbers as cards or rings in zahlen.js. The version for a
 // server has a sign-in and collects the projects from elsewhere; on the PC none of that shows.
 // Everything that comes from the server is put into the page as text only.
@@ -494,6 +494,12 @@
     return el('h1', { c: 'title', k: 'title', a: { 'aria-label': of ? title + ' ' + of : own, title: own } },
       p ? [...emblem(p, parts, words), ...(words ? naming(parts, title) : [el('span', { k: 'nm', t: title })])] : [el('span', { k: 'nm', t: title })]);
   }
+  /** On the overview the logo stands where a name stands elsewhere; the text of the wordmark is the heading. */
+  const PRODUCT = 'Projuvo';
+  const brandHeading = () => el('h1', { c: 'title pj', k: 'title' }, [
+    el('img', { c: 'pj-mark', k: 'mark', a: { src: '/_seite/logo-mark-dark-bg.svg', alt: '', width: '30', height: '30' } }),
+    el('img', { c: 'pj-word', k: 'word', a: { src: '/_seite/anmelden/wordmark-dark-bg.svg', alt: PRODUCT, width: '98', height: '28' } })]);
+
   /** Header, footer and window title. crumbs: [name, address] from the overview down to this page; the last one is the title.
       extra: of: words for screen readers behind the title, chk: the check state and its button. */
   function paintFrame(crumbs, p, wait, extra) {
@@ -501,25 +507,27 @@
     const dark = root.dataset.m === 'dark';
     // the overview itself is the house, so the path between starts behind it
     const parents = crumbs.slice(1, -1).map(([name, to], i) => el('li', { k: 'crumb' + i }, [el('a', { a: { href: to } }, [icon('left'), el('span', { t: name })])]));
-    top.classList.toggle('home', crumbs.length < 2);
+    const home = crumbs.length < 2;
+    top.classList.toggle('home', home);
     children(top, el('div', {}, [
       el('div', { c: 'bar', k: 'bar' }, [
         houseButton(location.pathname === '/'),
         el('div', { c: 'way', k: 'way' }, [
           parents.length ? el('nav', { c: 'crumbs', k: 'crumbs', a: { 'aria-label': 'Pfad' } }, [el('ol', {}, parents)]) : null,
-          heading(p, of, crumbs[crumbs.length - 1][0])]),
+          home ? brandHeading() : heading(p, of, crumbs[crumbs.length - 1][0])]),
         chk || null,
         el('div', { c: 'tools', k: 'tools' }, [
           account.on ? accountGroup() : null,
           toolLink('gear', 'Einstellungen', '/einstellungen/', route().view === 'settings'),
-          toolLink('info', 'Über Projektseite', '/_seite/ueber.html', route().view === 'ueber'),
+          toolLink('info', 'Über ' + PRODUCT, '/_seite/ueber.html', route().view === 'ueber'),
           toolButton(dark ? 'sun' : 'moon', dark ? 'Helle Ansicht' : 'Dunkle Ansicht', 'theme'),
         ])]),
       wait || null]));
     if (!foot.firstChild) {
       foot.append(el('span', {}, ['Mit ', el('span', { c: 'heart', t: '♥', a: { role: 'img', 'aria-label': 'Liebe' } }), ' gemacht']));
     }
-    const title = crumbs.map((c) => c[0]).reverse().join(' · ');
+    // the name of the product ends every window title; the about page already carries it
+    const title = PAGE === 'ueber' ? 'Über ' + PRODUCT : crumbs.map((c) => c[0]).reverse().join(' · ');
     if (doc.title !== title) doc.title = title;
   }
 
@@ -585,7 +593,7 @@
     }
     if (f.kind === 'net') {
       return {
-        id: 'net', en: true, head: 'The Projektseite server is not reachable',
+        id: 'net', en: true, head: 'The Projuvo server is not reachable',
         text: 'This page keeps trying and comes back by itself.',
         detail: 'Please check:\n1. Is Docker running?\n2. Is the container "projektseite-web" running? Start it with: projektseite.ps1 start\n3. Then reload this page.\n\nRequest: ' + f.url + (f.detail ? '\nMessage: ' + f.detail : ''),
       };
@@ -1090,7 +1098,7 @@
     // the settings page keeps its own content up to date; only the frame is painted here
     if (at.view === 'settings') {
       paintNotice();
-      paintFrame([['Projekte', '/'], ['Einstellungen', location.pathname]]);
+      paintFrame([[PRODUCT, '/'], ['Einstellungen', location.pathname]]);
       settings.mount(main);
       bars.place();
       return;
@@ -1103,11 +1111,11 @@
       list(data.projects).some((x) => x.herkunft) && Math.floor(Date.now() / 60000)].join('\u0001');
     if (data.failure || data.stale || (PAGE === 'shell' && (sec.actionNotice() || sec.loadNotice()))) needVersion();
     paintNotice();
-    if (PAGE !== 'shell') { paintFrame([['Projekte', '/'], [PAGE === 'konto' ? 'Konto' : 'Über Projektseite', location.pathname]]); return; }
+    if (PAGE !== 'shell') { paintFrame([[PRODUCT, '/'], [PAGE === 'konto' ? 'Konto' : 'Über ' + PRODUCT, location.pathname]]); return; }
     if (signature === lastSignature) return;
     lastSignature = signature;
 
-    let nodes, crumbs = [['Projekte', '/']], ready = false, wait = null;
+    let nodes, crumbs = [[PRODUCT, '/']], ready = false, wait = null;
     let p = at.slug !== undefined && data.projects ? findProject(at.slug) : null;
     // the security page also knows projects that have no tile, so it waits for the check before it says 404
     const secView = at.view === 'security', roadView = at.view === 'roadmap';

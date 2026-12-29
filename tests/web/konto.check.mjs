@@ -106,7 +106,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.go('/anmelden/');
       await steady(page);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'passwort');
-      assert.equal(await page.inputValue('input[autocomplete=username]'), 'Projektseite');
+      assert.equal(await page.inputValue('input[autocomplete=username]'), 'Projuvo');
       await page.keyboard.type('ein langes passwort');
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Passwort anzeigen');
@@ -317,7 +317,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         // the group leaves the name of the project its room, also on a phone
         const lines = await page.$eval('.top .title > span:last-child', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
         assert.equal(lines, 1, 'the name of the project is broken apart');
-        assert.equal(await page.locator('.top .tools a.ico[aria-label="Über Projektseite"]').isVisible(), width > 479, 'the about button');
+        assert.equal(await page.locator('.top .tools a.ico[aria-label="Über Projuvo"]').isVisible(), width > 479, 'the about button');
         // the gear stays beside the account group, on a phone too
         assert.equal(await page.locator('.top .tools a.ico[aria-label="Einstellungen"]').isVisible(), true, 'the gear');
         await page.click('.acctx');

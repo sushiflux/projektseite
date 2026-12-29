@@ -10,7 +10,7 @@ export const zeilen = (adressen) => adressen.map(({ name, port }) => `"~*^${wort
 if (process.argv[1]?.replace(/\\/g, '/').endsWith('/nginx-namen.mjs')) {
   try { process.stdout.write(zeilen(einstellungen().adressen)); } catch (fehler) {
     if (!(fehler instanceof Startfehler)) throw fehler;
-    console.error('Die Projektseite startet nicht:\n' + fehler.saetze.map((s) => '- ' + s).join('\n'));
+    console.error('Projuvo startet nicht:\n' + fehler.saetze.map((s) => '- ' + s).join('\n'));
     process.exitCode = 1;
   }
 }

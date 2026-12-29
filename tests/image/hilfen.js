@@ -9,7 +9,7 @@ export const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const IMAGE = 'pspt-img-test', NETZ = 'pspt-img-netz', HOST = 'projekte.example.org', PASSWORT = 'richtig langes Passwort';
 export const RECHTE = ['CHOWN', 'SETUID', 'SETGID', 'KILL'];
 const lauf = promisify(execFile);
-const ETIKETT = (wozu) => ['--label', 'description=Test des Images der Projektseite (' + wozu + '), darf gelöscht werden.'];
+const ETIKETT = (wozu) => ['--label', 'description=Test des Images von Projuvo (' + wozu + '), darf gelöscht werden.'];
 
 export const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1e8 });
 export const dockerAsync = async (...a) => (await lauf('docker', a, { encoding: 'utf8', maxBuffer: 1e8 })).stdout;
@@ -20,7 +20,7 @@ let gebaut = false;
 /** The image is built from the working copy; Docker's cache makes this quick the second time. */
 export function bauen() {
   if (gebaut) return;
-  execFileSync('docker', ['build', '-q', '-t', IMAGE, '--label', 'description=Testimage der Projektseite, darf gelöscht werden.', repo], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 20 * 60_000 });
+  execFileSync('docker', ['build', '-q', '-t', IMAGE, '--label', 'description=Testimage von Projuvo, darf gelöscht werden.', repo], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 20 * 60_000 });
   if (!still('network', 'inspect', NETZ)) still('network', 'create', '--internal', ...ETIKETT('Netz ohne Internet'), NETZ);
   gebaut = true;
 }

@@ -18,6 +18,7 @@ import numbers from './zahlen.check.mjs';
 import projectPage from './projekt.check.mjs';
 import settingsPage from './einstellungen.check.mjs';
 import backdrop from './grund.check.mjs';
+import logo from './logo.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -63,7 +64,7 @@ const boxes = (page, selector) => page.$$eval(selector, (els) => els.filter((e) 
 /** The header offers exactly the settings, the about page and light or dark, and nothing opens by itself. */
 async function header(page, mode, label) {
   const tools = await page.$$eval('.top .tools > *', (els) => els.map((e) => e.getAttribute('aria-label')));
-  assert.deepEqual(tools, ['Einstellungen', 'Über Projektseite', mode === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht'], label);
+  assert.deepEqual(tools, ['Einstellungen', 'Über Projuvo', mode === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht'], label);
   assert.equal(await page.locator('[role="dialog"]').count(), 0, label);
   await houseAt(page, label);
   // the house, the two buttons and the first piece of the path (the step back, else the title) share the first row
@@ -487,7 +488,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     await page.click('.tiles .tile >> nth=0 >> a.road');
     await page.waitForSelector('.rsum');
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/roadmap/');
-    assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projekte');
+    assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projuvo');
     assert.deepEqual(await page.locator('.rgh span').allTextContents(), ['Offen', 'In Arbeit', 'Fertig']);
     assert.deepEqual(await page.locator('.rgh b').allTextContents(), ['2', '1', '14']);
     assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Arbeit', '14 fertig']);
@@ -715,9 +716,10 @@ describe('the head: what waits', { concurrency: 8 }, () => {
   const lists = (n) => Object.fromEntries(names.slice(0, n).map((name) => [name.toLowerCase(), { kanal: 'nightly', zeilen: 1 }]));
   const settled = (page, n) => page.waitForFunction((k) => document.querySelectorAll('.wait .todos a').length === k, n);
 
+  // the logo takes more room than a word did: at 1440 px an entry more stands behind "weitere", at 1920 px all are in the head
   test('open mockups and open lists, lists first, each a direct link', async () => {
     const mock = await startMock({ open: { apfelkiste: { kanal: 'nightly', zeilen: 3 } } });
-    const v = await open(mock);
+    const v = await open(mock, { width: 1920, height: 1080 });
     const { page } = v;
     await v.go('/');
     await ready(page);
@@ -727,7 +729,17 @@ describe('the head: what waits', { concurrency: 8 }, () => {
       ['/zeitwerk/mockups/', 'Zeitwerk11 Mockups', '11 Mockups von Zeitwerk ansehen'],
     ]);
     assert.match(await page.textContent('.wait p'), /3\s*warten auf dich/);
+    assert.equal(await page.locator('.wait .todos a:visible').count(), 3, 'all of them in the head');
     await page.click('.wait a[href="/sternwarte/mockups/"]');
+    await page.waitForSelector('#stub');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await v.go('/');
+    await ready(page);
+    const seen = await page.locator('.wait .todos a:visible').count();
+    assert.equal(await page.textContent('.wait .more'), `+${3 - seen} weitere`);
+    await page.click('.wait .more');
+    assert.equal(await page.locator('.pop a:visible').count(), 3);
+    await page.click('.pop a[href="/sternwarte/mockups/"]');
     await page.waitForSelector('#stub');
     assert.deepEqual(v.problems, []);
     await v.done();
@@ -865,7 +877,7 @@ describe('behaviour', { concurrency: 8 }, () => {
     await page.waitForFunction((t) => document.querySelector('.rtext h2').textContent === t, chosen);
     await page.click('.seg a.sg >> text=Beta');
     assert.match(await page.textContent('.rtext'), /Im Kanal Beta β steht noch nichts/);
-    assert.equal(await page.title(), 'Changelog · Apfelkiste · Projekte');
+    assert.equal(await page.title(), 'Changelog · Apfelkiste · Projuvo');
 
     // text from the project stays text
     await page.click('.seg a.sg >> text=Alle');
@@ -1059,6 +1071,7 @@ numbers.register(tools);
 projectPage.register(tools);
 settingsPage.register(tools);
 backdrop.register(tools);
+logo.register(tools);
 
 describe('sign', { concurrency: 8 }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];

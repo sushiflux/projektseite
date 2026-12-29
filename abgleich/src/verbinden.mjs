@@ -1,4 +1,4 @@
-// Connects this PC with the Projektseite on a server, once: the PC code from the log there becomes the shared key.
+// Connects this PC with Projuvo on a server, once: the PC code from the log there becomes the shared key.
 //   node verbinden.mjs       address in ABGLEICH_ADRESSE, the code (or nothing) on stdin, the key goes to the folder ABGLEICH_ORDNER
 // Ends with 0 when the connection works, 3 when only the code is missing, 1 for everything else; the last line says why.
 // With a key that still works no code is needed, so the same command also connects again.
@@ -53,12 +53,12 @@ export async function verbinden({ adresse, code = '', ordner, frist = 10_000, ge
     const s = await schicke(ziel, WEG + START, Buffer.alloc(0), {}, frist);
     if (s.status === 403 && s.fehler === 'kopplung') throw belegt();
     if (s.status !== 200) throw ablehnung(s);
-    if (s.roh.length !== LAENGE) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als deine Projektseite.');
+    if (s.roh.length !== LAENGE) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als Projuvo.');
     // asked for only now: an address that does not answer or takes nobody is the more important news
     if (!c) throw new Sendefehler('code', 'Zum Verbinden fehlt der PC-Code. ' + WO);
     if (!istCode(c)) throw new Sendefehler('code', 'Das ist kein PC-Code. Er hat 16 Zeichen (A bis Z und 2 bis 7) in vier Gruppen. ' + WO);
     let k;
-    try { k = ableiten({ privat: paar.privat, fremd: s.roh, server: s.roh, pc: paar.oeffentlich, code: c }); } catch { throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als deine Projektseite.'); }
+    try { k = ableiten({ privat: paar.privat, fremd: s.roh, server: s.roh, pc: paar.oeffentlich, code: c }); } catch { throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als Projuvo.'); }
     // Kept before the server can take it: if its answer is lost, the next run finds the key and just uses it
     await ablegen(k.schluessel);
     const a = await schicke(ziel, WEG + ENDE, Buffer.concat([s.roh, paar.oeffentlich, k.beweis]), {}, frist).catch((f) => f);

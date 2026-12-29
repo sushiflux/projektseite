@@ -1,4 +1,4 @@
-# The Projektseite as one image for a server: nginx (pages and sign-in gate), the Zentrale (account and sources) and the
+# Projuvo as one image for a server: nginx (pages and sign-in gate), the Zentrale (account and sources) and the
 # checker, each as its own user. Start and rights: image/start.sh. Build from the root of the repository.
 # Everything is pinned to version and digest; a new version is entered here on purpose.
 # The two scanners, same pins as pruefer/Dockerfile. Gitleaks is left out: there is no source code to search on a server.
@@ -43,8 +43,8 @@ FROM basis
 ARG VERSION=dev
 ARG REVISION=unbekannt
 ARG CREATED=unbekannt
-LABEL org.opencontainers.image.title="Projektseite" \
-      org.opencontainers.image.description="Projektseite: Mockups, Changelogs, Roadmaps und Sicherheitsstand aller Projekte, mit Anmeldung." \
+LABEL org.opencontainers.image.title="Projuvo" \
+      org.opencontainers.image.description="Projuvo: Mockups, Changelogs, Roadmaps und Sicherheitsstand aller Projekte, mit Anmeldung." \
       org.opencontainers.image.version="$VERSION" \
       org.opencontainers.image.revision="$REVISION" \
       org.opencontainers.image.created="$CREATED" \

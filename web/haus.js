@@ -1,4 +1,4 @@
-// Dresses the Mockup-Zentrale when the Projektseite serves it: the look of the site (zentrale.css), the bar with the
+// Dresses the Mockup-Zentrale when Projuvo serves it: the look of the site (zentrale.css), the bar with the
 // house, the step back to the project, gear, info and the theme switch, one theme for the whole site, the words of the
 // site for the states and what each mockup is about. The web server adds this file to the page; the files of the
 // Zentrale are not changed and it looks as before when opened from disk. No dependencies.
@@ -41,7 +41,7 @@
     document.head.append(hide, sheet);
   }
 
-  // ---------- one theme for the whole site: the cookie of the Projektseite ----------
+  // ---------- one theme for the whole site: the cookie of Projuvo ----------
   const shown = () => (root.dataset.m === 'dark' ? 'dark' : 'light');
   const chosen = () => (/(?:^|; )clr-mode=(light|dark)(?:;|$)/.exec(document.cookie) || [])[1];
   const remember = () => { document.cookie = 'clr-mode=' + shown() + '; path=/; max-age=31536000; SameSite=Strict'; };
@@ -92,7 +92,7 @@
     const logo = node('img', '', { src: '/' + at[1] + '/_marke/logo-dunkel', alt: '' });
     logo.addEventListener('error', () => logo.remove());
     const title = node('a', 'ps-title', { href: '#/' }, [logo, node('span', '', null, ['Mockups'])]);
-    const tools = node('div', 'ps-tools', null, [tip('/einstellungen/', 'Einstellungen', GEAR), tip('/_seite/ueber.html', 'Über Projektseite', INFO)]);
+    const tools = node('div', 'ps-tools', null, [tip('/einstellungen/', 'Einstellungen', GEAR), tip('/_seite/ueber.html', 'Über Projuvo', INFO)]);
     return [haus, title, tools, node('span', 'ps-break', { 'aria-hidden': 'true' })];
   }
 

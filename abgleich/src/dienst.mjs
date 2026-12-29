@@ -1,4 +1,4 @@
-// Sends the state of this PC to the Projektseite on Unraid, only in this direction. No open port. The messages name neither
+// Sends the state of this PC to Projuvo on Unraid, only in this direction. No open port. The messages name neither
 // projects nor files nor the key.
 // The key comes from verbinden.mjs.
 import { createHash } from 'node:crypto';

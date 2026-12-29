@@ -7,7 +7,7 @@ import { adresseLesen, Sendefehler } from '../../../abgleich/src/senden.mjs';
 import { Abgelehnt } from '../anmeldung/konto.mjs';
 
 const MINUTE = 60_000, ANNAHME = 10_000, GILT = 10 * MINUTE, BLICK = 10_000;
-export const HELFER_WEG = 'Das Hilfsprogramm auf diesem PC läuft nicht. Es startet mit Windows, oder sofort mit diesem Befehl im Ordner der Projektseite: .\\projektseite.ps1 start';
+export const HELFER_WEG = 'Das Hilfsprogramm auf diesem PC läuft nicht. Es startet mit Windows, oder sofort mit diesem Befehl im Ordner von Projuvo: .\\projektseite.ps1 start';
 const NAMEN = { waehlen: 'waehlen', wechseln: 'wechseln', senden: 'verbinden', beenden: 'trennen' };
 const KOPF = {
   helfer: 'Das Hilfsprogramm läuft nicht', laeuft: 'Es läuft schon etwas', vorschau: 'Die Auswahl gilt nicht mehr', fehlt: 'Diesen Ordner gibt es nicht', fern: 'Der Ordner ist nicht erreichbar',
@@ -104,7 +104,7 @@ export function auftraege({ post, schluessel, abgleich, melde = () => {}, jetzt 
       let s = null;
       if (an) try { s = JSON.parse(await readFile(join(abgleich, 'stand.json'), 'utf8')); } catch { /* the sender has not written one yet */ }
       const kontakt = Number.isSafeInteger(s?.kontakt) ? s.kontakt : null, fehler = typeof s?.fehler === 'string' ? s.fehler.slice(0, 600) : null;
-      const still = kontakt && jetzt() - kontakt > 15 * MINUTE ? 'Seit längerer Zeit wurde nichts gesendet. Läuft der Abgleich? Das zeigt dieser Befehl im Ordner der Projektseite: .\\projektseite.ps1 status' : null;
+      const still = kontakt && jetzt() - kontakt > 15 * MINUTE ? 'Seit längerer Zeit wurde nichts gesendet. Läuft der Abgleich? Das zeigt dieser Befehl im Ordner von Projuvo: .\\projektseite.ps1 status' : null;
       return { stand: an ? 'an' : 'aus', adresse: h?.adresse ?? null, bekannt, gesendet: iso(kontakt), fehler: fehler ?? still };
     },
     ende() { clearInterval(uhr); },

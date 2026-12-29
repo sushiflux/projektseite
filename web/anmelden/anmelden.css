@@ -18,7 +18,9 @@ h1,h2,p{margin:0;font:inherit}
 .off-screen{position:fixed;left:-9999px;top:0;opacity:0}
 /* the top of the column is fixed by the height of the usual form: a message or a further step only grows downward */
 .column{width:min(440px,100%);margin:0 auto;padding:max(24px,calc(50vh - 270px)) 16px 24px;text-align:center}
+/* the wordmark in its light version, as large as the written name was; should the picture fail, its text stands there */
 .wordmark{color:#f3f9fb;font-size:46px;font-weight:800;line-height:1.1;letter-spacing:-.01em}
+.wordmark img{display:block;width:196px;height:56px;margin:0 auto}
 .wordmark::after{content:'';display:block;width:56px;height:3px;margin:12px auto 0;background:#9be1f8}
 .claim{margin:12px 0 22px;color:#cbe3ea;font-size:19px}
 .card{padding:8px 22px 22px;border-radius:8px;background:color-mix(in srgb,var(--panel) 96%,transparent);box-shadow:0 0 0 1px rgba(155,225,248,.16),0 30px 60px -28px rgba(0,0,0,.8);text-align:left;backdrop-filter:blur(14px)}
@@ -44,9 +46,9 @@ form>.btn{width:100%;margin-top:4px;font-size:18px}
 .noscript{position:relative;z-index:1;padding:16px;color:#fff;text-align:center}
 @media(min-width:2200px){
 body{font-size:20px}.column{width:560px;padding-top:max(24px,calc(50vh - 340px))}
-.wordmark{font-size:62px}.claim{font-size:24px}.cardhead h2{font-size:28px}.field input{min-height:56px;font-size:21px}.eye{height:56px}form>.btn{min-height:56px;font-size:21px}.field .msg{font-size:18px;min-height:25px}
+.wordmark{font-size:62px}.wordmark img{width:267px;height:76px}.claim{font-size:24px}.cardhead h2{font-size:28px}.field input{min-height:56px;font-size:21px}.eye{height:56px}form>.btn{min-height:56px;font-size:21px}.field .msg{font-size:18px;min-height:25px}
 }
-@media(max-width:479px){.wordmark{font-size:40px}.card{padding-inline:18px}}
+@media(max-width:479px){.wordmark{font-size:40px}.wordmark img{width:175px;height:50px}.card{padding-inline:18px}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
 /* what the server says about a code can take two lines */
 #f-code .msg,#f-zweiter .msg{min-height:41px}

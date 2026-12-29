@@ -263,7 +263,7 @@ window.ProjektEinstellungen = function (H) {
           waiting ? 1 : switched ? 2 : 0, 'found'));
       }
       if (d.helfer && d.helfer.text) kids.push(warning(d.helfer.text, 'helper'));
-      else if (!o) kids.push(warning('Das Hilfsprogramm hat sich noch nicht gemeldet. Dieser Befehl im Ordner der Projektseite startet es: .\\projektseite.ps1 start', 'helper'));
+      else if (!o) kids.push(warning('Das Hilfsprogramm hat sich noch nicht gemeldet. Dieser Befehl im Ordner von Projuvo startet es: .\\projektseite.ps1 start', 'helper'));
       kids.push(el('div', { c: 'acts2', k: 'acts' }, [o && !o.da ? working('Neuen Ordner wählen', 'pri', 'set-choose', waiting, off) : working('Ordner ändern', '', 'set-choose', waiting, off)]));
       return kids;
     });
@@ -370,7 +370,7 @@ window.ProjektEinstellungen = function (H) {
           el('dt', { t: 'PC-Code' }), el('dd', {}, [el('div', { c: 'pccode' }, [el('span', { c: 'codebig', t: code }), copying(code, 'Code kopieren')])]),
           el('dt', { t: 'Adresse' }), el('dd', {}, [el('div', { c: 'pccode' }, [el('b', { t: address }), copying(address, 'Adresse kopieren')])])]),
         p('', 'Öffne am PC die Einstellungen und trag beides unter „Verbindung zu Unraid“ ein. Der Code gilt nur einmal.', 'how'),
-        p('quiet', 'Oder mit diesem Befehl im Ordner der Projektseite:', 'or'),
+        p('quiet', 'Oder mit diesem Befehl im Ordner von Projuvo:', 'or'),
         el('div', { c: 'pccode command', k: 'command' }, [el('code', { t: command }), copying(command, 'Befehl kopieren')]),
         el('p', { c: 'waiting', k: 'waiting' }, [spinner(), el('span', { t: 'Warte auf den PC' })])]];
       return [stack(waitedForPc ? [off, on] : [on], pc.stand === 'an' ? 'on' : 'off')];
@@ -669,7 +669,7 @@ window.ProjektEinstellungen = function (H) {
     },
     lost() {
       const { holder, box } = boxIn();
-      box.show({ head: 'Nach 2 Minuten ist der Wechsel noch nicht fertig', detail: 'Dieser Befehl im Ordner der Projektseite zeigt, ob alles läuft: .\\projektseite.ps1 status\nMehr steht in: .\\projektseite.ps1 logs\n\nAnfrage: GET ' + BASE });
+      box.show({ head: 'Nach 2 Minuten ist der Wechsel noch nicht fertig', detail: 'Dieser Befehl im Ordner von Projuvo zeigt, ob alles läuft: .\\projektseite.ps1 status\nMehr steht in: .\\projektseite.ps1 logs\n\nAnfrage: GET ' + BASE });
       const leave = () => { setSwitching(0); paint(); poll(); };
       const more = plain('Weiter warten', () => { setSwitching(Date.now()); paint(); poll(); }, 'pri');
       return { title: 'Die Seite antwortet noch nicht', alert: true, card: 'ordner', leave, focus: more, body: [holder], foot: [plain('Schließen', leave), more] };

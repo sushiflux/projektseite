@@ -31,7 +31,7 @@ export class Zugangsfehler extends Error { constructor(art) { super(TEXTE[art][1
 
 /** The form for a new app at GitHub, filled in as far as its address allows; "Enable Device Flow" has to be ticked by hand. */
 export const vorbereiten = (web = ADRESSEN.web) => web + '/settings/apps/new?' + new URLSearchParams({
-  name: 'Projektseite ' + randomBytes(3).toString('hex'), description: 'Liest Changelogs, Mockups und Roadmaps für die eigene Projektseite.', url: 'https://github.com/sushiflux/projektseite',
+  name: 'Projuvo ' + randomBytes(3).toString('hex'), description: 'Liest Changelogs, Mockups und Roadmaps für dein eigenes Projuvo.', url: 'https://github.com/sushiflux/projektseite',
   public: 'false', webhook_active: 'false', contents: 'read', metadata: 'read' });
 
 /**

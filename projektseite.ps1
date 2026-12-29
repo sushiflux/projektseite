@@ -1,7 +1,7 @@
-﻿# Start script of the Projektseite: the web server and its checker, which looks for vulnerabilities and updates.
+﻿# Start script of Projuvo: the web server and its checker, which looks for vulnerabilities and updates.
 # The web server never waits for the checker and also runs when the checker cannot be built or started.
 #   .\projektseite.ps1 [start|stop|restart|status|logs] [-Ausweichport] [-Folgen]
-#   .\projektseite.ps1 verbinden <Adresse> <PC-Code>   send the state of this PC to the Projektseite on an Unraid server;
+#   .\projektseite.ps1 verbinden <Adresse> <PC-Code>   send the state of this PC to Projuvo on an Unraid server;
 #                                                       the code stands in the log there and is asked for when it is missing
 #   .\projektseite.ps1 trennen               stop sending, the server keeps what it has
 #   .\projektseite.ps1 helfer-entfernen      ends the helper of the settings page and takes it out of the start of Windows;
@@ -35,9 +35,9 @@ $schluesselDatei = Join-Path $root '.secrets\abgleich-schluessel'
 $listen = Join-Path $HOME '.projektseite\offen'
 $standardPort = 80
 
-function Sag([string]$text) { Write-Host "[Projektseite] $text" }
+function Sag([string]$text) { Write-Host "[Projuvo] $text" }
 function Abbruch([string]$text, [string]$art = 'start') {
-    Write-Host "[Projektseite] FEHLER: $text" -ForegroundColor Red
+    Write-Host "[Projuvo] FEHLER: $text" -ForegroundColor Red
     if ($ergebnis) { Schreib-Json $ergebnis @{ ok = $false; art = $art; text = $text } }
     exit 1
 }
@@ -177,13 +177,13 @@ function Starte-Pruefer {
     if (-not $bau.Ok) { $bau = Compose @('build', 'pruefer') }
     if (-not $bau.Ok) {
         $bau.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }
-        if (-not (Docker-Aufruf @('image', 'inspect', $pruefer)).Ok) { Sag 'WARNUNG: Der Prüfer ließ sich nicht bauen. Die Projektseite läuft ohne neue Sicherheitsprüfungen.'; return }
+        if (-not (Docker-Aufruf @('image', 'inspect', $pruefer)).Ok) { Sag 'WARNUNG: Der Prüfer ließ sich nicht bauen. Projuvo läuft ohne neue Sicherheitsprüfungen.'; return }
         Sag 'WARNUNG: Der Prüfer ließ sich nicht neu bauen, das vorhandene Image wird benutzt.'
     }
     $a = Compose @('up', '-d', '--no-build', '--wait', '--wait-timeout', '60', 'pruefer')
     if (-not $a.Ok) {
         $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }
-        Sag 'WARNUNG: Der Prüfer ist nicht gestartet. Die Projektseite läuft ohne neue Sicherheitsprüfungen. Meldungen: .\projektseite.ps1 logs'
+        Sag 'WARNUNG: Der Prüfer ist nicht gestartet. Projuvo läuft ohne neue Sicherheitsprüfungen. Meldungen: .\projektseite.ps1 logs'
         return
     }
     Sag 'Der Prüfer läuft. Er prüft jeden Tag von selbst.'
@@ -244,7 +244,7 @@ function Richte-Helfer-Ein {
         if (-not (Beende-Helfer)) { throw 'das alte beendet sich nicht' }
         $l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $autostart $verknuepfung))
         $l.TargetPath = $programm; $l.Arguments = $argumente; $l.WorkingDirectory = $env:SystemRoot; $l.WindowStyle = 7
-        $l.Description = 'Projektseite: wechselt den Projekte-Ordner, wenn du es auf der Einstellungsseite möchtest.'
+        $l.Description = 'Projuvo: wechselt den Projekte-Ordner, wenn du es auf der Einstellungsseite möchtest.'
         $l.Save()
         Start-Process -FilePath $programm -ArgumentList $argumente -WorkingDirectory $env:SystemRoot -WindowStyle Hidden
         for ($i = 0; $i -lt 60 -and -not (Helfer-Laeuft); $i++) { Start-Sleep -Milliseconds 250 }
@@ -295,7 +295,7 @@ function Wechsle-Ordner([string]$pfad) {
     [IO.File]::WriteAllText($envFile, $alt, (New-Object Text.UTF8Encoding $false))
     [void](Schreib-Env)
     $zurueck = Binde-Ordner-Ein
-    if ($zurueck) { Abbruch "$grund`n`nAuch mit dem alten Ordner startet die Seite gerade nicht:`n$zurueck`n`nDieser Befehl im Ordner der Projektseite versucht es noch einmal: .\projektseite.ps1 start" }
+    if ($zurueck) { Abbruch "$grund`n`nAuch mit dem alten Ordner startet die Seite gerade nicht:`n$zurueck`n`nDieser Befehl im Ordner von Projuvo versucht es noch einmal: .\projektseite.ps1 start" }
     Abbruch "$grund`n`nDer alte Ordner gilt wieder."
 }
 
@@ -310,7 +310,7 @@ function Mache-Helferarbeit {
             'senden' {
                 Pruefe-Docker
                 [void](Schreib-Env $a.adresse)
-                if (-not $ordnerFehlt) { Starte-Abgleich -Neu; if (-not $abgleichLaeuft) { Abbruch 'Unraid ist verbunden, aber der Abgleich ist nicht gestartet. Mehr zeigt dieser Befehl im Ordner der Projektseite: .\projektseite.ps1 status' } }
+                if (-not $ordnerFehlt) { Starte-Abgleich -Neu; if (-not $abgleichLaeuft) { Abbruch 'Unraid ist verbunden, aber der Abgleich ist nicht gestartet. Mehr zeigt dieser Befehl im Ordner von Projuvo: .\projektseite.ps1 status' } }
             }
             'beenden' { Trenne }
             'einbinden' {
@@ -334,7 +334,7 @@ function Starte-Abgleich([switch]$Neu) {
     $argumente = @('up', '-d')
     if ($Neu) { $argumente += '--force-recreate' } # a running one still holds the key from before
     $a = Compose ($argumente + 'abgleich')
-    if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet. Die Projektseite läuft ohne ihn.'; return }
+    if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet. Projuvo läuft ohne ihn.'; return }
     $script:abgleichLaeuft = $true
     Sag 'Der Abgleich mit Unraid läuft.'
 }
@@ -343,7 +343,7 @@ function Starte-Abgleich([switch]$Neu) {
 function Frage-Code {
     if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) { return '' }
     Sag 'Der PC-Code steht im Log des Containers auf Unraid (Docker-Tab, Projektseite anklicken, Logs).'
-    try { return [string](Read-Host '[Projektseite] PC-Code') } catch { return '' }
+    try { return [string](Read-Host '[Projuvo] PC-Code') } catch { return '' }
 }
 
 # The code goes through standard input, so it stands in no list of processes and no container settings
@@ -358,7 +358,7 @@ function Kopple([string]$pcCode) {
 function Verbinde {
     $ziel = $Adresse.Trim().TrimEnd('/')
     if ($ziel -and $ziel -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') { $ziel = "http://$ziel" }
-    if ($ziel -notmatch '^https?://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:[0-9]{1,5})?\z') { Abbruch 'Bitte die Adresse der Projektseite auf Unraid angeben, zum Beispiel: .\projektseite.ps1 verbinden http://192.0.2.10:8080 <PC-Code>' }
+    if ($ziel -notmatch '^https?://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:[0-9]{1,5})?\z') { Abbruch 'Bitte die Adresse von Projuvo auf Unraid angeben, zum Beispiel: .\projektseite.ps1 verbinden http://192.0.2.10:8080 <PC-Code>' }
     Pruefe-Docker
     [void](Schreib-Env)
     Lege-Schluesselordner-An

@@ -20,7 +20,7 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/sushiflux/projektseite</Support>
   <Project>https://github.com/sushiflux/projektseite</Project>
-  <Overview>Alle deine Projekte auf einer Seite: Mockups, Changelogs, Roadmaps und der Sicherheitsstand, mit Anmeldung. Die Projekte kommen verschlüsselt vom PC oder nur lesend von GitHub.
+  <Overview>Projuvo zeigt alle deine Projekte auf einer Seite: Mockups, Changelogs, Roadmaps und der Sicherheitsstand, mit Anmeldung. Die Projekte kommen verschlüsselt vom PC oder nur lesend von GitHub.
 
 Es ist nichts auszufüllen. Beim ersten Start stehen zwei Codes im Log des Containers: der Einrichtungscode für das Passwort im Browser und der PC-Code, mit dem du deinen PC verbindest. Beide gelten nur einmal. Mit GitHub verbindest du dich danach auf der Seite, in den Einstellungen. Die Seite hat nur eine deutsche Oberfläche.</Overview>
   <Category>Productivity: Tools:</Category>

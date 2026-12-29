@@ -17,7 +17,7 @@ mkdirSync('/platte/p', { recursive: true }); mkdirSync('/platte/d', { recursive:
 test('Platte voll: klarer Satz, der letzte Stand bleibt, und mit Platz geht es von selbst weiter', { timeout: 120_000 }, async (t) => {
   const o = arbeitsordner(t), pc = o('pc'), schluessel = randomBytes(32), name = 'pspt-quel-' + randomBytes(3).toString('hex') + '-voll', log = [];
   danach(t, () => { try { execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' }); } catch { /* never started */ } });
-  await lauf('docker', ['run', '-d', '--name', name, '--label', 'description=Test der Quellen der Projektseite, darf weg.', '-p', '127.0.0.1::8090', '--memory', '700m', '-e', 'TESTSCHLUESSEL=' + schluessel.toString('hex'), '--tmpfs', '/platte:size=1200m,nr_inodes=70,mode=1777',
+  await lauf('docker', ['run', '-d', '--name', name, '--label', 'description=Test der Quellen von Projuvo, darf weg.', '-p', '127.0.0.1::8090', '--memory', '700m', '-e', 'TESTSCHLUESSEL=' + schluessel.toString('hex'), '--tmpfs', '/platte:size=1200m,nr_inodes=70,mode=1777',
     ...['zentrale/src', 'pruefer/src', 'server/njs'].flatMap((p) => ['-v', repo + p + ':/programm/' + p + ':ro']), 'node:26-alpine', 'node', '--input-type=module', '-e', EMPFANG]);
   const im = async (befehl) => (await lauf('docker', ['exec', name, 'sh', '-c', befehl])).stdout.trim();
   const port = (await lauf('docker', ['port', name, '8090'])).stdout.trim().split(':').at(-1);

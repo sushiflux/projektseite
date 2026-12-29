@@ -20,7 +20,7 @@ export async function schicke(ziel, weg, inhalt, kopf, frist) {
     const teile = [];
     let da = 0;
     for await (const t of a.body ?? []) {
-      if ((da += t.length) > HOECHSTENS) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als deine Projektseite.');
+      if ((da += t.length) > HOECHSTENS) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als Projuvo.');
       teile.push(t);
     }
     const roh = Buffer.concat(teile);
@@ -31,7 +31,7 @@ export async function schicke(ziel, weg, inhalt, kopf, frist) {
     if (f instanceof Sendefehler) throw f;
     const grund = f.name === 'TimeoutError' ? 'keine Antwort' : f.cause?.code ?? f.cause?.message ?? f.name;
     if (['ENOTFOUND', 'EAI_AGAIN'].includes(grund)) throw new Sendefehler('netz', 'Der Name von Unraid ist nicht auffindbar. Mit der IP-Adresse geht es sicher.');
-    throw new Sendefehler('netz', /CERT|SELF_SIGNED|TLS|SSL/i.test(String(grund)) ? 'Das Zertifikat der Projektseite auf Unraid ist ungültig (' + grund + ').' : 'Unraid ist nicht erreichbar (' + grund + ').');
+    throw new Sendefehler('netz', /CERT|SELF_SIGNED|TLS|SSL/i.test(String(grund)) ? 'Das Zertifikat von Projuvo auf Unraid ist ungültig (' + grund + ').' : 'Unraid ist nicht erreichbar (' + grund + ').');
   }
 }
 
@@ -39,11 +39,11 @@ export async function schicke(ziel, weg, inhalt, kopf, frist) {
 export function ablehnung({ status, fehler }) {
   if (status === 403 && fehler === 'schluessel') return new Sendefehler('schluessel', 'Unraid kennt den Schlüssel dieses PCs nicht, dort ist ein anderer PC verbunden. Bitte neu verbinden, siehe README unter „Anderer oder verlorener PC“.');
   if (status === 404 && fehler === 'aus') return new Sendefehler('aus', 'Unraid ist noch mit keinem PC verbunden. Bitte am PC „projektseite.ps1 verbinden“ mit dem PC-Code aus dem Log des Containers ausführen.');
-  if (status === 421) return new Sendefehler('name', 'Die Projektseite auf Unraid kennt diesen Namen nicht. Bitte die IP-Adresse nehmen oder den Namen dort unter ADRESSEN eintragen.');
+  if (status === 421) return new Sendefehler('name', 'Projuvo auf Unraid kennt diesen Namen nicht. Bitte die IP-Adresse nehmen oder den Namen dort unter ADRESSEN eintragen.');
   if (status === 413) return new Sendefehler('groesse', 'Die Nachricht ist dem Server zu groß. Ein Proxy davor muss mindestens 9 MB durchlassen.');
   if (status === 503 || status === 429) return new Sendefehler('beschaeftigt', 'Unraid ist gerade beschäftigt.');
-  if (status >= 502) return new Sendefehler('netz', 'Die Projektseite auf Unraid startet gerade oder ist ausgefallen (Status ' + status + ').');
-  return new Sendefehler('adresse', 'Unter dieser Adresse antwortet keine Projektseite, die Daten vom PC annimmt (Status ' + status + ').');
+  if (status >= 502) return new Sendefehler('netz', 'Projuvo auf Unraid startet gerade oder ist ausgefallen (Status ' + status + ').');
+  return new Sendefehler('adresse', 'Unter dieser Adresse antwortet kein Projuvo, das Daten vom PC annimmt (Status ' + status + ').');
 }
 
 const uhrzeit = (ms) => new Date(ms).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
@@ -61,7 +61,7 @@ export function sender({ adresse, schluessel, jetzt = Date.now, frist = 90_000 }
     statistik.nachrichten++; statistik.bytes += inhalt.length;
     if (a.status !== 200) throw ablehnung(a);
     const offen = oeffnen(paar.zurueck, a.roh, zusatz('zurueck', weg, zeit, nr));
-    if (!offen) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als deine Projektseite.');
+    if (!offen) throw new Sendefehler('adresse', 'Unter dieser Adresse antwortet etwas anderes als Projuvo.');
     const r = auspacken(offen).kopf;
     if (r.fehler === 'nummer' && nochmal && Number.isSafeInteger(r.letzte)) { nummer = r.letzte; return sende(was, kopf, stuecke, false); }
     if (r.fehler === 'uhr') throw new Sendefehler('uhr', `Die Uhren gehen ${Math.round(Math.abs(jetzt() - r.zeit) / 60_000)} Minuten auseinander: am PC ist es ${uhrzeit(jetzt())}, auf Unraid ${uhrzeit(r.zeit)}. Bitte die falsche Uhr stellen, vorher wird nichts übertragen.`);

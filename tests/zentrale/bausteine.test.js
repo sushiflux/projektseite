@@ -12,7 +12,7 @@ test('TOTP: Prüfwerte aus RFC 6238, Anhang B (SHA-1)', () => {
 });
 test('Base32: Prüfwerte aus RFC 4648 ohne Füllzeichen', () => {
   for (const [ein, aus] of [['', ''], ['f', 'MY'], ['fo', 'MZXQ'], ['foo', 'MZXW6'], ['foob', 'MZXW6YQ'], ['fooba', 'MZXW6YTB'], ['foobar', 'MZXW6YTBOI']]) assert.equal(base32(Buffer.from(ein)), aus);
-  assert.match(adresse(RFC, 'nas:8080'), /^otpauth:\/\/totp\/Projektseite%3Anas%3A8080\?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Projektseite&algorithm=SHA1&digits=6&period=30$/);
+  assert.match(adresse(RFC, 'nas:8080'), /^otpauth:\/\/totp\/Projuvo%3Anas%3A8080\?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Projuvo&algorithm=SHA1&digits=6&period=30$/);
 });
 test('TOTP: ein Schritt Spielraum, kein Schritt zweimal', () => {
   const t = 1_800_000_000_000, s = schrittVon(t);
