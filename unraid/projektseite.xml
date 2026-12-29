@@ -26,7 +26,7 @@ Es ist nichts auszufüllen. Beim ersten Start stehen zwei Codes im Log des Conta
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL/>
-  <!-- OPEN POINT: icon address. A public address of a square PNG is needed; the repository is private. -->
+  <!-- OPEN POINT: icon address. A public address of a square PNG is needed. -->
   <Icon/>
   <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --cap-add=KILL --security-opt=no-new-privileges:true --pids-limit=256 --memory=1536m --restart=unless-stopped</ExtraParams>
   <PostArgs/>

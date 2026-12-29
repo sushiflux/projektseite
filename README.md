@@ -246,21 +246,6 @@ Root bleibt nur ein kleines Startskript, das die Ordner anlegt, die drei Program
 Prüfer laufen als drei verschiedene Benutzer ohne Rechte; Schlüssel und Konto kann nur die Anmeldung lesen. Fällt eines der drei
 aus, endet der Container mit Fehler und wird neu gestartet. Der Prüfer lädt rund 1 GB Datenbanken aus dem Internet.
 
-### Zugang zum Image
-
-Das Image ist privat. Der Server braucht deshalb einmal einen Zugang, der nur lesen darf:
-
-1. Auf GitHub unter Settings, Developer settings, Personal access tokens, Tokens (classic) einen Schlüssel anlegen, nur mit dem Recht
-   `read:packages`. Die neueren Schlüssel („fine-grained“) nimmt das Image-Lager von GitHub nicht an.
-2. Im Terminal von Unraid anmelden und den Schlüssel als Passwort einfügen:
-
-```sh
-docker login ghcr.io -u sushiflux
-```
-
-Unraid hebt die Anmeldung auf dem USB-Stick auf, sie gilt auch nach einem Neustart. Sie liegt dort lesbar, deshalb nur dieses eine Recht
-vergeben. Läuft der Schlüssel ab, gibt es keine neuen Versionen mehr; die Seite selbst läuft weiter.
-
 ### Erster Start
 
 1. Den Container installieren und starten. Es ist nichts einzutragen.
