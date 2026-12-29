@@ -61,7 +61,7 @@ services:
       - { type: bind, source: "${LISTEN_ORDNER:?fehlt, bitte mit projektseite.ps1 starten}", target: /listen, read_only: true, bind: { create_host_path: false } }
       # the program and the few files it shares with the server
       - { type: bind, source: ./abgleich/src, target: /programm/abgleich/src, read_only: true, bind: { create_host_path: false } }
-      - { type: bind, source: ./zentrale/src/quellen, target: /programm/zentrale/src/quellen, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./zentrale/src, target: /programm/zentrale/src, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: ./pruefer/src, target: /programm/pruefer/src, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: ./server/njs, target: /programm/server/njs, read_only: true, bind: { create_host_path: false } }
       # a new volume takes over the owner of this folder from the image, so the program may write without root
@@ -88,6 +88,31 @@ services:
     logging:
       driver: json-file
       options: { max-size: 1m, max-file: "2" }
+
+  # One run of "projektseite.ps1 verbinden": turns the one-time PC code of the server into the shared key. Sees no project.
+  kopplung:
+    image: node:26-alpine
+    profiles: [kopplung]
+    labels:
+      description: "Verbindet diesen PC einmalig mit der Projektseite auf Unraid und legt den Schlüssel ab, endet danach."
+    restart: "no"
+    init: true
+    command: ["node", "--max-old-space-size=64", "/programm/abgleich/src/verbinden.mjs"]
+    user: "1000:1000" # node in the image
+    environment:
+      ABGLEICH_ADRESSE: "${ABGLEICH_ADRESSE:-}"
+      TZ: "${TZ:-Europe/Berlin}"
+    volumes:
+      - { type: bind, source: ./.secrets, target: /schluessel, bind: { create_host_path: false } }
+      - { type: bind, source: ./abgleich/src, target: /programm/abgleich/src, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./zentrale/src, target: /programm/zentrale/src, read_only: true, bind: { create_host_path: false } }
+    networks: [abgleich]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    memswap_limit: 128m
+    pids_limit: 32
 
   # Reads the projects, looks for known vulnerabilities and updates, and writes one result file. No port, no Docker access.
   pruefer:

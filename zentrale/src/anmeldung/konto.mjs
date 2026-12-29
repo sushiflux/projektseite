@@ -3,6 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { glatt, gruppen, istCode, neuerCode } from '../code.mjs';
 import { lies, ordnerAnlegen, reihe, schreibe } from './ablage.mjs';
 import * as kennwort from './kennwort.mjs';
 import * as totp from './totp.mjs';
@@ -12,10 +13,6 @@ const WARTESCHLANGE = 8;
 
 const summe = (s) => createHash('sha256').update(s).digest();
 export const gleich = (a, b) => timingSafeEqual(summe(a), summe(b));
-/** How people type codes: small letters, spaces, hyphens. */
-const glatt = (s) => s.toUpperCase().replace(/[\s-]/g, '');
-const gruppen = (s) => s.match(/.{4}/g).join('-');
-const neuerCode = () => gruppen(totp.base32(randomBytes(10))); // 80 bits, 16 characters
 
 /** An answer to the user, not a failure of the program. */
 export class Abgelehnt extends Error {
@@ -43,11 +40,11 @@ export async function konto({ ordner, melde, jetzt = Date.now }) {
 
   const text = await lies(datei);
   let k = text === null ? null : lesen(text);
+  let code = null;
   if (k) await rm(codeDatei, { force: true }); // a crash between account and deletion
   else {
-    let code = glatt((await lies(codeDatei)) ?? '');
-    if (!/^[A-Z2-7]{16}$/.test(code)) { code = glatt(neuerCode()); await schreibe(codeDatei, gruppen(code) + '\n'); }
-    melde(`Noch kein Konto. Einrichtungscode: ${gruppen(code)} (steht auch in ${codeDatei}). Nach dem Einrichten ist er wertlos.`);
+    code = glatt((await lies(codeDatei)) ?? '');
+    if (!istCode(code)) { code = glatt(neuerCode()); await schreibe(codeDatei, gruppen(code) + '\n'); }
   }
 
   async function speichern(neu) { await schreibe(datei, JSON.stringify(neu)); k = neu; }
@@ -74,7 +71,7 @@ export async function konto({ ordner, melde, jetzt = Date.now }) {
     const schritt = totp.pruefe(Buffer.from(z.geheimnis, 'base64'), e, z.schritt, jetzt());
     if (schritt !== null) z.schritt = schritt;
     else {
-      const i = /^[A-Z2-7]{16}$/.test(e) ? z.ersatz.findIndex((s) => gleich(s, summe(e).toString('base64'))) : -1;
+      const i = istCode(e) ? z.ersatz.findIndex((s) => gleich(s, summe(e).toString('base64'))) : -1;
       if (i < 0) throw new Abgelehnt(401, 'zweiter', 'Der Code stimmt nicht oder wurde schon benutzt.', { falsch: true });
       z.ersatz.splice(i, 1);
       melde(`Ein Ersatzcode wurde benutzt, ${z.ersatz.length} sind übrig.`);
@@ -87,6 +84,8 @@ export async function konto({ ordner, melde, jetzt = Date.now }) {
   return {
     eingerichtet: () => !!k,
     zweiter: () => !!k?.zweiter,
+    /** The setup code that still works, for the log; null once there is an account. */
+    code: () => (k || !code ? null : gruppen(code)),
     /** Sessions belong to one state of the account; a new password or second factor makes a new state and ends all others. */
     stand: () => k?.stand ?? null,
 
@@ -95,7 +94,7 @@ export async function konto({ ordner, melde, jetzt = Date.now }) {
       const soll = glatt((await lies(codeDatei)) ?? '');
       if (!soll || !gleich(glatt(code), soll)) throw new Abgelehnt(400, 'code', 'Der Einrichtungscode stimmt nicht. Er steht im Log des Containers.');
       const m = kennwort.mangel(passwort);
-      if (m) throw new Abgelehnt(400, m.fehler, m.text, { codeRichtig: true });
+      if (m) throw new Abgelehnt(400, m.fehler, m.text);
       await speichern({ version: 1, stand: neuerStand(), kennwort: (await kennwort.neu(passwort)).eintrag, zweiter: null });
       // the account counts from here on; a file that cannot be deleted is worthless and goes at the next start
       await rm(codeDatei, { force: true }).catch((f) => melde('Die Datei mit dem Einrichtungscode ließ sich nicht löschen: ' + f.code));

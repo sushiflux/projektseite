@@ -1,24 +1,11 @@
 // Takes in what the sender on the PC delivers. Whoever cannot encrypt with the shared key is turned away before anything of the
 // message is looked at.
 import { GRENZEN, ordnerErlaubt, pruefeListe, TEILE } from './erlaubt.mjs';
-import { auspacken, FENSTER, HOECHSTENS, oeffnen, packen, schluesselLesen, schluesselpaar, verschliessen, WEG, zusatz } from './nachricht.mjs';
+import { auspacken, ausweisGilt, FENSTER, HOECHSTENS, klartext as antwort, koerper, oeffnen, packen, schluesselpaar, verschliessen, WEG, zusatz } from './nachricht.mjs';
 import { Quellenfehler } from './zusammen.mjs';
 
-const GLEICHZEITIG = 2, FRIST = 60_000;
-const klartext = (res, status, fehler) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' }); res.end(JSON.stringify({ fehler })); };
-
-function koerper(req, laenge) {
-  return new Promise((ok, nein) => {
-    const teile = [];
-    let da = 0;
-    const uhr = setTimeout(() => { req.destroy(); nein(new Error('frist')); }, FRIST);
-    const ende = (tun, wert) => { clearTimeout(uhr); tun(wert); };
-    req.on('data', (d) => { da += d.length; if (da > laenge) { req.destroy(); ende(nein, new Error('groesse')); } else teile.push(d); });
-    req.on('end', () => (da === laenge ? ende(ok, Buffer.concat(teile)) : ende(nein, new Error('groesse'))));
-    req.on('error', (f) => ende(nein, f));
-    req.on('close', () => ende(nein, new Error('abgebrochen')));
-  });
-}
+const GLEICHZEITIG = 2;
+const klartext = (res, status, fehler) => antwort(res, status, { fehler });
 
 const KANAELE = ['release', 'beta', 'nightly'];
 const pruefe = (gut) => { if (!gut) throw new Quellenfehler('nachricht'); };
@@ -34,8 +21,9 @@ function meldung(p, jetzt) {
     liste: l && { kanal: l.kanal, zeilen: l.zeilen }, klein: marke(p.klein), mockups: marke(p.mockups) };
 }
 
-export function pcQuelle({ schluessel, z, bereit = Promise.resolve(), melde = () => {}, jetzt = Date.now }) {
-  const paar = schluessel ? schluesselpaar(Buffer.isBuffer(schluessel) ? schluessel : schluesselLesen(schluessel)) : null;
+/** `verbindung` is what verbindung.mjs returns; its key appears as soon as a PC has used the code, without a restart. */
+export function pcQuelle({ verbindung, z, bereit = Promise.resolve(), melde = () => {}, jetzt = Date.now }) {
+  let paar = null;
   // Numbers only ever rise. After a start the last one is unknown, so everything that could have been sent before is below this.
   let letzte = (jetzt() + 2 * FENSTER) * 1000, laufend = 0, gewarnt = 0, kontakt = false;
   const warne = (text) => { if (jetzt() - gewarnt > 10 * 60_000) { gewarnt = jetzt(); melde(text); } };
@@ -72,12 +60,17 @@ export function pcQuelle({ schluessel, z, bereit = Promise.resolve(), melde = ()
   async function empfang(req, res) {
     req.on('error', () => {});
     const weg = String(req.url).split('?')[0], was = weg.startsWith(WEG) ? weg.slice(WEG.length) : '';
+    if (was.startsWith('kopplung/')) { await verbindung.empfang(req, res); return; }
+    if (!paar && verbindung.schluessel()) paar = schluesselpaar(verbindung.schluessel());
     if (!paar) { req.resume(); klartext(res, 404, 'aus'); return; }
     if (!Object.hasOwn(AUFGABEN, was)) { req.resume(); klartext(res, 404, 'weg'); return; }
     if (req.method !== 'POST') { req.resume(); klartext(res, 405, 'methode'); return; }
     const laenge = Number(req.headers['content-length']), zeit = Number(req.headers['x-zeit']), nummer = Number(req.headers['x-nummer']);
     if (!Number.isSafeInteger(laenge) || laenge < 28 || laenge > HOECHSTENS) { req.resume(); klartext(res, 413, 'groesse'); return; }
     if (!Number.isSafeInteger(zeit) || !Number.isSafeInteger(nummer)) { req.resume(); klartext(res, 403, 'schluessel'); return; }
+    const falsch = () => { warne('Eine Nachricht mit falschem Schlüssel wurde abgelehnt.'); klartext(res, 403, 'schluessel'); };
+    // before the places are counted: a stranger with a few unfinished messages would otherwise keep the PC out
+    if (!ausweisGilt(paar.ausweis, zusatz('hin', weg, zeit, nummer), laenge, req.headers['x-ausweis'])) { req.resume(); falsch(); return; }
     if (laufend >= GLEICHZEITIG) { req.resume(); klartext(res, 503, 'beschaeftigt'); return; }
     laufend++;
     try {
@@ -85,7 +78,7 @@ export function pcQuelle({ schluessel, z, bereit = Promise.resolve(), melde = ()
       try { roh = await koerper(req, laenge); } catch { if (!res.headersSent && !res.destroyed) klartext(res, 400, 'abgebrochen'); return; }
       const inhalt = oeffnen(paar.hin, roh, zusatz('hin', weg, zeit, nummer));
       roh = null;
-      if (!inhalt) { warne('Eine Nachricht mit falschem Schlüssel wurde abgelehnt.'); klartext(res, 403, 'schluessel'); return; }
+      if (!inhalt) { falsch(); return; }
       const antworte = (wert) => {
         const b = verschliessen(paar.zurueck, packen(wert), zusatz('zurueck', weg, zeit, nummer));
         res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': b.length, 'Cache-Control': 'no-store' });

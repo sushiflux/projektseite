@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { join } from 'node:path';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
 import { adresseLesen, sender } from '../../abgleich/src/senden.mjs';
-import { packen, schluesselpaar, verschliessen, zusatz } from '../../zentrale/src/quellen/nachricht.mjs';
+import { ausweis, packen, schluesselpaar, verschliessen, zusatz } from '../../zentrale/src/quellen/nachricht.mjs';
 import { alles, arbeitsordner, bis, danach, herkunft, logzeile, PROBE, schreib, sichtbar, VERBOTEN, warte, zeitVon, zentrale, zentraleDaten } from './hilfen.js';
 
 const SCHNELL = { takt: 150, mockups: 300, pakete: 300 };
@@ -38,7 +39,10 @@ test('Alles Erlaubte kommt gleich an, sonst nichts; danach ist es still', async 
   assert.deepEqual([h.quelle, h.liste, h.fehler], ['pc', null, null]);
   assert.ok(Math.abs(Date.parse(h.stand) - Date.now()) < 20_000 && Math.abs(Date.parse(h.geprueft) - Date.now()) < 20_000);
   // 10.2: neither the key nor anything private anywhere
-  const ueberall = JSON.stringify([alles(a.ordner('server')), a.z.log, a.log]), geheim = JSON.stringify([alles(a.ordner('zustand'))]);
+  const server = alles(a.ordner('server')), abgelegt = 'daten/pc-schluessel';
+  assert.equal(server[abgelegt], a.schluessel.toString('hex') + '\n');
+  delete server[abgelegt]; // its one place
+  const ueberall = JSON.stringify([server, a.z.log, a.log]), geheim = JSON.stringify([alles(a.ordner('zustand'))]);
   for (const g of ['STRENG-GEHEIM', 'Geheimer Name', 'geheim@example.org', 'geheime Nachricht', 'c0ffee', a.schluessel.toString('hex'), a.schluessel.toString('base64'), a.schluessel.toString('latin1')]) assert.ok(!ueberall.includes(g) && !geheim.includes(g), g);
   assert.ok(!JSON.stringify([a.log, a.z.log]).includes('Alpha'), 'keine Namen in Meldungen');
   const vorher = s.statistik.bytes, nachrichten = s.statistik.nachrichten;
@@ -169,7 +173,7 @@ test('Falscher Schlüssel, falsche Uhr, falsche Adresse, Ausfall: jeder Grund ei
   await fertig(a); s.ende(); await s.fertig;
   const stand = sichtbar(a.ziel), text = async (wie, was = 'probe') => { try { await sender({ adresse: a.z.adresse, schluessel: a.schluessel, frist: 2000, ...wie }).sende(was, {}); return 'ok'; } catch (f) { return f.message; } };
   assert.equal(await text({}), 'ok');
-  assert.match(await text({ schluessel: randomBytes(32) }), /lehnt den Schlüssel ab/);
+  assert.match(await text({ schluessel: randomBytes(32) }), /kennt den Schlüssel dieses PCs nicht/);
   assert.match(await text({ jetzt: () => Date.now() - 12 * 60_000 }), /12 Minuten auseinander: am PC ist es .+, auf Unraid /);
   assert.match(await text({ jetzt: () => Date.now() + 40 * 60_000 }), /40 Minuten/);
   assert.match(await text({ adresse: 'http://127.0.0.1:1' }), /nicht erreichbar/);
@@ -179,7 +183,21 @@ test('Falscher Schlüssel, falsche Uhr, falsche Adresse, Ausfall: jeder Grund ei
   for (const u of ['tower', 'ftp://x', 'http://a:b@x', 'http://x/pfad', 'http://x?y', '']) assert.throws(() => adresseLesen(u), /Adresse muss/);
   assert.deepEqual(sichtbar(a.ziel), stand);
   const ohne = await zentrale(t, { projekte: a.ordner('s2', 'p'), daten: a.ordner('s2', 'd') });
-  assert.match(await text({ adresse: ohne.adresse }), /PC_SCHLUESSEL ist dort leer/);
+  assert.match(await text({ adresse: ohne.adresse }), /noch mit keinem PC verbunden/);
+});
+
+test('Wer den Schlüssel nicht hat, kann den PC nicht mit halben Nachrichten aussperren', async (t) => {
+  const a = await aufbau(t), leitungen = [];
+  danach(t, () => leitungen.forEach((s) => s.destroy()));
+  // connections that announce a large message and then never go on
+  for (let i = 0; i < 6; i++) {
+    const s = net.connect(a.z.port, '127.0.0.1');
+    s.on('error', () => {});
+    s.write(`POST /_api/empfang/teile HTTP/1.1\r\nHost: x\r\nX-Zeit: ${Date.now()}\r\nX-Nummer: 1\r\nX-Ausweis: ${'0'.repeat(64)}\r\nContent-Length: 9000000\r\n\r\nx`);
+    leitungen.push(s);
+  }
+  await warte(300);
+  assert.deepEqual(await sender({ adresse: a.z.adresse, schluessel: a.schluessel, frist: 2000 }).sende('probe', {}), { ok: true });
 });
 
 test('Alte, wiederholte, veränderte und erfundene Nachrichten werden abgewiesen', async (t) => {
@@ -187,7 +205,7 @@ test('Alte, wiederholte, veränderte und erfundene Nachrichten werden abgewiesen
   let nummer = 0;
   const roh = (weg, b, kopf = {}, methode = 'POST') => new Promise((ok) => { const r = http.request(a.z.adresse + '/_api/empfang/' + weg, { method: methode, headers: { 'Content-Length': b.length, ...kopf } }, (x) => { const l = []; x.on('data', (d) => l.push(d)); x.on('end', () => ok({ status: x.statusCode, b: Buffer.concat(l) })); }); r.on('error', () => ok({ status: 0 })); r.end(b); });
   const { oeffnen, auspacken } = await import('../../zentrale/src/quellen/nachricht.mjs');
-  const baue = (weg, kopf, stuecke = [], zeit = Date.now(), nr = ++nummer) => [weg, verschliessen(paar.hin, packen(kopf, stuecke), zusatz('hin', '/_api/empfang/' + weg, zeit, nr)), { 'X-Zeit': zeit, 'X-Nummer': nr }];
+  const baue = (weg, kopf, stuecke = [], zeit = Date.now(), nr = ++nummer) => { const dazu = zusatz('hin', '/_api/empfang/' + weg, zeit, nr), b = verschliessen(paar.hin, packen(kopf, stuecke), dazu); return [weg, b, { 'X-Zeit': zeit, 'X-Nummer': nr, 'X-Ausweis': ausweis(paar.ausweis, dazu, b.length) }]; };
   const lies = (r, [weg, , k]) => auspacken(oeffnen(paar.zurueck, r.b, zusatz('zurueck', '/_api/empfang/' + weg, k['X-Zeit'], k['X-Nummer']))).kopf;
   const sende = async (...x) => { const m = baue(...x), r = await roh(...m); return r.status === 200 ? lies(r, m) : r.status; };
   nummer = (await sende('probe', {})).letzte;
@@ -198,6 +216,11 @@ test('Alte, wiederholte, veränderte und erfundene Nachrichten werden abgewiesen
   assert.equal((await roh('liste', echt[1], echt[2])).status, 403, 'an eine andere Adresse');
   assert.equal((await roh('stand', echt[1], { ...echt[2], 'X-Nummer': ++nummer })).status, 403);
   assert.equal(await sende('stand', { projekte: [] }, [], Date.now() - 6 * 60_000).then((x) => x.fehler), 'uhr');
+  const nicht = async (wie) => { const m = baue('probe', {}); wie(m); assert.equal((await roh(...m)).status, 403, wie.toString()); };
+  await nicht((m) => { m[1][20] ^= 1; }); // the header is right, the content was changed on the way
+  await nicht((m) => { m[1] = Buffer.concat([m[1], Buffer.alloc(1)]); });
+  for (const x of ['', '0'.repeat(64), 'ä'.repeat(64)]) await nicht((m) => { m[2]['X-Ausweis'] = Buffer.from(x).toString('latin1'); });
+  await nicht((m) => { delete m[2]['X-Ausweis']; });
   assert.equal((await roh('stand', Buffer.alloc(100))).status, 403);
   assert.equal((await roh('stand', Buffer.alloc(10))).status, 413);
   assert.equal((await roh('stand', Buffer.alloc(9 * 1024 * 1024 + 1))).status % 413, 0);

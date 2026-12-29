@@ -1,7 +1,6 @@
 // Sends the state of this PC to the Projektseite on Unraid, only in this direction. No open port. The messages name neither
 // projects nor files nor the key.
-//   node dienst.mjs          run until stopped
-//   node dienst.mjs probe    test address, key and clock, then end
+// The key comes from verbinden.mjs.
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -166,10 +165,7 @@ if (direkt) {
   const env = process.env, melde = (text) => console.log(new Date().toISOString() + ' ' + text);
   const beende = (text) => { melde(text); process.exit(1); };
   let schluessel;
-  try { schluessel = schluesselLesen(await readFile(env.ABGLEICH_SCHLUESSEL_FILE || '/run/secrets/abgleich', 'utf8')); } catch (f) { beende(f.code ? 'Die Schlüsseldatei ist nicht lesbar (' + f.code + '). Bitte neu anlegen: projektseite.ps1 verbinden' : f.message); }
-  if (process.argv[2] === 'probe') {
-    try { await sender({ adresse: env.ABGLEICH_ADRESSE, schluessel, frist: 10_000 }).sende('probe', {}); melde('Die Verbindung steht, Schlüssel und Uhr passen.'); process.exit(0); } catch (f) { beende(f instanceof Sendefehler ? f.message : 'Die Verbindung ließ sich nicht prüfen (' + f.name + ').'); }
-  }
+  try { schluessel = schluesselLesen(await readFile(env.ABGLEICH_SCHLUESSEL_FILE || '/run/secrets/abgleich', 'utf8')); } catch (f) { beende(f.code ? 'Die Schlüsseldatei ist nicht lesbar (' + f.code + '). Bitte neu verbinden: projektseite.ps1 verbinden' : f.message); }
   let a;
   try { a = abgleich({ wurzel: env.ABGLEICH_PROJEKTE || '/projekte', offeneListen: env.ABGLEICH_LISTEN || '/listen', zustand: env.ABGLEICH_ZUSTAND || '/home/node/zustand', adresse: env.ABGLEICH_ADRESSE, schluessel, melde, lebt: '/tmp/lebt' }); } catch (f) { beende(f.message); }
   for (const z of ['SIGTERM', 'SIGINT']) process.on(z, () => { a.ende(); setTimeout(() => process.exit(0), 3000).unref(); });

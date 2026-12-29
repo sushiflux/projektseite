@@ -1,6 +1,6 @@
 // Messages between the PC and the server. Everything is encrypted and signed with one shared key (AES-256-GCM); the key itself
 // never travels. Sender and receiver use this same file.
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
 const MB = 1024 * 1024;
@@ -9,19 +9,22 @@ export const STUECK = 4 * MB; // file contents per message
 export const HOECHSTENS = 9 * MB; // a whole message; the web server in front must let this much through
 export const FENSTER = 5 * 60_000; // how far the two clocks may differ
 
-/** The shared key, 32 bytes as 64 hexadecimal digits or as base64. */
+/** The shared key as it lies in the files of both sides: 32 bytes as 64 hexadecimal digits. */
 export function schluesselLesen(text) {
   const t = String(text ?? '').trim();
-  const b = /^[0-9a-f]{64}$/i.test(t) ? Buffer.from(t, 'hex') : /^[A-Za-z0-9+/_-]{43}=?$/.test(t) ? Buffer.from(t, 'base64') : null;
-  if (!b || b.length !== 32) throw new Error('Der Schlüssel für den Abgleich muss 32 Byte lang sein (64 Zeichen aus 0-9 und a-f). Er steht am PC in der Datei, die „projektseite.ps1 verbinden“ nennt.');
-  return b;
+  if (!/^[0-9a-f]{64}$/i.test(t)) throw new Error('Die Schlüsseldatei des Abgleichs ist beschädigt, erwartet werden 32 Byte als 64 Zeichen aus 0-9 und a-f.');
+  return Buffer.from(t, 'hex');
 }
 
-/** One key per direction, so that a message can never pass as an answer. */
-export const schluesselpaar = (geheim) => ({ hin: Buffer.from(hkdfSync('sha256', geheim, '', 'abgleich hin 1', 32)), zurueck: Buffer.from(hkdfSync('sha256', geheim, '', 'abgleich zurueck 1', 32)) });
+/** One key per direction, so that a message can never pass as an answer, and one for the header, see ausweis(). */
+export const schluesselpaar = (geheim) => ({ hin: Buffer.from(hkdfSync('sha256', geheim, '', 'abgleich hin 1', 32)), zurueck: Buffer.from(hkdfSync('sha256', geheim, '', 'abgleich zurueck 1', 32)), ausweis: Buffer.from(hkdfSync('sha256', geheim, '', 'abgleich ausweis 1', 32)) });
 
 /** What is not secret but must not be changed on the way either. */
 export const zusatz = (richtung, weg, zeit, nummer) => Buffer.from([richtung, 'POST', weg, zeit, nummer].join('\n'));
+
+/** The header X-Ausweis: shows that the sender has the key before anything of a large message is taken in. */
+export const ausweis = (schluessel, dazu, laenge) => createHmac('sha256', schluessel).update(dazu).update('\n' + laenge).digest('hex');
+export const ausweisGilt = (schluessel, dazu, laenge, wert) => { const soll = Buffer.from(ausweis(schluessel, dazu, laenge)), ist = Buffer.from(String(wert ?? '')); return ist.length === soll.length && timingSafeEqual(ist, soll); };
 
 export function verschliessen(schluessel, inhalt, dazu) {
   const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', schluessel, iv).setAAD(dazu);
@@ -33,6 +36,22 @@ export function oeffnen(schluessel, roh, dazu) {
   const d = createDecipheriv('aes-256-gcm', schluessel, roh.subarray(0, 12), { authTagLength: 16 }).setAAD(dazu).setAuthTag(roh.subarray(-16));
   try { return Buffer.concat([d.update(roh.subarray(12, -16)), d.final()]); } catch { return null; }
 }
+
+/** The content of a request that has exactly this length, or an error. */
+export function koerper(req, laenge, frist = 60_000) {
+  return new Promise((ok, nein) => {
+    const teile = [];
+    let da = 0;
+    const uhr = setTimeout(() => { req.destroy(); nein(new Error('frist')); }, frist);
+    const ende = (tun, wert) => { clearTimeout(uhr); tun(wert); };
+    req.on('data', (d) => { da += d.length; if (da > laenge) { req.destroy(); ende(nein, new Error('groesse')); } else teile.push(d); });
+    req.on('end', () => (da === laenge ? ende(ok, Buffer.concat(teile)) : ende(nein, new Error('groesse'))));
+    req.on('error', (f) => ende(nein, f));
+    req.on('close', () => ende(nein, new Error('abgebrochen')));
+  });
+}
+/** An answer that is not encrypted: a refusal. */
+export const klartext = (res, status, inhalt) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'close' }); res.end(JSON.stringify(inhalt)); };
 
 /** An object followed by bytes. */
 export function packen(kopf, stuecke = []) {

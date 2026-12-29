@@ -1,7 +1,7 @@
 // Throwaway containers of the server image: own names (pspt-img-…), own volumes, a network without a way out, so that
 // nothing is downloaded during the tests. Requests are made from inside the container, through the gate on port 8080.
-import { execFile, execFileSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -69,18 +69,19 @@ export async function bis(pruefung, ms = 30_000, was = 'Bedingung') {
 }
 
 /** One request through the gate, made inside the container. */
-export function frage(c, path, { method = 'GET', headers = {}, body } = {}) {
-  const p = JSON.stringify({ path, method, headers: { Host: HOST, ...headers }, body });
+export function frage(c, path, { method = 'GET', headers = {}, body, host = HOST } = {}) {
+  const p = JSON.stringify({ path, method, headers: { Host: host, ...headers }, body });
   const prog = `const p = JSON.parse(process.argv[1]); const r = require('http').request({ host: '127.0.0.1', port: 8080, path: p.path, method: p.method, headers: p.headers, agent: false }, (a) => { const t = []; a.on('data', (d) => t.push(d)); a.on('end', () => console.log(JSON.stringify({ status: a.statusCode, headers: a.headers, text: Buffer.concat(t).toString() }))); }); r.on('error', (e) => { console.error(e.message); process.exit(1); }); r.end(p.body);`;
   return JSON.parse(docker('exec', c, 'node', '-e', prog, p));
 }
 export const bereit = (c) => bis(() => frage(c, '/_api/lebt').status === 200, 60_000, 'Seite bereit (' + c + ')');
 
-const poste = (c, name, inhalt, keks) => frage(c, '/_api/konto/' + name, { method: 'POST', body: JSON.stringify(inhalt), headers: { 'Content-Type': 'application/json', Origin: 'http://' + HOST, ...(keks ? { Cookie: keks } : {}) } });
+const poste = (c, name, inhalt, keks, host = HOST) => frage(c, '/_api/konto/' + name, { method: 'POST', host, body: JSON.stringify(inhalt), headers: { 'Content-Type': 'application/json', Origin: 'http://' + host, ...(keks ? { Cookie: keks } : {}) } });
 export const kekse = (a) => (a.headers['set-cookie'] ?? []).map((k) => k.split(';')[0]).filter((k) => !k.endsWith('=')).join('; ');
 export const code = async (c) => /Einrichtungscode: ([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})/.exec(await ausgabe(c))?.[1];
-export async function einrichten(c) {
-  const a = poste(c, 'einrichten', { code: await code(c), passwort: PASSWORT });
+export const pcCode = async (c) => /PC-Code: ([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})/.exec(await ausgabe(c))?.[1];
+export async function einrichten(c, host) {
+  const a = poste(c, 'einrichten', { code: await code(c), passwort: PASSWORT }, null, host);
   if (a.status !== 204) throw new Error('Einrichten: ' + a.status + ' ' + a.text);
   return kekse(a);
 }
@@ -98,3 +99,23 @@ export function prozesse(c) {
   return alle;
 }
 export const teil = (alle, was) => alle.filter((p) => ({ zentrale: /zentrale\/src\/dienst/, pruefer: /pruefer\/src\/dienst/, nginx: /nginx: (master|worker)|^nginx / })[was].test(p.Cmd ?? ''));
+
+/** The address of a container in the test network. */
+export const ip = (c) => docker('inspect', c, '--format', `{{(index .NetworkSettings.Networks "${NETZ}").IPAddress}}`).trim();
+const KOPF = (name) => ['run', '-i', '--rm', '--name', 'pspt-img-' + name, ...ETIKETT('Teil am PC'), '--network', NETZ, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '1000:1000'];
+/** One run of the connecting program as the service "kopplung" of docker-compose.yml starts it; `ordner` is .secrets. */
+export function verbinde(name, { adresse, code = '', ordner }) {
+  angelegt.container.add('pspt-img-' + name);
+  const r = spawn('docker', [...KOPF(name), '-e', 'ABGLEICH_ADRESSE=' + adresse, '-v', ordner + ':/schluessel', '-v', join(repo, 'abgleich', 'src') + ':/programm/abgleich/src:ro', '-v', join(repo, 'zentrale', 'src') + ':/programm/zentrale/src:ro', 'node:26-alpine', 'node', '/programm/abgleich/src/verbinden.mjs'], { windowsHide: true });
+  return new Promise((ok, nein) => { let text = ''; for (const s of [r.stdout, r.stderr]) s.on('data', (d) => { text += d; }); r.on('error', nein); r.on('close', (ende) => ok({ ende, text })); r.stdin.on('error', () => {}); r.stdin.end(code + '\r\n'); });
+}
+/** A container that keeps running beside the server; `befehl` runs in the Node image without rights. */
+export function hilfscontainer(name, mehr, befehl) {
+  const c = 'pspt-img-' + name;
+  still('rm', '-f', c);
+  angelegt.container.add(c);
+  docker('run', '-d', ...KOPF(name).slice(3), ...mehr, 'node:26-alpine', ...befehl);
+  return c;
+}
+/** A container and a volume of this name made by something else are tidied up too. */
+export function merke(name) { angelegt.container.add(name); angelegt.volumes.add(name); }

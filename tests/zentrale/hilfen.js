@@ -22,10 +22,10 @@ export function frage(port, path, { method = 'GET', headers = {}, body } = {}) {
 }
 export const kopfAus = (a) => a.kekse.map((k) => k.split(';')[0]).filter((k) => !k.endsWith('=')).join('; ');
 
-export async function zentrale(t, { pc = null } = {}) {
+export async function zentrale(t) {
   const ordner = mkdtempSync(join(tmpdir(), 'pspt-anm-'));
   const uhr = { vor: 0 }, log = [], empfangen = [];
-  const e = { adressen: [{ name: HOST, port: null }], github: null, pc, projekte: join(ordner, 'projekte'), daten: join(ordner, 'zentrale'), port: 0 };
+  const e = { adressen: [{ name: HOST, port: null }], github: null, projekte: join(ordner, 'projekte'), daten: join(ordner, 'zentrale'), port: 0 };
   let d;
   const start = async () => {
     d = await dienst({ e, sag: (s) => log.push(s), jetzt: () => Date.now() + uhr.vor, quellen: async () => ({ async empfang(q, a) { empfangen.push(q.url); q.resume(); a.end('angenommen'); }, async ende() {} }) });
@@ -39,7 +39,7 @@ export async function zentrale(t, { pc = null } = {}) {
   });
   /** What nginx asks before a request. */
   const darf = (keks, { weg = '/', methode = 'GET', headers = {} } = {}) => hole('/innen/frage', { headers: { 'X-Methode': methode, 'X-Weg': weg, ...(keks ? { Cookie: keks } : {}), ...headers } });
-  const code = () => /[A-Z2-7]{4}(?:-[A-Z2-7]{4}){3}/.exec(log.join('\n'))?.[0];
+  const code = () => /Einrichtungscode: ([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})/.exec(log.join('\n'))?.[1];
   return {
     ordner: e.daten, uhr, log, empfangen, hole, sende, darf, code,
     neustart: async () => { await d.ende(); await start(); },

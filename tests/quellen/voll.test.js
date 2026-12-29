@@ -11,14 +11,14 @@ import { abgleich } from '../../abgleich/src/dienst.mjs';
 import { arbeitsordner, bis, danach, PROBE, schreib, warte } from './hilfen.js';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url)).replace(/\\/g, '/'), lauf = promisify(execFile);
-const EMPFANG = `const { quellen } = await import('/programm/zentrale/src/quellen/start.mjs'); const { createServer } = await import('node:http'); const { mkdirSync } = await import('node:fs');
-mkdirSync('/platte/p', { recursive: true }); mkdirSync('/platte/d', { recursive: true }); const q = quellen({ e: { projekte: '/platte/p', daten: '/platte/d', github: null, pc: { schluessel: Buffer.from(process.env.TESTSCHLUESSEL, 'hex') } }, melde: (x) => console.log(x) }); await q.bereit; createServer((a, b) => q.empfang(a, b)).listen(8090);`;
+const EMPFANG = `const { quellen } = await import('/programm/zentrale/src/quellen/start.mjs'); const { createServer } = await import('node:http'); const { mkdirSync, writeFileSync } = await import('node:fs'); const { pcVerbindung } = await import('/programm/zentrale/src/quellen/verbindung.mjs');
+mkdirSync('/platte/p', { recursive: true }); mkdirSync('/platte/d', { recursive: true }); writeFileSync('/platte/d/pc-schluessel', process.env.TESTSCHLUESSEL); const q = quellen({ e: { projekte: '/platte/p', daten: '/platte/d', github: null }, verbindung: await pcVerbindung({ ordner: '/platte/d' }), melde: (x) => console.log(x) }); await q.bereit; createServer((a, b) => q.empfang(a, b)).listen(8090);`;
 
 test('Platte voll: klarer Satz, der letzte Stand bleibt, und mit Platz geht es von selbst weiter', { timeout: 120_000 }, async (t) => {
   const o = arbeitsordner(t), pc = o('pc'), schluessel = randomBytes(32), name = 'pspt-quel-' + randomBytes(3).toString('hex') + '-voll', log = [];
   danach(t, () => { try { execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' }); } catch { /* never started */ } });
   await lauf('docker', ['run', '-d', '--name', name, '--label', 'description=Test der Quellen der Projektseite, darf weg.', '-p', '127.0.0.1::8090', '--memory', '700m', '-e', 'TESTSCHLUESSEL=' + schluessel.toString('hex'), '--tmpfs', '/platte:size=1200m,nr_inodes=70,mode=1777',
-    ...['zentrale/src/quellen', 'pruefer/src', 'server/njs'].flatMap((p) => ['-v', repo + p + ':/programm/' + p + ':ro']), 'node:26-alpine', 'node', '--input-type=module', '-e', EMPFANG]);
+    ...['zentrale/src', 'pruefer/src', 'server/njs'].flatMap((p) => ['-v', repo + p + ':/programm/' + p + ':ro']), 'node:26-alpine', 'node', '--input-type=module', '-e', EMPFANG]);
   const im = async (befehl) => (await lauf('docker', ['exec', name, 'sh', '-c', befehl])).stdout.trim();
   const port = (await lauf('docker', ['port', name, '8090'])).stdout.trim().split(':').at(-1);
   schreib(pc, Object.fromEntries(Object.entries(PROBE).map(([p, i]) => ['Alpha/' + p, i])));

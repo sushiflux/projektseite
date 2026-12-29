@@ -1,5 +1,5 @@
-// Prints the allowed host names as lines for the map $eigener_name in image/nginx.conf. The start script runs this before
-// nginx starts: with wrong settings it prints the reasons and ends with 1, and nothing is ever served.
+// Prints the names from ADRESSEN as lines for the map $eigener_name in image/nginx.conf, nothing without the setting. The
+// start script runs this before nginx starts: with wrong settings it prints the reasons and ends with 1, and nothing is ever served.
 import { einstellungen, Startfehler } from './einstellungen.mjs';
 
 const wort = (s) => s.replace(/[.[\]]/g, '\\$&');

@@ -48,15 +48,14 @@ test('Nachrichten: jede Änderung fällt auf, der Schlüssel wird streng gelesen
   assert.ok(!zu.includes('xyz') && !zu.includes(roh));
   for (const [k, b, d] of [[p.zurueck, zu, z], [p.hin, zu, n.zusatz('hin', '/_api/empfang/teile', 5, 6)], [p.hin, zu, n.zusatz('hin', '/_api/empfang/stand', 6, 6)], [p.hin, zu, n.zusatz('hin', '/_api/empfang/stand', 5, 7)], [p.hin, zu.subarray(1), z], [p.hin, zu.subarray(0, -1), z], [p.hin, Buffer.alloc(3), z]]) assert.equal(n.oeffnen(k, b, d), null);
   for (let i = 0; i < zu.length; i++) { const b = Buffer.from(zu); b[i] ^= 1; assert.equal(n.oeffnen(p.hin, b, z), null); }
-  for (const s of [roh.toString('hex'), roh.toString('base64'), roh.toString('base64url'), ' ' + roh.toString('hex').toUpperCase() + '\r\n']) assert.deepEqual(n.schluesselLesen(s), roh);
-  for (const s of ['', null, 'x', 'a'.repeat(63), 'a'.repeat(65), 'g'.repeat(64)]) assert.throws(() => n.schluesselLesen(s), /32 Byte/);
+  for (const s of [roh.toString('hex'), ' ' + roh.toString('hex').toUpperCase() + '\r\n']) assert.deepEqual(n.schluesselLesen(s), roh);
+  for (const s of ['', null, 'x', 'a'.repeat(63), 'a'.repeat(65), 'g'.repeat(64), roh.toString('base64')]) assert.throws(() => n.schluesselLesen(s), /32 Byte/);
   for (const b of [Buffer.alloc(0), Buffer.from([0, 0, 0, 9]), Buffer.from([0, 0, 0, 2, 1, 2])]) assert.throws(() => n.auspacken(b));
   const bombe = n.packen({ a: 'x'.repeat(40 * 1024 * 1024) });
   assert.ok(bombe.length < 1e6); assert.throws(() => n.auspacken(bombe));
 });
 
 test('Einstellungen: was dort erlaubt ist, passt zu den Quellen', () => {
-  const hex = 'ab'.repeat(32), e = einstellungen({ ADRESSEN: 'a', PC_SCHLUESSEL: hex, GITHUB_SCHLUESSEL: 'x'.repeat(40), GITHUB_KONTO: 'k', GITHUB_PROJEKTE: 'r,s=Mein Ordner' });
-  assert.deepEqual(e.pc.schluessel, n.schluesselLesen(hex));
+  const e = einstellungen({ GITHUB_SCHLUESSEL: 'x'.repeat(40), GITHUB_KONTO: 'k', GITHUB_PROJEKTE: 'r,s=Mein Ordner' });
   assert.ok(e.github.projekte.every((p) => x.ordnerErlaubt(p.ordner)));
 });

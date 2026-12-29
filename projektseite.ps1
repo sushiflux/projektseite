@@ -1,7 +1,8 @@
 ﻿# Start script of the Projektseite: the web server and its checker, which looks for vulnerabilities and updates.
 # The web server never waits for the checker and also runs when the checker cannot be built or started.
 #   .\projektseite.ps1 [start|stop|restart|status|logs] [-Ausweichport] [-Folgen]
-#   .\projektseite.ps1 verbinden <Adresse>   send the state of this PC to the Projektseite on an Unraid server
+#   .\projektseite.ps1 verbinden <Adresse> <PC-Code>   send the state of this PC to the Projektseite on an Unraid server;
+#                                                       the code stands in the log there and is asked for when it is missing
 #   .\projektseite.ps1 trennen               stop sending, the server keeps what it has
 #   -Ausweichport   take the next free port for this run if a foreign program holds the fixed one
 #   -Folgen         logs: keep showing new lines
@@ -9,6 +10,7 @@
 param(
     [Parameter(Position = 0)][ValidateSet('start', 'stop', 'restart', 'status', 'logs', 'verbinden', 'trennen')][string]$Befehl = 'start',
     [Parameter(Position = 1)][string]$Adresse = '',
+    [Parameter(Position = 2)][string]$Code = '',
     [switch]$Ausweichport,
     [switch]$Folgen
 )
@@ -27,13 +29,14 @@ $standardPort = 80
 function Sag([string]$text) { Write-Host "[Projektseite] $text" }
 function Abbruch([string]$text) { Write-Host "[Projektseite] FEHLER: $text" -ForegroundColor Red; exit 1 }
 
-# Runs docker and returns its lines. Docker reports progress on stderr, which must not count as an error in PowerShell 5.1.
-function Docker-Aufruf([string[]]$argumente) {
+# Runs docker and returns its lines; $eingabe goes to its standard input. Docker reports progress on stderr, which must not count as an error in PowerShell 5.1.
+function Docker-Aufruf([string[]]$argumente, $eingabe = $null) {
     $ErrorActionPreference = 'Continue'
-    $zeilen = @(& docker @argumente 2>&1 | ForEach-Object { "$_" })
-    return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Zeilen = $zeilen }
+    if ($null -ne $eingabe) { $zeilen = @($eingabe | & docker @argumente 2>&1 | ForEach-Object { "$_" }) }
+    else { $zeilen = @(& docker @argumente 2>&1 | ForEach-Object { "$_" }) }
+    return [pscustomobject]@{ Ok = ($LASTEXITCODE -eq 0); Ende = $LASTEXITCODE; Zeilen = $zeilen }
 }
-function Compose([string[]]$argumente) { return Docker-Aufruf (@('compose', '--project-directory', $root, '-f', (Join-Path $root 'docker-compose.yml'), '--env-file', $envFile) + $argumente) }
+function Compose([string[]]$argumente, $eingabe = $null) { return Docker-Aufruf (@('compose', '--project-directory', $root, '-f', (Join-Path $root 'docker-compose.yml'), '--env-file', $envFile) + $argumente) $eingabe }
 
 function Pruefe-Docker {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Abbruch 'Docker ist nicht installiert oder nicht im Suchpfad.' }
@@ -168,51 +171,62 @@ function Starte-Pruefer {
     Sag 'Der Prüfer läuft. Er prüft jeden Tag von selbst.'
 }
 
-# The key both sides share. Only this Windows account and Windows itself may read the folder; the key is never printed.
-function Lege-Schluessel-An {
-    if (Test-Path -LiteralPath $schluesselDatei) { return $false }
+# The folder of the key both sides share. Only this Windows account and Windows itself may read it; the key is never printed.
+function Lege-Schluesselordner-An {
     $ordner = Split-Path $schluesselDatei -Parent
-    New-Item -ItemType Directory -Force -Path $ordner | Out-Null
+    # an existing folder too: it may have the wider rights of the folder above
+    $neu = -not (Test-Path -LiteralPath $ordner)
+    if ($neu) { New-Item -ItemType Directory -Path $ordner | Out-Null }
     $ich = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     & icacls $ordner /inheritance:r /grant:r "*${ich}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { Abbruch "Die Rechte des Ordners $ordner ließen sich nicht setzen. Es wurde kein Schlüssel angelegt." }
-    $roh = New-Object byte[] 32
-    $zufall = [Security.Cryptography.RandomNumberGenerator]::Create()
-    try { $zufall.GetBytes($roh) } finally { $zufall.Dispose() }
-    [IO.File]::WriteAllText($schluesselDatei, ([BitConverter]::ToString($roh).Replace('-', '').ToLowerInvariant() + "`n"), (New-Object Text.UTF8Encoding $false))
-    return $true
+    if ($LASTEXITCODE -ne 0) { if ($neu) { Remove-Item -LiteralPath $ordner }; Abbruch "Die Rechte des Ordners $ordner ließen sich nicht setzen. Es wurde nichts verbunden." }
 }
 
-function Starte-Abgleich {
+function Starte-Abgleich([switch]$Neu) {
     if (-not (Lies-Env)['ABGLEICH_ADRESSE']) { return }
-    if (-not (Test-Path -LiteralPath $schluesselDatei)) { Sag "WARNUNG: Der Abgleich mit Unraid startet nicht, die Schlüsseldatei fehlt: $schluesselDatei"; return }
-    $a = Compose @('up', '-d', 'abgleich')
+    if (-not (Test-Path -LiteralPath $schluesselDatei)) { Sag "WARNUNG: Der Abgleich mit Unraid startet nicht, die Schlüsseldatei fehlt: $schluesselDatei. Bitte neu verbinden: .\projektseite.ps1 verbinden <Adresse>"; return }
+    $argumente = @('up', '-d')
+    if ($Neu) { $argumente += '--force-recreate' } # a running one still holds the key from before
+    $a = Compose ($argumente + 'abgleich')
     if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet. Die Projektseite läuft ohne ihn.'; return }
     Sag 'Der Abgleich mit Unraid läuft.'
+}
+
+# Asks for the PC code; '' when nobody is there to type it, so that a script never waits
+function Frage-Code {
+    if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) { return '' }
+    Sag 'Der PC-Code steht im Log des Containers auf Unraid (Docker-Tab, Projektseite anklicken, Logs).'
+    try { return [string](Read-Host '[Projektseite] PC-Code') } catch { return '' }
+}
+
+# The code goes through standard input, so it stands in no list of processes and no container settings
+function Kopple([string]$pcCode) {
+    $a = Compose @('run', '--rm', '--no-deps', '-T', 'kopplung') $pcCode
+    # the program names its result in the last line, after the time
+    $grund = ($a.Zeilen | Where-Object { $_ -match '^\d{4}-\d\d-\d\dT\S+Z ' } | Select-Object -Last 1) -replace '^\S+ ', ''
+    if (-not $grund) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; $grund = 'Das Verbinden ließ sich nicht starten, die Meldungen stehen darüber.' }
+    return [pscustomobject]@{ Ok = $a.Ok; CodeFehlt = ($a.Ende -eq 3); Grund = $grund }
 }
 
 function Verbinde {
     $ziel = $Adresse.Trim().TrimEnd('/')
     if ($ziel -and $ziel -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') { $ziel = "http://$ziel" }
-    if ($ziel -notmatch '^https?://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:[0-9]{1,5})?$') { Abbruch 'Bitte die Adresse der Projektseite auf Unraid angeben, zum Beispiel: .\projektseite.ps1 verbinden http://tower:8080' }
+    if ($ziel -notmatch '^https?://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.-]+)(:[0-9]{1,5})?\z') { Abbruch 'Bitte die Adresse der Projektseite auf Unraid angeben, zum Beispiel: .\projektseite.ps1 verbinden http://192.0.2.10:8080 <PC-Code>' }
     Pruefe-Docker
     [void](Schreib-Env)
-    $neu = Lege-Schluessel-An
-    if ($neu) { Sag "Schlüssel angelegt: $schluesselDatei" }
-    Sag "Prüfe die Verbindung zu $ziel ..."
+    Lege-Schluesselordner-An
+    Sag "Verbinde mit $ziel ..."
     $env:ABGLEICH_ADRESSE = $ziel # wins over .env; stored only when the connection works
-    $a = Compose @('run', '--rm', '--no-deps', '-T', 'abgleich', 'node', '/programm/abgleich/src/dienst.mjs', 'probe')
-    if (-not $a.Ok) {
-        # the program names its reason in the last line, after the time
-        $grund = ($a.Zeilen | Where-Object { $_ -match '^\d{4}-\d\d-\d\dT\S+Z ' } | Select-Object -Last 1) -replace '^\S+ ', ''
-        if (-not $grund) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; $grund = 'Die Prüfung ließ sich nicht starten, die Meldungen stehen darüber.' }
-        Sag "Der Inhalt dieser Datei gehört in Unraid in das Feld PC_SCHLUESSEL: $schluesselDatei"
-        Sag 'Danach den Befehl wiederholen. Es wurde nichts gesendet und nichts gestartet.'
-        Abbruch $grund
+    $k = Kopple $Code
+    if ($k.CodeFehlt -and -not $Code.Trim()) {
+        $eingegeben = Frage-Code
+        if (-not $eingegeben.Trim()) { Abbruch "Zum Verbinden fehlt der PC-Code. Er steht auf Unraid im Log des Containers:`n  .\projektseite.ps1 verbinden $ziel <PC-Code>" }
+        $k = Kopple $eingegeben
     }
-    Sag 'Die Verbindung steht, Schlüssel und Uhr passen.'
+    if (-not $k.Ok) { Abbruch $k.Grund }
+    Sag $k.Grund
     [void](Schreib-Env $ziel)
-    Starte-Abgleich
+    Starte-Abgleich -Neu
     Sag 'Beenden: .\projektseite.ps1 trennen'
 }
 

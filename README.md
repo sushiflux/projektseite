@@ -39,7 +39,7 @@ Im Ordner der Projektseite:
 | `restart` | hält an und startet neu |
 | `status` | zeigt Zustand, Port, Speicher, ob der Webserver antwortet und was der Prüfer zuletzt tat |
 | `logs` | zeigt die letzten 100 Meldungen von allen |
-| `verbinden <Adresse>` | sendet den Stand dieses PCs an eine Projektseite auf Unraid, siehe unten |
+| `verbinden <Adresse> <PC-Code>` | sendet den Stand dieses PCs an eine Projektseite auf Unraid, siehe unten |
 | `trennen` | beendet das Senden |
 
 | Schalter | Wirkung |
@@ -68,12 +68,16 @@ Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wu
 Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seinen Stand:
 
 ```powershell
-.\projektseite.ps1 verbinden http://tower:8080
+.\projektseite.ps1 verbinden http://192.0.2.10:8080 ABCD-EFGH-IJKL-MNOP
 ```
 
-1. Beim ersten Mal entsteht ein Schlüssel in `.secrets/abgleich-schluessel`. Der Befehl nennt die Datei, nie den Inhalt.
-2. Den Inhalt der Datei in Unraid bei `PC_SCHLUESSEL` eintragen, dann den Befehl wiederholen.
-3. Passen Adresse, Schlüssel und Uhr, startet der Abgleich. Sonst steht da, was nicht stimmt. `start` und `stop` nehmen ihn künftig mit.
+Adresse ist die IP-Adresse des Servers mit dem Webport. Der PC-Code steht im Log des Containers; fehlt er im Befehl, wird danach gefragt.
+Ein Lauf genügt: Der PC ist verbunden und sendet, sonst steht da, was nicht stimmt. `start` und `stop` nehmen den Abgleich künftig mit.
+
+- Der PC-Code gilt nur einmal. Aus ihm handeln PC und Server einen dauerhaften Schlüssel aus, der nie über die Leitung geht und in keinem Log
+  steht. Am PC liegt er in `.secrets/abgleich-schluessel`.
+- Bricht das Verbinden ab, den Befehl einfach wiederholen. Ist der PC schon verbunden, geht er auch ohne Code, zum Beispiel nach `trennen`
+  oder mit einer neuen Adresse.
 
 - Roadmaps, Changelogs und offene Listen sind nach höchstens einer Minute da, neue Mockups nach wenigen Minuten. Mockups erscheinen erst,
   wenn sie vollständig sind.
@@ -81,7 +85,8 @@ Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seine
   Schlüssel; Zugangsdaten in einer `nuget.config` werden vorher entfernt. In den Mockups zählen nur Webseiten, Bilder, Schriften, Medien und Texte.
 - Alles ist mit dem Schlüssel verschlüsselt, auch über `http`. Die Projekte werden nur gelesen, ein Port wird nicht geöffnet.
 - Ist der PC oder Unraid aus, geht es danach von selbst weiter. Unraid behält den letzten Stand, auch nach `trennen`.
-- Findet der Abgleich den Namen des Servers nicht, geht es mit seiner IP-Adresse.
+- Mit der IP-Adresse des Servers geht es immer. Ein Name muss auf Unraid unter `ADRESSEN` stehen.
+- Anderer oder verlorener PC: siehe unten bei Unraid.
 
 ## Die Adresse `http://projekte/` (optional)
 
@@ -222,20 +227,19 @@ am PC gibt es dort eine Anmeldung, weil die Seite im Heimnetz erreichbar ist. Di
 
 ### Einstellungen
 
-Alles steht in der Vorlage, eine Einstellungsseite gibt es nicht. Jeder Wert geht auch als `<NAME>_FILE` (Pfad zu einer Datei mit dem Wert;
+Nichts davon muss ausgefüllt werden. Alles steht in der Vorlage, eine Einstellungsseite gibt es nicht. Jeder Wert geht auch als `<NAME>_FILE` (Pfad zu einer Datei mit dem Wert;
 nur für den PUID lesbar machen, `chmod 600`).
 
 | Wert | Bedeutung | Vorgabe |
 |---|---|---|
-| `ADRESSEN` | Pflicht: Namen und IP-Adressen, unter denen die Seite aufgerufen wird, durch Komma, ohne `http://` | keine |
-| `PC_SCHLUESSEL` | gemeinsamer Schlüssel mit dem PC; leer: kein Empfang vom PC | leer |
+| `ADRESSEN` | eigene Namen, unter denen die Seite aufgerufen wird, durch Komma, ohne `http://`; über die IP-Adresse geht es immer | leer |
 | `GITHUB_SCHLUESSEL` | Schlüssel mit Leserecht; leer: keine Quelle GitHub | leer |
 | `GITHUB_KONTO`, `GITHUB_PROJEKTE` | Konto und Repos (`repo-eins,repo-zwei=Ordnername`), nötig mit GitHub-Schlüssel | leer |
 | `GITHUB_PRIVAT` | Repo mit den privaten Ordnern | `intern` |
 | `PUID`, `PGID` | Eigentümer der Daten, nicht 0, 101 oder 10001 | 99, 100 |
 | `TZ` | Zeitzone, Unraid setzt sie selbst | UTC |
 | Webport | Port auf dem Server (im Container fest 8080) | 8080 |
-| Daten (`/daten`) | Konto, Projekte, Datenbanken des Prüfers (`datenbank` darf gelöscht werden) | `/mnt/cache/appdata/projektseite` |
+| Daten (`/daten`) | Konto, Schlüssel des PCs, Projekte, Datenbanken des Prüfers (`datenbank` darf gelöscht werden) | `/mnt/cache/appdata/projektseite` |
 
 Die Vorlage startet den Container nur lesend, mit `/tmp` im Speicher und ohne Rechte außer `CHOWN`, `SETUID`, `SETGID` und `KILL`.
 Root bleibt nur ein kleines Startskript, das die Ordner anlegt, die drei Programme startet und beendet. Webserver, Anmeldung und
@@ -259,12 +263,18 @@ vergeben. Läuft der Schlüssel ab, gibt es keine neuen Versionen mehr; die Seit
 
 ### Erster Start
 
-1. In `ADRESSEN` die IP-Adresse des Servers eintragen (und jeden weiteren Namen), Schlüssel nach Wahl, dann starten.
-2. Im Docker-Tab das Log des Containers öffnen und den Einrichtungscode kopieren.
-3. Die Seite öffnen, den Code und ein Passwort mit mindestens 12 Zeichen eingeben. Ein zweiter Faktor ist freiwillig.
+1. Den Container installieren und starten. Es ist nichts einzutragen.
+2. Im Docker-Tab das Log des Containers öffnen. Dort stehen zwei Codes, beide gelten nur einmal:
+   - **Einrichtungscode:** Seite öffnen, den Code und ein Passwort mit mindestens 12 Zeichen eingeben. Ein zweiter Faktor ist freiwillig.
+   - **PC-Code:** am PC den Befehl ausführen, der im Log daneben steht, mit der IP-Adresse des Servers. Danach kommen die Projekte von selbst.
+
+Solange ein Code gebraucht wird, steht er nach jedem Start wieder im Log. Ohne PC geht es auch, dann mit GitHub als Quelle.
 
 **Passwort vergessen:** Container anhalten, `/mnt/cache/appdata/projektseite/zentrale/konto.json` löschen, starten. Im Log steht ein neuer
 Code. Die Projekte bleiben.
+
+**Anderer oder verlorener PC:** Container anhalten, `/mnt/cache/appdata/projektseite/zentrale/pc-schluessel` löschen, starten. Der alte PC ist
+damit ausgesperrt, und im Log steht ein neuer PC-Code. Konto und Projekte bleiben. Es sendet immer nur ein PC.
 
 **Hinter einem Reverse Proxy:** Er muss den Kopf `Host` unverändert weitergeben und mindestens 9 MB große Anfragen durchlassen. Der
 Name, unter dem die Seite dann aufgerufen wird, gehört in `ADRESSEN`. Mit HTTPS kommt das Anmeldecookie nur verschlüsselt zurück.

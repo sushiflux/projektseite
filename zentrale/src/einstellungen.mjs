@@ -30,13 +30,6 @@ export function adresse(s) {
   return { name, port };
 }
 
-/** 32 bytes as 64 hex characters or as Base64 (both alphabets), otherwise null. */
-function schluessel32(s) {
-  if (/^[0-9a-f]{64}$/i.test(s)) return Buffer.from(s, 'hex');
-  const b = /^[A-Za-z0-9+/_-]{43}=?$/.test(s) ? Buffer.from(s, 'base64') : null;
-  return b?.length === 32 ? b : null;
-}
-
 export function einstellungen(env = process.env) {
   const fehler = [];
   function wert(name) {
@@ -50,10 +43,9 @@ export function einstellungen(env = process.env) {
     return inhalt;
   }
 
+  // own names of the page; IP addresses always work, see image/nginx.conf
   const adressen = [];
-  const angaben = teile(wert('ADRESSEN'));
-  if (!angaben.length && !fehler.some((f) => f.includes('ADRESSEN'))) fehler.push('ADRESSEN fehlt: Unter welchen Namen oder IP-Adressen wird die Seite aufgerufen? Beispiel: ADRESSEN=192.0.2.10,projekte.example.org');
-  for (const a of angaben) {
+  for (const a of teile(wert('ADRESSEN'))) {
     const gelesen = adresse(a);
     if (gelesen) adressen.push(gelesen);
     else fehler.push(`ADRESSEN enthält „${a.slice(0, 100)}“. Erlaubt sind nur Namen oder IP-Adressen, ohne http:// und ohne Pfad.`);
@@ -78,14 +70,6 @@ export function einstellungen(env = process.env) {
     github = versteckt({ konto, privat, projekte }, 'schluessel', token);
   }
 
-  let pc = null;
-  const gemeinsam = wert('PC_SCHLUESSEL');
-  if (gemeinsam) {
-    const s = schluessel32(gemeinsam);
-    if (!s) fehler.push('PC_SCHLUESSEL muss aus 32 zufälligen Bytes bestehen, als 64 Zeichen Hex oder als Base64.');
-    pc = versteckt({}, 'schluessel', s);
-  }
-
   // The start script switches to these users; checked here so that every wrong setting is reported at once
   const nummer = (name, vorgabe) => {
     const s = wert(name) || vorgabe;
@@ -98,7 +82,7 @@ export function einstellungen(env = process.env) {
 
   if (fehler.length) throw new Startfehler(fehler);
   return {
-    adressen, github, pc, puid, pgid, tz: tz || null,
+    adressen, github, puid, pgid, tz: tz || null,
     // places inside the image; only the tests use other ones
     projekte: env.ZENTRALE_PROJEKTE || '/projekte', daten: env.ZENTRALE_DATEN || '/daten/zentrale', port: Number(env.ZENTRALE_PORT || 8090),
   };

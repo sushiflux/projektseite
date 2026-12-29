@@ -26,6 +26,24 @@ function ausBase32(s) {
 
 test('Anmeldung', nebeneinander, async (t) => {
   await Promise.all([
+    t.test('Codes im Log: zusammen, jeder mit Zweck und Befehl, und nur solange er gebraucht wird', async (t) => {
+      const z = await zentrale(t), text = z.log.find((s) => s.includes('Einrichtungscode'));
+      const pc = readFileSync(join(z.ordner, 'pc-code'), 'utf8').trim();
+      assert.match(pc, /^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$/);
+      assert.notEqual(pc, z.code());
+      assert.ok(text.includes('Einrichtungscode: ' + z.code() + '\n  Damit legst du im Browser dein Passwort fest') && text.includes('PC-Code: ' + pc + '\n  Damit verbindest du deinen PC'), text);
+      assert.ok(text.includes('.\\projektseite.ps1 verbinden http://ADRESSE:8080 ' + pc + '\n'));
+      await z.einrichten();
+      z.log.length = 0;
+      await z.neustart();
+      const danach = z.log.join('\n');
+      assert.ok(!danach.includes('Einrichtungscode') && danach.includes('PC-Code: ' + pc), 'der PC-Code bleibt, der andere ist weg');
+      const { rmSync } = await import('node:fs');
+      rmSync(join(z.ordner, 'pc-code')); writeFileSync(join(z.ordner, 'pc-schluessel'), '1'.repeat(64) + '\n');
+      z.log.length = 0;
+      await z.neustart();
+      assert.ok(!/-Code|code/i.test(z.log.join('\n')), z.log.join('\n'));
+    }),
     t.test('Einrichten: nur mit Code, danach ist er weg und wertlos', async (t) => {
       const z = await zentrale(t), code = z.code();
       assert.match(readFileSync(join(z.ordner, 'einrichtungscode'), 'utf8'), new RegExp('^' + code + '\n$'));
@@ -43,6 +61,13 @@ test('Anmeldung', nebeneinander, async (t) => {
       await z.neustart();
       assert.equal(z.code(), undefined, 'nach dem Einrichten kein Code mehr im Log');
       assert.equal((await z.darf(kopfAus(gut))).status, 204, 'die Sitzung übersteht den Neustart');
+    }),
+    t.test('Einrichten: Raten wird gebremst, der richtige Code gilt trotzdem', async (t) => {
+      const z = await zentrale(t), falsch = [];
+      for (let i = 0; i < 7; i++) falsch.push((await z.sende('einrichten', { code: 'AAAA-AAAA-AAAA-AAAA', passwort: PASSWORT })).status);
+      assert.deepEqual(falsch, [400, 400, 400, 400, 400, 429, 429]);
+      // the stranger may sit behind the same reverse proxy, and then he shares the address of the owner
+      assert.equal((await z.sende('einrichten', { code: z.code(), passwort: PASSWORT })).status, 204);
     }),
     t.test('Einrichten: zwei gleichzeitig, nur eines gelingt', async (t) => {
       const z = await zentrale(t), code = z.code();
@@ -220,9 +245,8 @@ test('Anmeldung', nebeneinander, async (t) => {
       for (const k of ['sitzung=', 'sitzung=x', 'sitzung=' + 'A'.repeat(43), '__Host-' + keks.split(';')[0], 'xsitzung=' + keks.split('; ')[0].slice(8)]) assert.equal((await z.darf(k)).status, 401, k);
       assert.equal((await z.darf('sitzung=alt; ' + keks)).status, 204, 'ein zweiter gleichnamiger Keks stört nicht');
     }),
-    t.test('Empfang: nur mit Schlüssel in den Einstellungen, nie über Umwege', async (t) => {
-      const aus = await zentrale(t), an = await zentrale(t, { pc: { schluessel: Buffer.alloc(32, 1) } });
-      assert.equal((await aus.hole('/_api/empfang/x')).status, 404);
+    t.test('Empfang: nur unter seiner Adresse, nie über Umwege', async (t) => {
+      const an = await zentrale(t);
       assert.equal((await an.hole('/_api/empfang/x?y=1')).text, 'angenommen');
       for (const p of ['/_api/empfang/../konto/stand', '/_api/empfang/%2e%2e/x', '/_api/empfang/a%2F..%2Fx', '/_api/empfang/..', '/innen/frage/../x']) assert.equal((await an.hole(p)).status, 404, p);
       assert.deepEqual(an.empfangen, ['/_api/empfang/x?y=1']);

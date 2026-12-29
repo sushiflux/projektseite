@@ -1,5 +1,5 @@
-// Slows down guessing. Every attempt takes a token before anything is checked, a right one gives it back, and tokens grow
-// again with time. Nothing is ever locked: whoever waits gets the next attempt, at most a few minutes later.
+// Slows down guessing. Every password attempt takes a token before anything is checked, a right one gives it back, and
+// tokens grow again with time. Nothing is ever locked: whoever waits gets the next attempt, at most a few minutes later.
 //
 // The owner cannot be locked out by somebody else's attempts: a browser that has signed in before carries a device cookie and
 // counts for itself only. The tokens live in memory, so a restart of the container also clears them.
@@ -10,7 +10,10 @@ export const ARTEN = {
   ip: { menge: 5, je: 60 * S },
   konto: { menge: 30, je: 30 * S }, // all unknown browsers together, against guessing from many addresses
   geraet: { menge: 10, je: 60 * S },
-  code: { menge: 5, je: 60 * S }, // setup code, per address
+  // Setup code and PC code, per address. Taken only after a wrong code: 80 random bits need no brake, and the right code must
+  // get in whatever somebody else behind the same address does
+  code: { menge: 5, je: 60 * S },
+  pc: { menge: 20, je: 3 * S },
   zweiter: { menge: 10, je: 300 * S }, // wrong one-time codes after a right password: six digits are few
 };
 const HOECHSTENS = 10_000;

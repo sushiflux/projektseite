@@ -43,13 +43,11 @@ if [ "$PUID" -eq "$NGINX_UID" ] || [ "$PUID" -eq "$PRUEFER_UID" ]; then
 fi
 
 # a secret in a file that everyone in the container may read is not kept from the other two programs
-for n in GITHUB_SCHLUESSEL_FILE PC_SCHLUESSEL_FILE; do
-  eval "f=\${$n-}"
-  if [ -n "$f" ]; then
-    rechte=$(stat -L -c %a "$f" 2>/dev/null || echo 0)
-    case $rechte in *0) ;; *) sag "Hinweis: Die Datei aus $n ist für alle lesbar (Rechte $rechte). Besser: nur für PUID $PUID (chmod 600)." ;; esac
-  fi
-done
+f=${GITHUB_SCHLUESSEL_FILE-}
+if [ -n "$f" ]; then
+  rechte=$(stat -L -c %a "$f" 2>/dev/null || echo 0)
+  case $rechte in *0) ;; *) sag "Hinweis: Die Datei aus GITHUB_SCHLUESSEL_FILE ist für alle lesbar (Rechte $rechte). Besser: nur für PUID $PUID (chmod 600)." ;; esac
+fi
 
 # ---- the data folder
 grep -q " $DATEN " /proc/self/mountinfo || sag "Hinweis: Für $DATEN ist kein Ordner eingebunden. Konto und Projekte gehen beim nächsten Update verloren."

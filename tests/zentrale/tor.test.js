@@ -74,7 +74,7 @@ before(async () => {
   await docker('volume', 'create', '--label', 'description=Test der Anmeldung der Projektseite, darf weg.', DATEN);
   await docker('run', '--rm', '--name', NAME + '-rechte', '--label', 'description=Test der Anmeldung der Projektseite: Rechte.', '-v', DATEN + ':/daten', 'node:26-alpine', 'chown', '99:100', '/daten');
   await docker('run', '-d', '--name', ZENTRALE, '--label', 'description=Test der Anmeldung der Projektseite: Zentrale.', '--network', 'container:' + TOR, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true', '--user', '99:100',
-    '-e', 'ADRESSEN=' + HOST, '-e', 'PC_SCHLUESSEL=' + randomBytes(32).toString('hex'), '-v', DATEN + ':/daten', ...nur(join(repo, 'zentrale/src'), '/zentrale'), ...nur(join(repo, 'tests/zentrale'), '/test'), 'node:26-alpine', 'node', '/test/attrappe.mjs');
+    '-e', 'ADRESSEN=' + HOST, '-v', DATEN + ':/daten', ...nur(join(repo, 'zentrale/src'), '/zentrale'), ...nur(join(repo, 'tests/zentrale'), '/test'), 'node:26-alpine', 'node', '/test/attrappe.mjs');
   await zentraleBereit();
   const code = /Einrichtungscode: (\S+)/.exec((await docker('logs', ZENTRALE)).stdout)[1];
   const a = await sende('einrichten', { code, passwort: PASSWORT });
@@ -93,7 +93,7 @@ const LESBAR = {
 };
 const NIE = [
   '/_datei/' + PROJEKT + '/intern/mockups/index.html', '/_datei/', '/_markendatei/' + PROJEKT + '/branding/logo.svg', '/_innen/frage', '/innen/frage', '/_seite/', '/_seite/.x', '/.herkunft.json', '/.env', '/gibt-es-nicht/', '/_api/x', '/_api/',
-  '/' + S + '/changelog/done', '/' + S + '/intern/ROADMAP.md', '/' + S + '/.git/config', '/@nichts', '/@ohne_sitzung', '/ergebnis/schluessel', '/image/nginx.conf', '/zentrale/dienst.mjs', '/daten/zentrale/einrichtungscode',
+  '/' + S + '/changelog/done', '/' + S + '/intern/ROADMAP.md', '/' + S + '/.git/config', '/@nichts', '/@ohne_sitzung', '/ergebnis/schluessel', '/image/nginx.conf', '/zentrale/dienst.mjs', '/daten/zentrale/einrichtungscode', '/daten/zentrale/pc-code', '/pc-schluessel',
 ];
 /** Ways out of what is open, and other spellings of closed addresses. */
 const UMWEGE = [
@@ -182,14 +182,16 @@ test('Antworten des Tors selbst tragen alle Sicherheitsköpfe', async () => {
   assert.deepEqual([seite['x-content-type-options'], seite['referrer-policy'], seite['cross-origin-opener-policy']], ['nosniff', 'same-origin', 'same-origin'], 'nichts doppelt');
 });
 
-test('Name: nur aus ADRESSEN, mit jedem Port oder dem genannten', async () => {
-  for (const h of [HOST, HOST.toUpperCase(), HOST + ':9000', '192.0.2.10:8080']) assert.equal((await mit('/_api/status', { headers: { Host: h } })).status, 200, h);
-  for (const h of ['boese.example', '127.0.0.1', 'localhost', HOST + '.', 'x.' + HOST, HOST + '.boese.example', '192.0.2.10', '192.0.2.10:81', 'projekte']) for (const p of ['/', '/_api/projekte', '/anmelden/', '/_api/konto/stand', '/_api/empfang/x']) {
+test('Name: nur aus ADRESSEN; IP-Adressen immer, mit jedem Port, aber nur echte', async () => {
+  for (const h of [HOST, HOST.toUpperCase(), HOST + ':9000', '192.0.2.10:8080', '192.0.2.10', '192.0.2.10:81', '127.0.0.1', '10.0.0.255:65535', '[2001:db8::1]', '[2001:DB8::1]:8080', '[::1]', '[::ffff:192.0.2.1]']) assert.equal((await mit('/_api/status', { headers: { Host: h } })).status, 200, h);
+  for (const h of ['boese.example', 'localhost', HOST + '.', 'x.' + HOST, HOST + '.boese.example', 'projekte',
+    // almost addresses: each of them could be a name that somebody else controls
+    '192.0.2.10.boese.example', '192.0.2.10.nip.example', 'boese.192.0.2.10', '192.0.2.256', '1.2.3', '1.2.3.4.5', '192.0.2.10.', '3232235777', '0x7f.0.0.1', '010.0.0.1', '192-0-2-10.boese.example', 'a192.0.2.10']) for (const p of ['/', '/_api/projekte', '/anmelden/', '/_api/konto/stand', '/_api/empfang/x']) {
     const a = await mit(p, { headers: { Host: h } });
     assert.equal(a.status, 421, h + ' ' + p);
     dicht(a, h);
   }
-  assert.equal((await mit('/', { headers: { Host: HOST + ':1:2' } })).status, 400);
+  for (const h of [HOST + ':1:2', '192.0.2.10:123456', '192.0.2.10:80a', '[::1', '[boese.example]']) assert.ok([400, 421].includes((await mit('/', { headers: { Host: h } })).status), h);
   assert.match(await roh(PORT, 'GET / HTTP/1.0\r\n\r\n'), /^HTTP\/1\.1 421 /);
   assert.match(await roh(PORT, `GET http://${HOST}/_api/projekte HTTP/1.1\r\nHost: boese.example\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 4\d\d /);
 });
@@ -233,9 +235,9 @@ test('Der PC-Teil fehlt im Server ganz', () => {
 });
 
 test('Rechte der Dateien, und der Einrichtungscode ist weg', async () => {
-  const { stdout } = await docker('exec', ZENTRALE, 'stat', '-c', '%a %u %n', '/daten/zentrale', '/daten/zentrale/konto.json', '/daten/zentrale/sitzungen.json');
-  assert.equal(stdout, '700 99 /daten/zentrale\n600 99 /daten/zentrale/konto.json\n600 99 /daten/zentrale/sitzungen.json\n');
-  assert.equal((await docker('exec', ZENTRALE, 'ls', '/daten/zentrale')).stdout, 'konto.json\nsitzungen.json\n');
+  const { stdout } = await docker('exec', ZENTRALE, 'stat', '-c', '%a %u %n', '/daten/zentrale', '/daten/zentrale/konto.json', '/daten/zentrale/pc-code', '/daten/zentrale/sitzungen.json');
+  assert.equal(stdout, '700 99 /daten/zentrale\n600 99 /daten/zentrale/konto.json\n600 99 /daten/zentrale/pc-code\n600 99 /daten/zentrale/sitzungen.json\n');
+  assert.equal((await docker('exec', ZENTRALE, 'ls', '/daten/zentrale')).stdout, 'konto.json\npc-code\nsitzungen.json\n');
 });
 
 test('Zentrale steht: auch mit gültiger Sitzung kommt nichts heraus, danach geht es weiter', async () => {
@@ -252,11 +254,11 @@ test('Im Log steht nichts Geheimes', async () => {
   for (const geheim of [PASSWORT, keks.split(';')[0].split('=')[1], GEHEIM]) assert.ok(!log.join().includes(geheim));
 });
 
-test('Echter Start mit den Quellen: antwortet, hört nur innen, endet sauber; ohne ADRESSEN gar nicht', async () => {
+test('Echter Start mit den Quellen: antwortet, hört nur innen, endet sauber; ohne jede Einstellung, aber nicht mit einer falschen', async () => {
   const name = NAME + '-echt', app = ['zentrale/src', 'pruefer/src', 'server/njs'].flatMap((o) => ['-v', slash(join(repo, o)) + ':/app/' + o + ':ro']);
   const start = (...mehr) => ['run', '--name', name, '--label', 'description=Test der Anmeldung der Projektseite: echter Start.', '--user', '99:100', '--read-only', '--cap-drop', 'ALL', '--tmpfs', '/daten:uid=99,gid=100', '--tmpfs', '/projekte:uid=99,gid=100', ...mehr, ...app, 'node:26-alpine', 'node', '/app/zentrale/src/dienst.mjs'];
   try {
-    await docker(...start('-d', '-e', 'ADRESSEN=nas'));
+    await docker(...start('-d'));
     const innen = (host) => docker('exec', name, 'wget', '-qO-', '-T', '2', 'http://' + host + ':8090/_api/lebt').then((r) => r.stdout, () => null);
     await warteAuf(async () => (await innen('127.0.0.1')) === 'ok\n', 'echter Start');
     await new Promise((ok) => setTimeout(ok, 1500)); // a source that cannot start would end it now
@@ -266,6 +268,6 @@ test('Echter Start mit den Quellen: antwortet, hört nur innen, endet sauber; oh
     await docker('stop', '-t', '8', name);
     assert.equal((await docker('inspect', '-f', '{{.State.ExitCode}}', name)).stdout.trim(), '0');
     await docker('rm', '-f', name);
-    await assert.rejects(docker(...start('--rm')), (f) => f.code === 1 && /startet nicht:\n- ADRESSEN fehlt/.test(f.stderr));
+    await assert.rejects(docker(...start('--rm', '-e', 'ADRESSEN=http://nas')), (f) => f.code === 1 && /startet nicht:\n- ADRESSEN enthält/.test(f.stderr));
   } finally { await docker('rm', '-f', name).catch(() => {}); }
 });

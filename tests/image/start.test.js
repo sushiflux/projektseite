@@ -7,12 +7,31 @@ const daten = () => 'pspt-img-start';
 before(() => { h.bauen(); }, { timeout: 25 * 60_000 });
 after(() => h.aufraeumen());
 
-test('Ohne ADRESSEN beendet sich der Container mit einem klaren Satz und lässt die Daten unberührt', async () => {
-  const v = h.datenordner('leer'), c = h.starte('leer', v, { env: {} });
+test('Ohne jede Einstellung: die Seite läuft, beide Codes stehen im Log, sie ist über die IP-Adresse erreichbar und sonst nicht', async () => {
+  const v = h.datenordner('nichts'), c = h.starte('nichts', v, { env: {} });
+  await h.bereit(c);
+  const log = await h.ausgabe(c), code = await h.code(c), pc = await h.pcCode(c);
+  assert.ok(code && pc && code !== pc);
+  // one entry, so that no line of another part gets in between
+  assert.ok(log.includes(`Codes zum Einrichten. Jeder gilt nur einmal und ist danach wertlos.\n\n  Einrichtungscode: ${code}\n  Damit legst du im Browser dein Passwort fest: http://ADRESSE:8080/ öffnen und den Code eingeben.\n\n  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}\n`), log);
+  assert.doesNotMatch(log, /startet nicht|\[(alert|emerg|crit|error)\]|SCHLUESSEL/);
+  assert.equal(h.exec(c, "stat -c '%a %u' /daten/zentrale/pc-code /daten/zentrale/einrichtungscode", { user: '99:100' }).trim(), '600 99\n600 99');
+  const host = h.ip(c) + ':8080', keks = await h.einrichten(c, host);
+  assert.equal(h.frage(c, '/', { host, headers: { Cookie: keks } }).status, 200);
+  assert.equal(h.frage(c, '/', { host: '[2001:db8::1]:8080', headers: { Cookie: keks } }).status, 200);
+  for (const fremd of [h.HOST, 'tower', 'localhost', h.ip(c) + '.nip.example']) assert.equal(h.frage(c, '/', { host: fremd, headers: { Cookie: keks } }).status, 421, fremd);
+  // a change from a page under another address stays refused
+  assert.equal(h.frage(c, '/_api/sicherheit/pruefen', { method: 'POST', host, headers: { Cookie: keks, Origin: 'http://192.0.2.66' } }).status, 403);
+  // 409: the checker is already busy with its own first check; either way the request got through to it
+  assert.ok([202, 409].includes(h.frage(c, '/_api/sicherheit/pruefen', { method: 'POST', host, headers: { Cookie: keks, Origin: 'http://' + host } }).status));
+});
+
+test('Mit einer falschen Einstellung beendet sich der Container mit einem klaren Satz und lässt die Daten unberührt', async () => {
+  const v = h.datenordner('leer'), c = h.starte('leer', v, { env: { ADRESSEN: 'http://nas' } });
   await h.bis(() => !h.zustand(c).Running);
   assert.equal(h.zustand(c).ExitCode, 1);
   const log = await h.ausgabe(c);
-  assert.match(log, /Die Projektseite startet nicht:\s*\n- ADRESSEN fehlt/);
+  assert.match(log, /Die Projektseite startet nicht:\s*\n- ADRESSEN enthält/);
   assert.doesNotMatch(log, /Zentrale bereit|Prüfer bereit/);
   assert.equal(h.docker('run', '--rm', '--name', 'pspt-img-leer-blick', '--entrypoint', 'sh', '--mount', 'type=volume,source=' + v + ',target=/daten,volume-nocopy', h.IMAGE, '-c', 'ls -A /daten; stat -c %u:%g /daten').trim(), '99:100');
 });

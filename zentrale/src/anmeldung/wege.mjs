@@ -66,10 +66,9 @@ export async function anmeldung({ ordner, melde, jetzt = Date.now }) {
   const wege = {
     async einrichten(q, a, sicher) {
       const { code, passwort } = await inhalt(q, { code: 'string', passwort: 'string' });
-      const versuch = nimm(q, ['code', netzVon(ipVon(q))]);
       let stand;
       try { stand = await konto.einrichten(code, passwort); } catch (fehler) {
-        if (fehler.inhalt?.codeRichtig) { versuch.zurueck(); delete fehler.inhalt.codeRichtig; }
+        if (fehler.inhalt?.fehler === 'code') nimm(q, ['code', netzVon(ipVon(q))]);
         throw fehler;
       }
       antworte(a, 204, undefined, await neuBeginnen(q, sicher, stand));
@@ -147,5 +146,5 @@ export async function anmeldung({ ordner, melde, jetzt = Date.now }) {
     antworte(a, /^(GET|HEAD)$/.test(kopf['x-methode'] ?? '') || herkunft(kopf) ? 204 : 403);
   }
 
-  return { weg, frage, ende: () => sitzungen.fertig() };
+  return { weg, frage, code: konto.code, ende: () => sitzungen.fertig() };
 }

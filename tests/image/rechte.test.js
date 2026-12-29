@@ -1,4 +1,4 @@
-// Who may do what inside the container, and that one dead part ends the whole container. The last test brings a project in
+// Who may do what inside the container, and that one dead part ends the whole container. One test brings a project in
 // the real way: the sender of the PC (mounted into the container for this) sends it through the gate to the Zentrale.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -6,17 +6,24 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import * as h from './hilfen.js';
 
-const GITHUB = 'ghp_' + randomBytes(18).toString('hex'), PC = randomBytes(32).toString('hex');
+const GITHUB = 'ghp_' + randomBytes(18).toString('hex');
 // The token belongs to nobody and the test network has no way out
-const ENV = { ADRESSEN: h.HOST + ',127.0.0.1', GITHUB_SCHLUESSEL: GITHUB, GITHUB_KONTO: 'beispiel-konto', GITHUB_PROJEKTE: 'beispiel', PC_SCHLUESSEL: PC };
-let c, daten;
+const ENV = { ADRESSEN: h.HOST, GITHUB_SCHLUESSEL: GITHUB, GITHUB_KONTO: 'beispiel-konto', GITHUB_PROJEKTE: 'beispiel' };
+let c, daten, PC;
 
 before(async () => {
   h.bauen();
   daten = h.datenordner('rechte');
   c = h.starte('rechte', daten, { env: ENV, mehr: ['-v', join(h.repo, 'abgleich', 'src') + ':/app/abgleich/src:ro'] });
   await h.bereit(c);
+  // the PC, connected with the code from the log
+  const code = await h.pcCode(c);
+  h.exec(c, 'mkdir -m 700 /tmp/schluessel', { user: '1000:1000' });
+  assert.match(verbinde(code), /Dieser PC ist jetzt verbunden/);
+  PC = h.exec(c, 'cat /tmp/schluessel/abgleich-schluessel', { user: '1000:1000' }).trim();
+  assert.match(PC, /^[0-9a-f]{64}$/);
 }, { timeout: 25 * 60_000 });
+const verbinde = (code, ordner = '/tmp/schluessel') => h.exec(c, `printf %s '${code}' | ABGLEICH_ADRESSE=http://127.0.0.1:8080 ABGLEICH_ORDNER=${ordner} node /app/abgleich/src/verbinden.mjs`, { user: '1000:1000' });
 after(() => h.aufraeumen());
 
 test('Drei Programme als drei Benutzer, ohne Rechte und ohne Weg zu neuen', () => {
@@ -41,7 +48,8 @@ test('Drei Programme als drei Benutzer, ohne Rechte und ohne Weg zu neuen', () =
 test('Ordner, Eigentümer und Rechte', () => {
   const soll = { '/daten': '99:100 755', '/daten/zentrale': '99:100 700', '/daten/projekte': '99:100 2750', '/daten/ergebnis': '10001:100 2750', '/daten/datenbank': '10001:10001 700' };
   for (const [pfad, wert] of Object.entries(soll)) assert.equal(h.exec(c, `stat -c '%u:%g %a' ${pfad}`).trim(), wert, pfad);
-  assert.equal(h.exec(c, "stat -c '%a' /daten/zentrale/einrichtungscode", { user: '99:100' }).trim(), '600');
+  assert.equal(h.exec(c, "stat -c '%u:%g %a' /daten/zentrale/einrichtungscode /daten/zentrale/pc-schluessel", { user: '99:100' }).trim(), '99:100 600\n99:100 600');
+  assert.throws(() => h.exec(c, 'cat /daten/zentrale/pc-code', { user: '99:100' }), /No such file/);
   assert.equal(h.exec(c, "stat -c '%u:%g %a' /daten/ergebnis/schluessel", { user: '101:100' }).trim(), '10001:100 640');
 });
 
@@ -50,7 +58,7 @@ test('Die Schlüssel und das Konto liest nur die Zentrale', () => {
   // with a positive case first, so that a failing command cannot pass as "not readable"
   assert.ok(h.exec(c, `cat /proc/${zentrale}/environ`, { user: '99:100' }).includes(GITHUB));
   for (const user of ['101:100', '10001:100']) {
-    for (const befehl of [`cat /proc/${zentrale}/environ`, 'cat /proc/1/environ', 'ls /daten/zentrale', 'cat /daten/zentrale/einrichtungscode', `ls -l /proc/${zentrale}/fd/`, `cat /proc/${zentrale}/mem`]) {
+    for (const befehl of [`cat /proc/${zentrale}/environ`, 'cat /proc/1/environ', 'ls /daten/zentrale', 'cat /daten/zentrale/einrichtungscode', 'cat /daten/zentrale/pc-schluessel', `ls -l /proc/${zentrale}/fd/`, `cat /proc/${zentrale}/mem`]) {
       assert.throws(() => h.exec(c, befehl, { user }), /Permission denied|can't open/, user + ' ' + befehl);
     }
   }
@@ -103,15 +111,10 @@ test('Verwaiste Prozesse werden eingesammelt', async () => {
   assert.deepEqual(h.prozesse(c).filter((p) => p.State?.startsWith('Z')), []);
 });
 
-test('Probe des Abgleichs durch das Tor: Adresse, Schlüssel und Uhr passen; ein falscher Schlüssel wird abgelehnt', () => {
-  const probe = (schluessel) => {
-    h.exec(c, `umask 077; printf %s ${schluessel} > /tmp/schluessel-probe`, { user: '1000:1000' });
-    try {
-      return h.docker('exec', '-u', '1000:1000', '-e', 'ABGLEICH_ADRESSE=http://127.0.0.1:8080', '-e', 'ABGLEICH_SCHLUESSEL_FILE=/tmp/schluessel-probe', c, 'node', '/app/abgleich/src/dienst.mjs', 'probe');
-    } finally { h.exec(c, 'rm /tmp/schluessel-probe', { user: '1000:1000' }); }
-  };
-  assert.match(probe(PC), /Die Verbindung steht, Schlüssel und Uhr passen\./);
-  assert.throws(() => probe(randomBytes(32).toString('hex')), (f) => /lehnt den Schlüssel ab/.test(f.stdout));
+test('Durch das Tor: der verbundene PC braucht keinen Code mehr, ein fremder Schlüssel wird abgelehnt', () => {
+  assert.match(verbinde(''), /Dieser PC ist schon verbunden, Schlüssel und Uhr passen\./);
+  h.exec(c, `mkdir -m 700 /tmp/fremd && echo ${randomBytes(32).toString('hex')} > /tmp/fremd/abgleich-schluessel`, { user: '1000:1000' });
+  assert.throws(() => verbinde('', '/tmp/fremd'), (f) => /schon mit einem anderen PC/.test(f.stdout));
 });
 
 test('Ein Projekt vom PC kommt an, der Webserver zeigt es und der Prüfer kann es lesen', async () => {

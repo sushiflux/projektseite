@@ -5,6 +5,7 @@ import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { quellen } from '../../zentrale/src/quellen/start.mjs';
+import { pcVerbindung } from '../../zentrale/src/quellen/verbindung.mjs';
 
 export const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
 export async function bis(pruef, ms = 15_000, was = 'Zustand') { const ende = Date.now() + ms; for (;;) { const r = await pruef(); if (r) return r; if (Date.now() > ende) throw new Error('nicht eingetreten: ' + was); await warte(50); } }
@@ -101,10 +102,16 @@ export function alsRepos(dateien, name, zeit = COMMIT, privat = {}) {
   return { [name]: { dateien: aussen, zeit }, intern: { dateien: { ...innen, ...privat }, zeit, zeiten: { [name + '/ROADMAP.md']: 1790000000 } } };
 }
 
-/** The receiver behind a small HTTP server, as the image runs it. */
+/** The receiver behind a small HTTP server, as the image runs it. `pc: { schluessel }` starts it with a PC already connected. */
 export async function zentrale(t, { projekte, daten, github = null, pc = null, jetzt, githubTakt }) {
   const z = { projekte, daten, log: [], q: null, stoerung: null };
-  z.start = () => { z.q = quellen({ e: { projekte, daten, github, pc }, melde: (x) => z.log.push(x), jetzt, githubTakt }); return z.q.bereit; };
+  if (pc) writeFileSync(join(daten, 'pc-schluessel'), pc.schluessel.toString('hex') + '\n');
+  z.start = async () => {
+    const melde = (x) => z.log.push(x);
+    z.verbindung = await pcVerbindung({ ordner: daten, melde, jetzt });
+    z.q = quellen({ e: { projekte, daten, github }, verbindung: z.verbindung, melde, jetzt, githubTakt });
+    await z.q.bereit;
+  };
   await z.start();
   const server = http.createServer((q, a) => { if (z.stoerung) { q.resume(); a.writeHead(z.stoerung, { 'Content-Type': 'text/html' }); a.end('<h1>nein</h1>'); return; } z.mitschnitt?.(q); void z.q.empfang(q, a); });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
