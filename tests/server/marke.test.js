@@ -16,7 +16,7 @@ const PROJEKTE = {
   Thema: { 'icons/icon-128.png': png(128, 'i128'), 'icons/icon-256.png': png(256), 'icons/icon-64.png': png(64), 'wordmark/x-wordmark-light.svg': svg('w-hell'), 'wordmark/x-wordmark-dark.svg': svg('w-dunkel'), 'wordmark/x-wordmark-dark-small.svg': svg('klein'), 'source/logo-square.png': png(900) },
   Grund: { 'logo/logo-mark-dark-bg-512.png': png(512), 'logo/logo-mark-dark-bg.svg': svg('l-dunkel'), 'logo/logo-mark-light-bg.svg': svg('l-hell'), 'logo/logo-mark-on-white-512.png': png(512), 'logo/wordmark-dark-bg.svg': svg('w-dunkel'), 'logo/wordmark-light-bg.svg': svg('w-hell'), 'third-party/x/logo.svg': svg('fremd') },
   Weiss: { 'logo.png': png(1000), 'logo-256.png': png(256, 'l256'), 'icon.png': png(512), 'wordmark.png': png(300, 'w-hell'), 'wordmark-white.png': png(300, 'w-dunkel'), 'wordmark-mono-dark.png': png(300), 'favicon-16.png': png(16) },
-  Schrift: { 'x-logo.svg': svg('mit Schrift'), 'x-mark.svg': svg('kein Name aus der Liste'), 'x-wordmark.svg': svg('w-hell'), 'x-wordmark-light.svg': svg('w-dunkel') },
+  Schrift: { 'x-logo.svg': svg('mit Schrift'), 'x-mark.svg': svg('zeichen'), 'x-mark-mono.svg': svg('einfarbig'), 'x-y-mark.svg': svg('kein Name aus der Liste'), 'x-wordmark.svg': svg('w-hell'), 'x-wordmark-light.svg': svg('w-dunkel') },
   Deutsch: { 'logo.png': png(500), 'web/wortmarke.png': png(90, 'winzig'), 'wortmarke.png': png(400, 'w-hell'), 'wortmarke-dunkel.png': png(400, 'w-dunkel') },
   Eine: { 'logo.svg': svg('l'), 'icon.png': png(256), 'wordmark.svg': svg('w-hell') },
   Falsch: { 'logo.svg': '<html><script>alert(1)</script></html>', 'icon.png': '<html>' + GEHEIM, 'wordmark.png': Buffer.concat([png(300), Buffer.alloc(2 * 1024 * 1024)]), 'a/b/c/icon.svg': svg('zu tief'), '.versteckt/icon.svg': svg(GEHEIM), 'icon.svg.html': GEHEIM, 'icon.jpg': GEHEIM },
@@ -41,8 +41,7 @@ const erwarte = async (projekt, erwartet) => { for (const [name, teil] of Object
 
 test('Adressen stehen in der Antwort, ohne Dateinamen', () => {
   const beide = (p, art) => ({ hell: `/${p}/_marke/${art}-hell`, dunkel: `/${p}/_marke/${art}-dunkel` });
-  for (const p of ['Thema', 'Grund', 'Weiss', 'Deutsch']) assert.deepEqual(marken[p], { logo: beide(p.toLowerCase(), 'logo'), wortmarke: beide(p.toLowerCase(), 'wortmarke') }, p);
-  assert.deepEqual(marken.Schrift, { logo: null, wortmarke: beide('schrift', 'wortmarke') });
+  for (const p of ['Thema', 'Grund', 'Weiss', 'Deutsch', 'Schrift']) assert.deepEqual(marken[p], { logo: beide(p.toLowerCase(), 'logo'), wortmarke: beide(p.toLowerCase(), 'wortmarke') }, p);
   assert.deepEqual(marken.Eine, { logo: beide('eine', 'logo'), wortmarke: { hell: '/eine/_marke/wortmarke-hell', dunkel: null } });
   for (const p of ['Falsch', 'Ohne', 'Verweis', 'Verweisordner', 'Alpha']) assert.deepEqual(marken[p], { logo: null, wortmarke: null }, p);
 });
@@ -51,7 +50,7 @@ test('Hell und dunkel nach den Regeln, SVG vor PNG, das kleinste scharfe PNG', a
   await erwarte('thema', { 'logo-hell': 'i128', 'logo-dunkel': 'i128', 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
   await erwarte('grund', { 'logo-hell': 'l-hell', 'logo-dunkel': 'l-dunkel', 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
   await erwarte('weiss', { 'logo-hell': 'l256', 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
-  await erwarte('schrift', { 'logo-hell': 404, 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
+  await erwarte('schrift', { 'logo-hell': 'zeichen', 'logo-dunkel': 'zeichen', 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
   await erwarte('deutsch', { 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 'w-dunkel' });
   await erwarte('eine', { 'logo-dunkel': '<!-- l -->', 'wortmarke-hell': 'w-hell', 'wortmarke-dunkel': 404 });
 });

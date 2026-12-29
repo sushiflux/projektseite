@@ -5,7 +5,7 @@ import projekte from './projekte.js';
 const EBENEN = 3, MAX_EINTRAEGE = 400, MAX_DATEI = 2 * 1024 * 1024;
 const MERKEN = 60 * 1000; // ms a choice is kept; the files themselves are looked at on every request
 const NIE = /third-party|mono|on-white/;
-const LOGO = [/^logo-mark(-|$)/, /^logo$/, /^logo-256$/, /^icon$/, /^icon-256$/, /^icon-128$/];
+const LOGO = [/^logo-mark(-|$)/, /^logo$/, /^logo-256$/, /^icon$/, /^icon-256$/, /^icon-128$/, /^[a-z0-9]+-mark$/];
 const WORTMARKE = /wordmark|wortmarke/;
 const FASSUNG = /-(light-bg|dark-bg|white|light|dark|hell|dunkel)(?=-|$)/;
 

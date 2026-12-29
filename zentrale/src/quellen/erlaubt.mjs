@@ -20,7 +20,7 @@ const LIZENZ = /^(licen[cs]e|notice|ofl)([.-][\w.-]*)?$/i;
 const SCHLUESSEL = /(^|[._-])(id_(rsa|dsa|ecdsa|ed25519)|secrets?|credentials?|service[._-]?account|private[._-]?key)\.(json|txt|csv|xml)$/i;
 // Same names as in server/njs/marke.js, which then chooses among them: a test compares the two
 export const MARKE_NIE = /third-party|mono|on-white/;
-export const MARKE_LOGO = [/^logo-mark(-|$)/, /^logo$/, /^logo-256$/, /^icon$/, /^icon-256$/, /^icon-128$/];
+export const MARKE_LOGO = [/^logo-mark(-|$)/, /^logo$/, /^logo-256$/, /^icon$/, /^icon-256$/, /^icon-128$/, /^[a-z0-9]+-mark$/];
 export const MARKE_WORT = /wordmark|wortmarke/;
 export const MARKE_EBENEN = 3;
 
