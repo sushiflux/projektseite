@@ -22,7 +22,7 @@ export const MOCKUP_CSP = mockupRule ? mockupRule[1]
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json; charset=utf-8',
 };
 const pathOf = (name) => encodeURIComponent(name.normalize('NFC').toLowerCase());
 

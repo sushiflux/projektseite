@@ -65,17 +65,6 @@
     return node;
   }
 
-  // ---------- the ground: a soft light from above and large quiet shapes, the ones the project signs are made of ----------
-  (function ground() {
-    const ring = 'M760 120a520 520 0 1 1 0 1040a520 520 0 0 1 0-1040zm0 270a250 250 0 1 0 0 500a250 250 0 1 0 0-500z';
-    const half = 'M300 1000a260 260 0 0 1 520 0z';
-    const arch = 'M-120 1000V680a320 320 0 0 1 640 0V1000H330V680a130 130 0 0 0-260 0V1000z';
-    const shapes = (cls, align, paths) => '<svg xmlns="http://www.w3.org/2000/svg" class="gr ' + cls + '" viewBox="0 0 1000 1000" preserveAspectRatio="' + align + ' meet" aria-hidden="true" focusable="false">' + paths + '</svg>';
-    body.prepend(fixed('<div class="gr-light" aria-hidden="true"></div>'),
-      fixed(shapes('r', 'xMaxYMax', '<path class="s" d="' + ring + '"/><path class="s2" d="' + half + '"/>')),
-      fixed(shapes('l', 'xMinYMax', '<path class="s" d="' + arch + '"/>')));
-  })();
-
   // ---------- small helpers ----------
   const str = (v) => (v === null || v === undefined ? '' : String(v));
   const list = (v) => (Array.isArray(v) ? v : []);

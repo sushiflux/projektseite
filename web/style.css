@@ -12,8 +12,10 @@
 --o:#6f7982;--b:#f5c531;--b-edge:#8a6500;--f:#1f8a4e;
 /* security: red only for what is urgent, brown orange (--warn) for other holes and failed or old checks */
 --urgent:#b3261e;--on-urgent:#fff;--urgent-ink:#a2201a;--hole:#e08a3c;--hole-bg:#f8efe6;--end:#1a5262;
-/* the ground: light from above, shapes and their edges */
---glow:rgba(14,110,135,.14);--glow-2:rgba(14,110,135,.05);--motif:rgba(14,62,75,.042);--motif-2:rgba(14,62,75,.055);--motif-line:rgba(14,62,75,.14);
+/* the ground: light from above and a breath of colour in the lower corners */
+--backdrop:radial-gradient(75% 62% at 50% -6%,rgba(14,110,135,.14) 0,rgba(14,110,135,.11) 24%,rgba(14,110,135,.07) 45%,rgba(14,110,135,.045) 62%,rgba(14,110,135,.018) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(14,110,135,.10) 0,rgba(14,110,135,.055) 40%,rgba(14,110,135,.017) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(24,120,128,.09) 0,rgba(24,120,128,.05) 40%,rgba(24,120,128,.015) 72%,transparent 100%);
 --page:20px;--gap:12px;--r:6px}
 :root[data-m=dark]{
 --ground:#061218;--panel:#122d37;--soft:#1c3a45;--ink:#e8f3f6;--dim:#a6bfc8;--line:#2f515d;--edge:#71919b;
@@ -21,7 +23,9 @@
 --lift:inset 0 1px 0 rgba(190,236,250,.09),0 0 0 1px #214551,0 22px 40px -22px rgba(0,0,0,.9);
 --o:#8f9ba6;--b-edge:#f5c531;--f:#3dbb74;
 --urgent:#ff8e83;--on-urgent:#2a0906;--urgent-ink:#ffa79e;--hole-bg:#2c2620;--end:#4d9db5;
---glow:rgba(34,111,134,.34);--glow-2:rgba(34,111,134,.12);--motif:rgba(86,170,196,.045);--motif-2:rgba(86,170,196,.06);--motif-line:rgba(150,215,235,.11)}
+--backdrop:radial-gradient(75% 62% at 50% -6%,rgba(34,111,134,.34) 0,rgba(34,111,134,.26) 24%,rgba(34,111,134,.16) 45%,rgba(34,111,134,.10) 62%,rgba(34,111,134,.04) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(24,100,128,.26) 0,rgba(24,100,128,.15) 40%,rgba(24,100,128,.045) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12) 40%,rgba(26,108,112,.04) 72%,transparent 100%)}
 .s-o{--s:var(--o);--sl:var(--o)}.s-b{--s:var(--b);--sl:var(--b-edge)}.s-f{--s:var(--f);--sl:var(--f)}
 /* a total that is not told apart by state: only an outline */
 .s-r{--s:transparent;--sl:var(--o)}
@@ -41,13 +45,8 @@ code{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:.92em
 .noscript{padding:24px var(--page);font-weight:700}
 .off-screen{position:fixed;left:-9999px;top:0;opacity:0}
 
-/* ---- the ground: fixed behind everything, never moving, never in the way ---- */
-.gr-light,.gr{position:fixed;z-index:-1;pointer-events:none}
-.gr-light{inset:0;background:radial-gradient(75% 62% at 50% -6%,var(--glow) 0,var(--glow-2) 58%,transparent 100%)}
-.gr{bottom:0;width:min(62vw,96vh);height:min(62vw,96vh)}
-.gr.r{right:0}.gr.l{left:0;width:min(40vw,62vh);height:min(40vw,62vh)}
-.gr .s{fill:var(--motif);stroke:var(--motif-line);stroke-width:1.25;vector-effect:non-scaling-stroke}.gr .s2{fill:var(--motif-2)}
-.bare .gr-light,.bare .gr{display:none}
+/* ---- the ground: one fixed colour gradient behind everything, a faint grain on it against bands of colour ---- */
+body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(anmelden/korn.png) repeat,var(--backdrop)}
 
 /* ---- header and footer ---- */
 .top,main,.foot{width:100%;max-width:2640px;margin-inline:auto}
@@ -598,7 +597,13 @@ pre{margin:0;padding:16px 18px;border-radius:var(--r);background:var(--soft);fon
 .corner:hover{filter:brightness(1.12)}.corner:focus-visible{outline-offset:-5px;outline-color:var(--ondan)}
 
 /* ---- full page status screens (English): the petrol of the head fills the page ---- */
-.bare{background:var(--plate);color:var(--plate-ink)}
+/* isolated, so that the petrol ground of the sign-in page lies above the body's own petrol and below its words */
+.bare{isolation:isolate;background:var(--plate);color:var(--plate-ink)}
+.bare::before{background:url(anmelden/korn.png) repeat,
+radial-gradient(70% 55% at 50% 0,rgba(58,160,190,.45) 0,rgba(58,160,190,.30) 22%,rgba(58,160,190,.12) 55%,rgba(58,160,190,.04) 78%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(30,120,150,.22) 0,rgba(30,120,150,.07) 55%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(34,128,132,.18) 0,rgba(34,128,132,.06) 55%,transparent 100%),
+linear-gradient(180deg,#104554,#0a2c37 55%,#061c24)}
 .bare .top,.bare .foot{display:none}
 .bare main{display:flex;flex-direction:column;justify-content:center;align-items:center;padding-block:16px;--focus:#9be1f8}
 .status{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:600px;padding-block:32px;text-align:center}
@@ -1200,8 +1205,6 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 }
 /* the same width is named in app.js: list and text take turns */
 @media(max-width:759px){
-/* the cards fill a phone: the light stays, the shapes would only sit behind the last line */
-.gr{display:none}
 :root{--page:16px}
 .wait{flex-direction:column;align-items:stretch;justify-content:center}
 .todos li:not(.morebox){flex:1 1 auto}

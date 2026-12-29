@@ -143,7 +143,7 @@ test('Ein Projekt vom PC kommt an, der Webserver zeigt es und der Prüfer kann e
   const version = h.frage(c, '/anmelden/version.json');
   assert.equal(version.status, 200);
   assert.match(version.text, /"version"/);
-  for (const weg of ['/anmelden/', '/anmelden/anmelden.js', '/anmelden/anmelden.css', '/anmelden/schrift.woff2', '/anmelden/zeichen.svg']) assert.equal(h.frage(c, weg).status, 200, weg);
+  for (const weg of ['/anmelden/', '/anmelden/anmelden.js', '/anmelden/anmelden.css', '/anmelden/schrift.woff2', '/anmelden/zeichen.svg', '/anmelden/korn.png']) assert.equal(h.frage(c, weg).status, 200, weg);
   // a link inside a project stays refused
   h.exec(c, 'ln -s /daten/zentrale/konto.json /daten/projekte/Alpha/intern/mockups/verweis.txt', { user: '99:100' });
   assert.equal(mit('/alpha/mockups/verweis.txt').status, 404);

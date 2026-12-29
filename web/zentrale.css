@@ -9,18 +9,26 @@ html:root{--page:20px;
 --okf:#17612f;--okb:#e3f3e8;--opf:#8f4a1c;--opb:#f8efe6;--dan:#8f3a30;--ondan:#fff;--back:rgba(4,20,26,.55);--thumb:#4a606a;--mark:#ffe58a;
 --ps-plate:#0e3e4b;--ps-plate2:#1a5262;--ps-ink:#f3f9fb;--ps-dim:#b3ced6;--ps-accent:#9be1f8;--ps-on-accent:#05222c;
 --ps-lift:0 0 0 1px rgba(10,58,72,.08),0 1px 2px rgba(6,40,50,.1),0 16px 32px -20px rgba(6,40,50,.38);
---ps-o:#6f7982;--ps-b:#f5c531;--ps-b-edge:#8a6500;--ps-f:#1f8a4e;--ps-glow:rgba(14,110,135,.14);--ps-glow2:rgba(14,110,135,.05)}
+--ps-o:#6f7982;--ps-b:#f5c531;--ps-b-edge:#8a6500;--ps-f:#1f8a4e;
+--ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(14,110,135,.14) 0,rgba(14,110,135,.11) 24%,rgba(14,110,135,.07) 45%,rgba(14,110,135,.045) 62%,rgba(14,110,135,.018) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(14,110,135,.10) 0,rgba(14,110,135,.055) 40%,rgba(14,110,135,.017) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(24,120,128,.09) 0,rgba(24,120,128,.05) 40%,rgba(24,120,128,.015) 72%,transparent 100%)}
 html:root[data-m=dark]{
 --bg:#061218;--surf:#122d37;--line:#2f515d;--line2:#71919b;--tx:#e8f3f6;--mu:#a6bfc8;--acc:#9be1f8;--accbg:#1c3a45;--onacc:#05222c;
 --okf:#86d9a3;--okb:#12301f;--opf:#e9b58c;--opb:#2c2620;--dan:#f0b3aa;--ondan:#2b100c;--back:rgba(0,0,0,.62);--thumb:#a6bfc8;--mark:#6b5312;
 --ps-lift:inset 0 1px 0 rgba(190,236,250,.09),0 0 0 1px #214551,0 22px 40px -22px rgba(0,0,0,.9);
---ps-o:#8f9ba6;--ps-b-edge:#f5c531;--ps-f:#3dbb74;--ps-glow:rgba(34,111,134,.34);--ps-glow2:rgba(34,111,134,.12)}
+--ps-o:#8f9ba6;--ps-b-edge:#f5c531;--ps-f:#3dbb74;
+--ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(34,111,134,.34) 0,rgba(34,111,134,.26) 24%,rgba(34,111,134,.16) 45%,rgba(34,111,134,.10) 62%,rgba(34,111,134,.04) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(24,100,128,.26) 0,rgba(24,100,128,.15) 40%,rgba(24,100,128,.045) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12) 40%,rgba(26,108,112,.04) 72%,transparent 100%)}
 /* drawings of a project are designs: they keep the colours the Zentrale gave them */
 html:root :is(.adp,.glyph,.gsm,.rp){--bg:#f3f5f7;--surf:#fff;--line:#dde2e7;--line2:#7b8693;--tx:#15191e;--mu:#4c5661;--acc:#1f5f8f;--accbg:#eaf2f8;--onacc:#fff}
 html:root[data-m=dark] :is(.adp,.glyph,.gsm,.rp){--bg:#0b0f12;--surf:#12181d;--line:#28323b;--line2:#7d8a97;--tx:#e7edf2;--mu:#a6b2bd;--acc:#78bde8;--accbg:#152c3a;--onacc:#0b0f12}
 
-html body{font-family:'Sofia Sans Semi Condensed',Bahnschrift,'Segoe UI',sans-serif;font-size:17px;line-height:1.35;
-background:radial-gradient(75% 62% at 50% -6%,var(--ps-glow) 0,var(--ps-glow2) 58%,transparent 100%) fixed,var(--bg)}
+html body{font-family:'Sofia Sans Semi Condensed',Bahnschrift,'Segoe UI',sans-serif;font-size:17px;line-height:1.35;background:transparent}
+/* the ground of the site, see style.css; the page's colour moves to the root so that the fixed layer shows above it */
+html{background:var(--bg)}
+html body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(anmelden/korn.png) repeat,var(--ps-backdrop)}
 html body :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 
 /* ---- the head: a slim petrol bar, under it on the overview the filter and the search ---- */
