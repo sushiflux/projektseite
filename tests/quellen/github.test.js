@@ -9,8 +9,8 @@ import { STILLE } from '../../zentrale/src/quellen/zusammen.mjs';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
 import { alles, alsRepos, arbeitsordner, bis, blob, COMMIT, danach, falschesGithub, herkunft, KONTO, PROBE, schreib, sichtbar, TOKEN, VERBOTEN, warte, zeitVon, zentrale } from './hilfen.js';
 
-async function aufbau(t, repos, projekte = [{ repo: 'alpha', ordner: 'alpha' }], mehr = {}) {
-  const o = arbeitsordner(t), g = await falschesGithub(t, repos), github = { konto: KONTO, privat: 'intern', projekte, adresse: g.adresse, schluessel: TOKEN, ...mehr.github };
+async function aufbau(t, repos, mehr = {}) {
+  const o = arbeitsordner(t), g = await falschesGithub(t, repos), github = g;
   const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github, githubTakt: mehr.takt ?? 200, pc: mehr.pc, jetzt: mehr.jetzt });
   return { o, g, z, ziel: z.projekte };
 }
@@ -51,7 +51,7 @@ test('Ein zu großer Baum wird Zweig für Zweig gelesen, nur wo Erlaubtes liegen
   const viele = Object.fromEntries(Array.from({ length: 60 }, (_, i) => ['node_modules/' + i + '/x.js', String(i)]));
   const repos = alsRepos({ ...PROBE, ...viele }, 'alpha'), o = arbeitsordner(t), g = await falschesGithub(t, repos);
   g.grenzeBaum = 25;
-  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: { konto: KONTO, privat: 'intern', projekte: [{ repo: 'alpha', ordner: 'alpha' }], adresse: g.adresse, schluessel: TOKEN }, githubTakt: 200 });
+  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: g, githubTakt: 200 });
   await fertig({ ziel: z.projekte });
   assert.deepEqual(Object.keys(sichtbar(join(z.projekte, 'alpha'))).filter((p) => !p.startsWith('.git/')).sort(), Object.keys(PROBE).sort());
 });
@@ -72,15 +72,15 @@ test('401, 403, 404, leeres Repo, Ausfall: ein klarer Satz, der letzte Stand ble
   const a = await aufbau(t, alsRepos(PROBE, 'alpha'));
   await fertig(a);
   const stand = sichtbar(a.ziel);
-  for (const [antwort, satz] of [[[401], /lehnt den Schlüssel ab/], [[403], /Contents: read/], [[404], /nicht freigegeben/], [[409], /noch leer/], [[500], /Status 500/], [[200, Buffer.from('<html>')], /Unverständliches/], [[200, []], /Unverständliches/]]) {
+  for (const [antwort, satz] of [[[401], /Zugang zu GitHub ist abgelaufen/], [[403], /Contents: Read-only/], [[404], /nicht ausgewählt/], [[409], /noch leer/], [[500], /Status 500/], [[200, Buffer.from('<html>')], /Unverständliches/], [[200, []], /Unverständliches/]]) {
     a.g.stoerung = () => antwort;
     await bis(() => satz.test(herkunft(a.ziel).alpha.fehler), 5000, String(satz));
     assert.deepEqual(sichtbar(a.ziel), stand);
   }
   a.g.stoerung = null;
   await fertig(a);
-  a.g.stoerung = (q) => (q.url.includes('/intern') ? [404] : null);
-  await bis(() => /privaten Ordnern nicht lesen/.test(herkunft(a.ziel).alpha.fehler));
+  a.g.stoerung = (q) => (q.url.includes('/Beispiel/intern') ? [404] : null);
+  await bis(() => /Das Repo „intern“ ist bei GitHub/.test(herkunft(a.ziel).alpha.fehler));
   const text = a.z.log.join() + JSON.stringify(herkunft(a.ziel));
   assert.ok(!text.includes('STRENG-GEHEIM') && !text.includes(TOKEN));
 });
@@ -90,7 +90,7 @@ test('Grenze erreicht (403 und 429): Pause bis zur genannten Zeit, dann geht es 
   const o = arbeitsordner(t), g = await falschesGithub(t, repos);
   let blobs = 0, gesperrt = 0;
   g.stoerung = (q) => { if (Date.now() < gesperrt) { g.zuFrueh = true; return [403, {}, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(Math.ceil(gesperrt / 1000)) }]; } if (q.url.includes('/blobs/') && ++blobs === 25) { gesperrt = Date.now() + 1500; return [429, {}, { 'retry-after': '2' }]; } return null; };
-  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: { konto: KONTO, privat: 'intern', projekte: [{ repo: 'alpha', ordner: 'alpha' }], adresse: g.adresse, schluessel: TOKEN }, githubTakt: 200 });
+  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: g, githubTakt: 200 });
   await bis(() => z.log.some((x) => /keine weiteren Abrufe/.test(x)));
   assert.ok(existsSync(join(z.projekte, 'alpha/CHANGELOG.md')) && !existsSync(join(z.projekte, 'alpha/intern/mockups')), 'Kleines zuerst, Mockups erst ganz');
   await fertig({ ziel: z.projekte });
@@ -116,7 +116,7 @@ test('Beschädigter Inhalt wird nie sichtbar', async (t) => {
   const o = arbeitsordner(t), g = await falschesGithub(t, alsRepos(PROBE, 'alpha')), sha = blob(PROBE['CHANGELOG.md']);
   let kaputt = true;
   g.stoerung = (q) => (kaputt && q.url.endsWith(sha) ? [200, Buffer.from('x'.repeat(Buffer.byteLength(PROBE['CHANGELOG.md'])))] : null);
-  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: { konto: KONTO, privat: 'intern', projekte: [{ repo: 'alpha', ordner: 'alpha' }], adresse: g.adresse, schluessel: TOKEN }, githubTakt: 200 });
+  const z = await zentrale(t, { projekte: o('p'), daten: o('d'), github: g, githubTakt: 200 });
   await bis(() => z.log.some((x) => /beschädigt/.test(x)));
   assert.ok(!existsSync(join(z.projekte, 'alpha')));
   kaputt = false;
@@ -126,7 +126,7 @@ test('Beschädigter Inhalt wird nie sichtbar', async (t) => {
 test('Vorrang: PC vor GitHub, GitHub erst bei neuerem Commit und stillem PC, und zurück', async (t) => {
   let versatz = 0;
   const jetzt = () => Date.now() + versatz, schluessel = randomBytes(32), alt = Math.floor(Date.now() / 1000) - 86400;
-  const a = await aufbau(t, alsRepos({ ...PROBE, 'CHANGELOG.md': 'von GitHub' }, 'alpha-repo', alt), [{ repo: 'alpha-repo', ordner: 'alpha-repo' }], { pc: { schluessel }, jetzt });
+  const a = await aufbau(t, alsRepos({ ...PROBE, 'CHANGELOG.md': 'von GitHub' }, 'alpha-repo', alt), { pc: { schluessel }, jetzt });
   await fertig(a, 'alpha-repo');
   const pc = a.o('pc');
   schreib(pc, Object.fromEntries(Object.entries({ ...PROBE, 'CHANGELOG.md': 'vom PC', '.git/config': `[remote "origin"]\n\turl = https://github.com/${KONTO}/Alpha-Repo.git\n` }).map(([p, i]) => ['Mein Projekt/' + p, i])));
@@ -161,12 +161,36 @@ test('Vorrang: PC vor GitHub, GitHub erst bei neuerem Commit und stillem PC, und
   assert.equal(da(a, 'Mein Projekt/CHANGELOG.md'), 'vom PC');
 });
 
-test('Aus den Einstellungen genommen: weg, ohne den PC zu berühren', async (t) => {
-  const repos = { ...alsRepos(PROBE, 'alpha'), beta: { dateien: { 'CHANGELOG.md': 'b' }, zeit: COMMIT } };
-  const a = await aufbau(t, repos, [{ repo: 'alpha', ordner: 'alpha' }, { repo: 'beta', ordner: 'Zweites' }]);
-  await fertig(a); await fertig(a, 'Zweites');
-  await a.z.q.ende();
-  const z = await zentrale(t, { projekte: a.ziel, daten: a.z.daten, github: { konto: KONTO, privat: 'intern', projekte: [{ repo: 'alpha', ordner: 'alpha' }], adresse: a.g.adresse, schluessel: TOKEN }, githubTakt: 200 });
-  await bis(() => !existsSync(join(a.ziel, 'Zweites')) && !herkunft(a.ziel).Zweites);
-  assert.ok(existsSync(join(a.ziel, 'alpha/CHANGELOG.md')) && z);
+test('Bei GitHub abgewählt: weg, der Rest bleibt; wieder gewählt: wieder da', async (t) => {
+  const repos = { ...alsRepos(PROBE, 'alpha'), beta: { dateien: { 'CHANGELOG.md': 'b' }, zeit: COMMIT } }, a = await aufbau(t, repos);
+  await fertig(a); await fertig(a, 'beta');
+  a.g.auswahl = ['alpha', 'intern'];
+  await bis(() => !existsSync(join(a.ziel, 'beta')) && !herkunft(a.ziel).beta);
+  assert.ok(existsSync(join(a.ziel, 'alpha/CHANGELOG.md')));
+  assert.deepEqual(a.z.q.github.zeige().repos, [{ repo: 'alpha', projekt: 'alpha', art: 'github' }, { repo: 'intern', projekt: null, art: 'privat' }]);
+  a.g.auswahl = null;
+  await fertig(a, 'beta');
+});
+
+test('Nur eigene Repos, über mehrere Seiten; angehaltene App und fremde Installation zählen nicht', async (t) => {
+  const viele = Object.fromEntries(Array.from({ length: 130 }, (_, i) => ['r' + String(i).padStart(3, '0'), { dateien: { 'CHANGELOG.md': String(i) }, zeit: COMMIT }]));
+  const a = await aufbau(t, viele, { takt: 60_000 });
+  await bis(() => a.z.q.github.zeige().repos.length === 130);
+  assert.ok(!a.z.q.github.zeige().repos.some((r) => /fremd/.test(r.repo)));
+  assert.equal(a.z.q.github.zeige().auswaehlen, 'https://github.com/settings/installations/1');
+  a.g.angehalten = true;
+  a.z.q.github.wecken();
+  await bis(() => /angehalten/.test(a.z.q.github.zeige().meldung ?? ''));
+  assert.equal(a.z.q.github.zeige().repos.length, 130, 'der letzte Stand bleibt');
+});
+
+test('Getrennt: alles nur von GitHub verschwindet auch mitten im Abruf, der PC-Stand bleibt', async (t) => {
+  const a = await aufbau(t, { ...alsRepos(PROBE, 'alpha'), beta: { dateien: { 'CHANGELOG.md': 'b' }, zeit: COMMIT } }, { takt: 100 });
+  await fertig(a);
+  a.g.verbunden = false;
+  await a.z.q.github.leeren();
+  assert.deepEqual([sichtbar(a.ziel), a.z.q.github.zeige().repos, a.z.q.github.zeige().abgerufen], [{}, [], null]);
+  a.g.anfragen.length = 0;
+  await warte(400);
+  assert.equal(a.g.anfragen.length, 0, 'ohne Verbindung keine Frage an GitHub');
 });

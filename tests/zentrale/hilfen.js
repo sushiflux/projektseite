@@ -22,13 +22,15 @@ export function frage(port, path, { method = 'GET', headers = {}, body } = {}) {
 }
 export const kopfAus = (a) => a.kekse.map((k) => k.split(';')[0]).filter((k) => !k.endsWith('=')).join('; ');
 
-export async function zentrale(t) {
+/** `github`: addresses and pause for zugang.mjs. What the source is told to do ends up in `getan`. */
+export async function zentrale(t, { github } = {}) {
   const ordner = mkdtempSync(join(tmpdir(), 'pspt-anm-'));
   const uhr = { vor: 0 }, log = [], empfangen = [];
-  const e = { adressen: [{ name: HOST, port: null }], github: null, projekte: join(ordner, 'projekte'), daten: join(ordner, 'zentrale'), port: 0 };
+  const e = { adressen: [{ name: HOST, port: null }], projekte: join(ordner, 'projekte'), daten: join(ordner, 'zentrale'), port: 0 };
+  const getan = [], quelle = { wecken: () => getan.push('wecken'), leeren: async () => { getan.push('leeren'); }, zeige: () => ({ abgerufen: null, meldung: null, auswaehlen: null, repos: [] }) };
   let d;
   const start = async () => {
-    d = await dienst({ e, sag: (s) => log.push(s), jetzt: () => Date.now() + uhr.vor, quellen: async () => ({ async empfang(q, a) { empfangen.push(q.url); q.resume(); a.end('angenommen'); }, async ende() {} }) });
+    d = await dienst({ e, sag: (s) => log.push(s), jetzt: () => Date.now() + uhr.vor, github, quellen: async () => ({ async empfang(q, a) { empfangen.push(q.url); q.resume(); a.end('angenommen'); }, github: quelle, pc: () => ({ projekte: 3, kontakt: Date.parse('2026-01-02T03:04:05Z') }), async ende() {} }) });
   };
   await start();
   t.after(async () => { await d.ende(); rmSync(ordner, { recursive: true, force: true, maxRetries: 5 }); });
@@ -41,7 +43,7 @@ export async function zentrale(t) {
   const darf = (keks, { weg = '/', methode = 'GET', headers = {} } = {}) => hole('/innen/frage', { headers: { 'X-Methode': methode, 'X-Weg': weg, ...(keks ? { Cookie: keks } : {}), ...headers } });
   const code = () => /Einrichtungscode: ([A-Z2-7]{4}(?:-[A-Z2-7]{4}){3})/.exec(log.join('\n'))?.[1];
   return {
-    ordner: e.daten, uhr, log, empfangen, hole, sende, darf, code,
+    ordner: e.daten, uhr, log, empfangen, getan, hole, sende, darf, code,
     neustart: async () => { await d.ende(); await start(); },
     einrichten: async () => kopfAus(await sende('einrichten', { code: code(), passwort: PASSWORT })),
   };

@@ -182,7 +182,7 @@ test('Antwort verloren: im selben Lauf oder beim nächsten Mal geht es weiter, n
     const a = await aufbau(t);
     let tot = false;
     a.l.eingriff = async (was, _, weiter) => { if (tot) return 'weg'; if (was === 'kopplung/ende') { await weiter(); tot = true; return 'weg'; } };
-    await assert.rejects(a.verbinde(), (f) => grund('netz')(f) && /mit demselben PC-Code wiederholen/.test(f.message));
+    await assert.rejects(a.verbinde(), (f) => grund('netz')(f) && /mit demselben PC-Code noch einmal verbinden/.test(f.message));
     assert.ok(!existsSync(a.daten('pc-code')) && existsSync(join(a.o('pc'), NEU)));
     a.l.eingriff = null;
     assert.equal(await a.verbinde(), 'schon', 'der Server hatte den Schlüssel schon');

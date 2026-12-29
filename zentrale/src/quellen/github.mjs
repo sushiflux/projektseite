@@ -1,37 +1,49 @@
-// Reads the chosen repositories through the GitHub API, only reading and only from its one address. The tree of a repository
-// lists every file with its checksum, so only what has changed is loaded. Messages name neither key nor file nor repository.
+// Reads the repositories the owner has chosen for his GitHub App, only reading and only from the one address of the API. The tree
+// of a repository lists every file with its checksum, so only what has changed is loaded. Messages name neither token nor file.
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { setTimeout as warte } from 'node:timers/promises';
-import { art, begrenzt, bereinigt, betretbar, GRENZEN, mussBereinigt, ohneZusammenstoss, passt, teilVon } from './erlaubt.mjs';
+import { lies, schreibe } from '../anmeldung/ablage.mjs';
+import { art, begrenzt, bereinigt, betretbar, GRENZEN, mussBereinigt, ohneZusammenstoss, ordnerErlaubt, passt, slug, teilVon } from './erlaubt.mjs';
 import { kennung } from './nachricht.mjs';
-import { Quellenfehler } from './zusammen.mjs';
+import { ADRESSEN } from './zugang.mjs';
+import { Quellenfehler } from './fehler.mjs';
 
 const MINUTE = 60_000, MB = 1024 * 1024;
 const TAKT = 10 * MINUTE, UEBRIG = 100, GLEICHZEITIG = 4, MAX_ANTWORT = 40 * MB, MAX_EINTRAEGE = 100_000, MAX_ZWEIGE = 1500;
+const PRIVAT = 'intern'; // the repository with the private folders of all projects, one folder each
+const MAX_REPOS = 500, REPO = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const SHA = /^[0-9a-f]{40}$/;
 class Pause extends Error { constructor(bis) { super('pause'); this.bis = bis; } }
 
-export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }) {
-  const { konto, privat, projekte } = e.github, basis = new URL(e.github.adresse ?? 'https://api.github.com').origin;
+/**
+ * z: the project tree (zusammen.mjs). zugang: who is connected and the token (zugang.mjs). ordner: where the last state is kept for
+ * the page. amPc: on the PC gives the folders there as [{ name, repo, konto }] or null while they are not known; a folder always wins,
+ * so such a repository is not loaded at all. On the server it is null, there zusammen.mjs knows what the PC sends.
+ */
+export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {}, jetzt = Date.now, takt = TAKT, adresse = ADRESSEN.api }) {
+  const basis = new URL(adresse).origin, STAND = join(ablage, 'github-stand.json');
+  let konto = '', privat = PRIVAT;
   const marken = new Map(); // address -> { etag, wert }; an unchanged answer does not count against the limit
-  let pauseBis = 0, beendet = false, zuletztGemeldet = '';
-  const abbruch = new AbortController();
+  let pauseBis = 0, beendet = false, zuletztGemeldet = '', abbruch = new AbortController();
 
   async function hole(weg, accept) {
-    let url = new URL(basis + weg);
+    let url = new URL(basis + weg), abgewiesen = false;
     for (let sprung = 0; ; sprung++) {
       if (pauseBis > jetzt()) throw new Pause(pauseBis);
       const alt = accept ? null : marken.get(url.href);
+      const token = await zugang.token();
       let a;
       try {
         a = await fetch(url, { redirect: 'manual', signal: AbortSignal.any([abbruch.signal, AbortSignal.timeout(5 * MINUTE)]),
-          headers: { Authorization: 'Bearer ' + e.github.schluessel, Accept: accept ?? 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'node', ...(alt ? { 'If-None-Match': alt.etag } : {}) } });
+          headers: { Authorization: 'Bearer ' + token, Accept: accept ?? 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'node', ...(alt ? { 'If-None-Match': alt.etag } : {}) } });
       } catch { throw new Quellenfehler('netz', 'GitHub ist nicht erreichbar.'); }
       const uebrig = a.headers.get('x-ratelimit-remaining'), neu = Number(a.headers.get('x-ratelimit-reset')) * 1000;
       if (uebrig !== null && Number(uebrig) < UEBRIG && neu > jetzt()) pauseBis = Math.min(neu + 2000, jetzt() + 65 * MINUTE);
       if ([301, 302, 307, 308].includes(a.status)) {
         await a.body?.cancel();
-        // a renamed repository; the key goes to no other address
+        // a renamed repository; the token goes to no other address
         const ziel = URL.parse(a.headers.get('location') ?? '', url);
         if (!ziel || ziel.origin !== basis || sprung > 2) throw new Quellenfehler('umleitung', 'GitHub hat an eine fremde Adresse verwiesen. Das wurde abgelehnt.');
         url = ziel;
@@ -45,9 +57,12 @@ export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }
           pauseBis = Math.max(pauseBis, spaeter > 0 ? jetzt() + Math.min(spaeter * 1000, 65 * MINUTE) : uebrig === '0' && neu > jetzt() ? Math.min(neu + 2000, jetzt() + 65 * MINUTE) : jetzt() + MINUTE);
           throw new Pause(pauseBis);
         }
-        if (a.status === 401) throw new Quellenfehler('schluessel', 'GitHub lehnt den Schlüssel ab. Er ist falsch oder abgelaufen.');
-        if (a.status === 403) throw new Quellenfehler('rechte', 'Der GitHub-Schlüssel darf dieses Repo nicht lesen. Er braucht das Recht „Contents: read“.');
-        if (a.status === 404) throw new Quellenfehler('fehlt', 'GitHub kennt dieses Repo nicht oder der Schlüssel ist dafür nicht freigegeben.');
+        if (a.status === 401) {
+          if (!abgewiesen && await zugang.verworfen(token)) { abgewiesen = true; sprung--; continue; }
+          throw new Quellenfehler('zugang', 'Der Zugang zu GitHub ist abgelaufen.');
+        }
+        if (a.status === 403) throw new Quellenfehler('rechte', 'Deine App bei GitHub darf dieses Repo nicht lesen. Sie braucht das Recht „Contents: Read-only“.');
+        if (a.status === 404) throw new Quellenfehler('fehlt', 'GitHub kennt dieses Repo nicht, oder es ist für deine App nicht ausgewählt.');
         if (a.status === 409) throw new Quellenfehler('leer', 'Das Repo auf GitHub ist noch leer.');
         throw new Quellenfehler('netz', 'GitHub antwortet mit Status ' + a.status + '.');
       }
@@ -115,7 +130,7 @@ export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }
     await z.platz(offen.reduce((s, x) => s + x[1], 0), new Set(ganz.map((x) => x[4])));
     let fehler = null;
     const arbeiter = async () => {
-      while (offen.length && !fehler && !beendet) {
+      while (offen.length && !fehler && !abbruch.signal.aborted) {
         const x = offen.shift();
         try {
           const s = await hole(`${repoWeg(repoVon(x[0]))}/git/blobs/${x[4]}`, 'application/vnd.github.raw+json');
@@ -140,7 +155,7 @@ export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }
       if (o && SHA.test(o.sha)) { privatName = o.path; innen = { baum: o.sha, zeit: (await commit(privat, privatZweig, privatName))?.zeit ?? k.zeit }; }
     } catch (f) {
       if (!(f instanceof Quellenfehler) || !['fehlt', 'rechte', 'leer'].includes(f.art)) throw f;
-      privatFehler = 'Mockups und Roadmap fehlen: Der GitHub-Schlüssel darf das Repo mit den privaten Ordnern nicht lesen.';
+      privatFehler = 'Mockups und Roadmap fehlen: Das Repo „intern“ ist bei GitHub für deine App nicht ausgewählt oder leer.';
     }
     const neuester = Math.max(kopf.zeit, innen?.zeit ?? 0), dazu = { commit: neuester, zuletzt: kopf.zeit, konto };
     const { ordner, laden, doppelt } = await z.githubMeldung(wahl, konto, { commit: neuester, geprueft: jetzt(), fehler: privatFehler });
@@ -171,12 +186,70 @@ export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }
     return () => hole1('mockups'); // after the small files of all projects
   }
 
+  // ---------- which repositories ----------
+  /** All pages of a list; the answer names how many there are. */
+  async function seiten(weg, name) {
+    const aus = [];
+    for (let seite = 1; seite <= MAX_REPOS / 100; seite++) {
+      const j = await hole(`${weg}?per_page=100&page=${seite}`);
+      if (!Array.isArray(j?.[name])) throw new Quellenfehler('inhalt', 'GitHub hat etwas Unverständliches geantwortet.');
+      aus.push(...j[name]);
+      if (j[name].length < 100 || aus.length >= Number(j.total_count)) break;
+    }
+    return aus;
+  }
+  /** What the owner has chosen: his own repositories only. Confirming the app and choosing are two steps at GitHub, so this may be empty. */
+  async function auswahl() {
+    const mein = (x) => String(x ?? '').toLowerCase() === konto.toLowerCase();
+    const da = (await seiten('/user/installations', 'installations')).filter((i) => Number.isInteger(i?.id) && mein(i.account?.login)), namen = new Set();
+    if (da.length && da.every((i) => i.suspended_at)) throw new Quellenfehler('angehalten', 'Deine App ist bei GitHub angehalten (Suspended). Dort lässt sie sich wieder einschalten.');
+    for (const i of da) if (!i.suspended_at) for (const r of await seiten(`/user/installations/${i.id}/repositories`, 'repositories')) if (mein(r?.owner?.login) && REPO.test(r.name ?? '')) namen.add(r.name);
+    // shown as a link, so only an address of GitHub itself
+    const seite = da.map((i) => i.html_url).find((u) => /^https:\/\/github\.com\/[A-Za-z0-9/_-]+$/.test(u ?? ''));
+    return { repos: [...namen].sort((a, b) => a.localeCompare(b, 'de')), seite: seite ?? null };
+  }
+  const istPrivat = (repo) => repo.toLowerCase() === PRIVAT;
+  /** The folder on this PC a repository belongs to: the same address at GitHub, else the same name. */
+  function pcOrdner(repo) {
+    const l = amPc?.() ?? [], r = repo.toLowerCase(), k = konto.toLowerCase();
+    return (l.find((p) => p.repo?.toLowerCase() === r && p.konto?.toLowerCase() === k) ?? l.find((p) => slug(p.name) === slug(repo)))?.name ?? null;
+  }
+
+  // ---------- the last state, for the page ----------
+  const LEER = { abgerufen: null, meldung: null, seite: null, repos: [] };
+  let stand = { ...LEER };
+  const geladen = lies(STAND).then((t) => {
+    const s = t && JSON.parse(t);
+    if (Array.isArray(s?.repos)) stand = { abgerufen: Number(s.abgerufen) || null, meldung: null, seite: typeof s.seite === 'string' ? s.seite : null, repos: s.repos.filter((x) => typeof x === 'string' && REPO.test(x)) };
+  }).catch(() => {});
+  async function merke(neu) {
+    stand = { ...stand, ...neu };
+    await schreibe(STAND, JSON.stringify(stand)).catch(() => {});
+  }
+  /** For the page: what was chosen, which project it became and which source counts. */
+  function zeige() {
+    const alle = Object.entries(z.projekte());
+    return {
+      abgerufen: stand.abgerufen && new Date(stand.abgerufen).toISOString(), meldung: stand.meldung, auswaehlen: stand.seite ?? ADRESSEN.web + '/settings/apps',
+      repos: stand.repos.map((repo) => {
+        if (istPrivat(repo)) return { repo, projekt: null, art: 'privat' };
+        const hier = pcOrdner(repo);
+        if (hier) return { repo, projekt: hier, art: 'ordner' };
+        const p = alle.find(([, x]) => x.github?.repo === repo);
+        return { repo, projekt: p?.[0] ?? repo, art: p?.[1].da?.quelle === 'pc' ? 'pc' : 'github' };
+      }),
+    };
+  }
+
+  // ---------- the rounds ----------
   async function runde() {
-    const spaeter = [], fehler = new Set();
-    let gut = 0;
+    await geladen;
+    if (!zugang.verbunden()) return;
+    const spaeter = [], fehler = new Set(), signal = abbruch.signal;
+    let gut = 0, vollstaendig = false;
     const versuche = async (wahl, tun) => {
       try { return await tun(); } catch (f) {
-        if (f instanceof Pause || beendet) throw f;
+        if (f instanceof Pause || signal.aborted || f.art === 'zugang') throw f;
         const text = f instanceof Quellenfehler ? f.message : 'Das Projekt ließ sich nicht von GitHub holen (' + (f.code ?? f.name) + ').';
         fehler.add(text);
         await z.githubMeldung(wahl, konto, { fehler: text });
@@ -184,26 +257,60 @@ export function github({ e, z, melde = () => {}, jetzt = Date.now, takt = TAKT }
       }
     };
     try {
-      for (const wahl of projekte) { const r = await versuche(wahl, () => projekt(wahl)); if (r !== undefined) gut++; if (typeof r === 'function') spaeter.push([wahl, r]); if (beendet) return; }
-      for (const [wahl, tun] of spaeter) { await versuche(wahl, tun); if (beendet) return; }
-    } catch (f) { if (!(f instanceof Pause)) throw f; fehler.add('GitHub erlaubt gerade keine weiteren Abrufe. Es geht von selbst weiter.'); }
-    const text = fehler.size ? 'GitHub: ' + [...fehler].join(' ') : 'GitHub: ' + gut + ' Projekte sind aktuell.';
+      konto = zugang.konto() ?? konto;
+      const w = await auswahl();
+      if (signal.aborted) return;
+      privat = w.repos.find(istPrivat) ?? PRIVAT;
+      await merke({ repos: w.repos, seite: w.seite });
+      if (amPc && !amPc()) throw new Quellenfehler('ordner', 'Die Projekte auf diesem PC sind gerade nicht bekannt. Bis dahin wird nichts von GitHub geholt.');
+      const projekte = w.repos.filter((r) => !istPrivat(r) && !pcOrdner(r) && ordnerErlaubt(r)).map((repo) => ({ repo }));
+      await z.githubNur(new Set(projekte.map((p) => p.repo)));
+      for (const wahl of projekte) { const r = await versuche(wahl, () => projekt(wahl)); if (r !== undefined) gut++; if (typeof r === 'function') spaeter.push([wahl, r]); if (signal.aborted) return; }
+      for (const [wahl, tun] of spaeter) { await versuche(wahl, tun); if (signal.aborted) return; }
+      vollstaendig = true;
+    } catch (f) {
+      if (signal.aborted) return;
+      if (f instanceof Pause) fehler.add('GitHub erlaubt gerade keine weiteren Abrufe. Es geht von selbst weiter.');
+      else if (f instanceof Quellenfehler) {
+        fehler.add(f.message);
+        // it concerns all of them: none may look as if it had just been checked
+        for (const p of Object.values(z.projekte())) if (p.github) await z.githubMeldung({ repo: p.github.repo }, konto, { fehler: f.message });
+      } else throw f;
+    }
+    const satz = [...fehler].join(' ');
+    await merke({ meldung: satz || null, ...(vollstaendig ? { abgerufen: jetzt() } : {}) });
+    const text = satz ? 'GitHub: ' + satz : 'GitHub: ' + gut + ' Projekte sind aktuell.';
     if (text !== zuletztGemeldet) { zuletztGemeldet = text; melde(text); }
   }
 
-  let schleife = null;
+  let schleife = null, laufend = Promise.resolve(), wecker = new AbortController(), geweckt = false;
+  const wecken = () => { geweckt = true; wecker.abort(); };
   return {
-    runde,
+    runde, zeige, wecken,
     start(bereit) {
       schleife = (async () => {
         await bereit;
-        await z.githubNur(new Set(projekte.map((p) => p.repo)));
+        await geladen;
         while (!beendet) {
-          try { await runde(); } catch (f) { if (!beendet) melde('Der Abruf von GitHub ist gescheitert (' + (f.code ?? f.name) + ').'); }
-          await warte(pauseBis > jetzt() ? Math.max(1000, Math.min(pauseBis - jetzt(), 65 * MINUTE)) : takt, null, { signal: abbruch.signal }).catch(() => {});
+          geweckt = false;
+          laufend = runde().catch((f) => { if (!beendet) melde('Der Abruf von GitHub ist gescheitert (' + (f.code ?? f.name) + ').'); });
+          await laufend;
+          if (geweckt || beendet) continue;
+          wecker = new AbortController();
+          await warte(pauseBis > jetzt() ? Math.max(1000, Math.min(pauseBis - jetzt(), 65 * MINUTE)) : takt, null, { signal: wecker.signal }).catch(() => {});
         }
-      })();
+      })().catch(() => {});
     },
-    async ende() { beendet = true; abbruch.abort(); await schleife; },
+    /** Everything that came only from GitHub goes; what the PC has stays. */
+    async leeren() {
+      abbruch.abort();
+      await laufend;
+      abbruch = new AbortController();
+      marken.clear(); gemerkt.clear();
+      stand = { ...LEER };
+      await rm(STAND, { force: true });
+      await z.githubNur(new Set());
+    },
+    async ende() { beendet = true; abbruch.abort(); wecker.abort(); await schleife; },
   };
 }

@@ -50,6 +50,16 @@ window.ProjektZahlen = function (H) {
       el('span', {}, [el('b', {}, wording(first, SHORT[s.kind] || null)), more ? el('span', { c: 'more', t: more }) : null])])]);
   }
 
+  /**
+   * The cards on their own, for the page of a project: no bar lies under them, so they are read out themselves.
+   * words: for security the row that says in words where there are no plain numbers.
+   */
+  function plate(kind, p, words) {
+    const drawn = cards(words, kind, p);
+    drawn.removeAttribute('aria-hidden');
+    return el('div', { c: 'tnum', k: 'tnum' }, [drawn]);
+  }
+
   // ---------- "Ring" ----------
   const svg = (tag, attrs, kids) => {
     const e = doc.createElementNS(SVG, tag);
@@ -210,5 +220,5 @@ window.ProjektZahlen = function (H) {
   addEventListener('resize', follow);
   doc.addEventListener('pointerleave', () => { dismissed = null; hide(); });
 
-  return { dress, sync };
+  return { dress, plate, sync };
 };

@@ -2,7 +2,9 @@
 import { createServer } from 'node:http';
 import { anmeldung, antworte } from './anmeldung/wege.mjs';
 import { einstellungen, Startfehler } from './einstellungen.mjs';
+import { einstellen, WEG as SETZEN } from './einstellen/wege.mjs';
 import { pcVerbindung } from './quellen/verbindung.mjs';
+import { zugang as githubZugang } from './quellen/zugang.mjs';
 
 const melde = (text) => console.log(new Date().toISOString() + ' ' + text);
 const FRIST_ENDE = 5000;
@@ -11,21 +13,23 @@ const FRIST_ENDE = 5000;
 export function hinweis(einrichtung, pc) {
   const teile = [];
   if (einrichtung) teile.push(`  Einrichtungscode: ${einrichtung}\n  Damit legst du im Browser dein Passwort fest: http://ADRESSE:8080/ öffnen und den Code eingeben.`);
-  if (pc) teile.push(`  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}`);
+  if (pc) teile.push(`  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort auf der Einstellungsseite eingeben, oder im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}`);
   if (!teile.length) return null;
   return ['Codes zum Einrichten. Jeder gilt nur einmal und ist danach wertlos.', ...teile, '  ADRESSE ist die IP-Adresse dieses Servers, 8080 der eingestellte Webport.\n'].join('\n\n');
 }
 
 /**
- * Starts everything. `quellen({ e, verbindung, melde })` gives { empfang(req, res), ende() }; what they fetch is their own business, a
- * source that does not answer must not throw here. Tests pass their own.
+ * Starts everything. `quellen({ e, verbindung, zugang, melde })` gives { empfang(req, res), github, pc(), ende() }; what they fetch is
+ * their own business, a source that does not answer must not throw here. Tests pass their own, and other addresses for GitHub.
  */
-export async function dienst({ e = einstellungen(), quellen, sag = melde, jetzt } = {}) {
+export async function dienst({ e = einstellungen(), quellen, sag = melde, jetzt, github = {} } = {}) {
   // what the sources write is read by nginx and the checker through the group; the sign-in sets its own, stricter rights
   process.umask(0o027);
   const an = await anmeldung({ ordner: e.daten, melde: sag, jetzt });
   const verbindung = await pcVerbindung({ ordner: e.daten, melde: sag, jetzt });
-  let q2 = null;
+  // no second place for a key here: whoever reads the data folder reads the access to GitHub too, only its rights protect it
+  const zugang = await githubZugang({ ordner: e.daten, melde: sag, jetzt, ...(github.adressen ? { adressen: github.adressen } : {}), ...(github.pause ? { pause: github.pause } : {}) });
+  let q2 = null, setzen = null;
 
   async function beantworte(q, a) {
     const weg = q.url.split('?')[0];
@@ -36,6 +40,9 @@ export async function dienst({ e = einstellungen(), quellen, sag = melde, jetzt 
     else if (weg.startsWith('/_api/empfang/') && !/(\/|\\|%2f|%5c)(\.|%2e){1,2}(\/|\\|%2f|%5c|$)/i.test(weg)) {
       if (q2) await q2.empfang(q, a);
       else { q.resume(); antworte(a, 503, { fehler: 'start', text: 'Die Projektseite startet noch.' }); }
+    } else if (weg === SETZEN || weg.startsWith(SETZEN + '/')) {
+      if (setzen) await setzen(q, a, weg);
+      else { q.resume(); antworte(a, 503, { fehler: 'start', kopf: 'Einen Moment', text: 'Die Projektseite startet noch.' }); }
     } else { q.resume(); antworte(a, 404, { fehler: 'adresse', text: 'Nicht gefunden.' }); }
   }
 
@@ -56,14 +63,19 @@ export async function dienst({ e = einstellungen(), quellen, sag = melde, jetzt 
   sag('Zentrale bereit.');
 
   const starten = quellen ?? (await import('./quellen/start.mjs')).quellen;
-  q2 = await starten({ e, verbindung, melde: sag });
+  q2 = await starten({ e, verbindung, zugang, melde: sag, jetzt, githubTakt: github.takt, githubAdresse: github.adressen?.api });
+  const pcStand = () => {
+    const code = verbindung.code(), an = !!verbindung.schluessel(), p = q2.pc();
+    return { stand: an ? 'an' : code ? 'aus' : 'defekt', code: an ? null : code, projekte: p.projekte, kontakt: p.kontakt && new Date(p.kontakt).toISOString() };
+  };
+  if (q2.github) setzen = einstellen({ ort: 'unraid', zugang, github: q2.github, pc: pcStand, angemeldet: an.angemeldet, jetzt });
 
   return {
     port: server.address().port,
     async ende() {
       const zu = new Promise((ok) => server.close(ok));
       server.closeIdleConnections();
-      await Promise.race([Promise.all([zu, q2.ende(), an.ende()]), new Promise((ok) => setTimeout(ok, FRIST_ENDE).unref())]);
+      await Promise.race([Promise.all([zu, q2.ende(), zugang.ende(), an.ende()]), new Promise((ok) => setTimeout(ok, FRIST_ENDE).unref())]);
       server.closeAllConnections();
     },
   };

@@ -2,7 +2,7 @@
 // message is looked at.
 import { GRENZEN, ordnerErlaubt, pruefeListe, TEILE } from './erlaubt.mjs';
 import { auspacken, ausweisGilt, FENSTER, HOECHSTENS, klartext as antwort, koerper, oeffnen, packen, schluesselpaar, verschliessen, WEG, zusatz } from './nachricht.mjs';
-import { Quellenfehler } from './zusammen.mjs';
+import { Quellenfehler } from './fehler.mjs';
 
 const GLEICHZEITIG = 2;
 const klartext = (res, status, fehler) => antwort(res, status, { fehler });

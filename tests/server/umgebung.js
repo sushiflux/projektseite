@@ -88,7 +88,7 @@ export async function starten(teil, port) {
     beendet = true;
     try {
       execFileSync('docker', compose('down', '--timeout', '1'), { env, stdio: 'ignore' });
-      execFileSync('docker', ['volume', 'rm', '-f', name + '-ergebnis'], { stdio: 'ignore' }); // by its own name, never "down -v"
+      execFileSync('docker', ['volume', 'rm', '-f', name + '-ergebnis', name + '-github'], { stdio: 'ignore' }); // by its own name, never "down -v"
     } finally {
       execFileSync('docker', links(LINKS_WEG), { stdio: 'ignore' });
       rmSync(basis, { recursive: true, force: true, maxRetries: 5 });
@@ -108,7 +108,13 @@ export async function starten(teil, port) {
       p.stdin.end(befehle + '\n');
     });
   };
-  return { port, name, ordner, beenden, ergebnis };
+  /** Puts projects where the settings service would: { path below "projekte": text }. */
+  const github = (dateien) => new Promise((ok, nein) => {
+    const befehle = Object.entries(dateien).map(([n, t]) => `mkdir -p "/g/projekte/$(dirname "${n}")" && echo ${Buffer.from(t).toString('base64')} | base64 -d > "/g/projekte/${n}"`).join(' && ');
+    const p = execFile('docker', ['run', '--rm', '-i', '--name', name + '-schreiber', '--label', 'description=Schreibt Testprojekte für die Projektseite.', '-v', name + '-github:/g', '--entrypoint', 'sh', 'nginx:alpine'], (f) => (f ? nein(f) : ok()));
+    p.stdin.end(befehle + '\n');
+  });
+  return { port, name, ordner, beenden, ergebnis, github };
 }
 
 /** Request that sends the path exactly as given, unlike fetch. */

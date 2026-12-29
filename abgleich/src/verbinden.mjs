@@ -64,7 +64,7 @@ export async function verbinden({ adresse, code = '', ordner, frist = 10_000, ge
     const a = await schicke(ziel, WEG + ENDE, Buffer.concat([s.roh, paar.oeffentlich, k.beweis]), {}, frist).catch((f) => f);
     // That answer is not protected. What counts is whether the server can use the key.
     let p;
-    try { p = await geduldig(() => pruefe(k.schluessel)); } catch (f) { throw f.art === 'netz' || f.art === 'beschaeftigt' ? new Sendefehler(f.art, f.message + ' Die Verbindung brach mittendrin ab. Bitte den Befehl mit demselben PC-Code wiederholen.') : f; }
+    try { p = await geduldig(() => pruefe(k.schluessel)); } catch (f) { throw f.art === 'netz' || f.art === 'beschaeftigt' ? new Sendefehler(f.art, f.message + ' Die Verbindung brach mittendrin ab. Bitte mit demselben PC-Code noch einmal verbinden.') : f; }
     if (p.gilt) {
       await rename(pfad(NEU), pfad(DATEI));
       if (p.uhr) throw p.uhr;
@@ -74,10 +74,10 @@ export async function verbinden({ adresse, code = '', ordner, frist = 10_000, ge
     if (a.status || p.art === 'schluessel') await rm(pfad(NEU), { force: true });
     if (p.art === 'schluessel') throw belegt(); // another PC was faster
     if (a.status === 403) throw new Sendefehler('falsch', 'Unraid nimmt diesen PC-Code nicht an. ' + WO + ' Es gilt der letzte dort, nicht der Einrichtungscode.');
-    if (a.status === 429) throw new Sendefehler('warten', 'Zu viele Versuche. Bitte eine Minute warten und den Befehl wiederholen.');
+    if (a.status === 429) throw new Sendefehler('warten', 'Zu viele Versuche. Bitte eine Minute warten und noch einmal verbinden.');
     // otherwise the server was restarted in between or the message never arrived: once more from the start
   }
-  throw new Sendefehler('netz', 'Die Verbindung zu Unraid bricht immer wieder ab. Bitte den Befehl gleich noch einmal ausführen.');
+  throw new Sendefehler('netz', 'Die Verbindung zu Unraid bricht immer wieder ab. Bitte gleich noch einmal verbinden.');
 }
 
 /** What was piped in; nobody typing or no pipe at all counts as nothing. */

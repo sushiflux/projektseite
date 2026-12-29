@@ -4,6 +4,7 @@
 //   lesen(projekt, pfad, max)       -> Buffer, or throws Lesefehler
 //   zustand(projekt, pfad)          -> { groesse, zeit } of an ordinary file, or null; a change of the file changes one of them
 //   eigentuemer(projekt)            -> account the repository belongs to, or null
+//   ohneQuellcode(projekt)          -> true when only the package lists are here, so nothing can be said about keys in the code
 import { constants } from 'node:fs';
 import { lstat, open, readdir, readlink } from 'node:fs/promises';
 import { join, sep } from 'node:path';
@@ -15,12 +16,19 @@ export class Lesefehler extends Error {
 
 const SELTSAM = /[\u0000-\u001f\u007f\u2028\u2029\ufffd]/;
 
-export function ordnerQuelle(wurzel) {
+/** `weitere`: a second root with projects fetched from GitHub, or null. A folder of the first root with the same name wins. */
+export function ordnerQuelle(hier, weitere = null) {
+  let dort = new Set();
+  const wurzelVon = (projekt) => (dort.has(projekt) ? weitere : hier);
+  const lies = async (wurzel) => (await readdir(wurzel, { withFileTypes: true })).filter((e) => e.isDirectory() && !/^[._]/.test(e.name) && !SELTSAM.test(e.name)).map((e) => e.name);
   async function projekte() {
-    let eintraege;
-    try { eintraege = await readdir(wurzel, { withFileTypes: true }); } catch (fehler) { throw new Klartext('Der Projektordner ist nicht lesbar: ' + fehler.code); }
+    let namen;
     // same rule as the web server: no links, nothing hidden
-    return eintraege.filter((e) => e.isDirectory() && !/^[._]/.test(e.name) && !SELTSAM.test(e.name)).map((e) => e.name).sort();
+    try { namen = await lies(hier); } catch (fehler) { throw new Klartext('Der Projektordner ist nicht lesbar: ' + fehler.code); }
+    const gleich = (n) => n.normalize('NFC').toLowerCase(), da = new Set(namen.map(gleich));
+    // missing is the usual case: nothing was ever fetched from GitHub
+    dort = new Set(weitere ? (await lies(weitere).catch(() => [])).filter((n) => !da.has(gleich(n))) : []);
+    return [...namen, ...dort].sort();
   }
 
   async function dateien(projekt, auswahl, frist = Date.now() + GRENZEN.sammelnMs) {
@@ -32,7 +40,7 @@ export function ordnerQuelle(wurzel) {
       while (ebene.length && !voll) {
         // several folders at once: a mounted Windows drive answers slowly
         const gruppe = ebene.splice(0, 16);
-        const inhalte = await Promise.all(gruppe.map((o) => readdir(join(wurzel, projekt, o), { withFileTypes: true }).catch((fehler) => {
+        const inhalte = await Promise.all(gruppe.map((o) => readdir(join(wurzelVon(projekt), projekt, o), { withFileTypes: true }).catch((fehler) => {
           if (o === '') throw new Klartext('Der Projektordner ist nicht lesbar: ' + fehler.code);
           ausgelassen.push({ pfad: o, art: 'unlesbar' });
           return [];
@@ -62,7 +70,7 @@ export function ordnerQuelle(wurzel) {
   }
 
   async function lesen(projekt, pfad, max) {
-    const basis = join(wurzel, projekt), teile = pfad.split('/');
+    const basis = join(wurzelVon(projekt), projekt), teile = pfad.split('/');
     if (teile.some((t) => !t || t === '.' || t === '..')) throw new Lesefehler('verweis');
     let datei;
     try {
@@ -93,7 +101,7 @@ export function ordnerQuelle(wurzel) {
   }
 
   async function zustand(projekt, pfad) {
-    try { const i = await lstat(join(wurzel, projekt, ...pfad.split('/'))); return i.isFile() ? { groesse: i.size, zeit: i.mtimeMs } : null; } catch { return null; }
+    try { const i = await lstat(join(wurzelVon(projekt), projekt, ...pfad.split('/'))); return i.isFile() ? { groesse: i.size, zeit: i.mtimeMs } : null; } catch { return null; }
   }
 
   /** Only the account name from the address of "origin", so that the owner's own packages and images are never asked for. */
@@ -104,5 +112,5 @@ export function ordnerQuelle(wurzel) {
     } catch { return null; }
   }
 
-  return { projekte, dateien, lesen, zustand, eigentuemer };
+  return { projekte, dateien, lesen, zustand, eigentuemer, ohneQuellcode: (projekt) => dort.has(projekt) };
 }

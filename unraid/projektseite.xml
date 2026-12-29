@@ -22,7 +22,7 @@
   <Project>https://github.com/sushiflux/projektseite</Project>
   <Overview>Alle deine Projekte auf einer Seite: Mockups, Changelogs, Roadmaps und der Sicherheitsstand, mit Anmeldung. Die Projekte kommen verschlüsselt vom PC oder nur lesend von GitHub.
 
-Es ist nichts auszufüllen. Beim ersten Start stehen zwei Codes im Log des Containers: der Einrichtungscode für das Passwort im Browser und der PC-Code, mit dem du deinen PC verbindest. Beide gelten nur einmal. Die Seite hat nur eine deutsche Oberfläche.</Overview>
+Es ist nichts auszufüllen. Beim ersten Start stehen zwei Codes im Log des Containers: der Einrichtungscode für das Passwort im Browser und der PC-Code, mit dem du deinen PC verbindest. Beide gelten nur einmal. Mit GitHub verbindest du dich danach auf der Seite, in den Einstellungen. Die Seite hat nur eine deutsche Oberfläche.</Overview>
   <Category>Productivity: Tools:</Category>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <TemplateURL/>
@@ -30,14 +30,10 @@ Es ist nichts auszufüllen. Beim ersten Start stehen zwei Codes im Log des Conta
   <Icon/>
   <ExtraParams>--read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --cap-drop=ALL --cap-add=CHOWN --cap-add=SETUID --cap-add=SETGID --cap-add=KILL --security-opt=no-new-privileges:true --pids-limit=256 --memory=1536m --restart=unless-stopped</ExtraParams>
   <PostArgs/>
-  <Requires>Nichts für den Start. Nur wenn GitHub die Quelle sein soll: ein Schlüssel, der nur lesen darf.</Requires>
+  <Requires>Nichts für den Start.</Requires>
   <Config Name="Webport" Target="8080" Default="8080" Mode="tcp" Description="Port der Seite auf dem Server. Belegt? Dann hier eine andere Zahl eintragen." Type="Port" Display="always" Required="true" Mask="false">8080</Config>
   <Config Name="Daten" Target="/daten" Default="/mnt/cache/appdata/projektseite" Mode="rw" Description="Konto, Schlüssel des PCs, Projekte und Datenbanken des Prüfers. Auf einem Cache- oder Pool-Laufwerk liegen lassen, nicht auf /mnt/user." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/projektseite</Config>
   <Config Name="ADRESSEN" Target="ADRESSEN" Default="" Mode="" Description="Nur für eigene Namen, zum Beispiel hinter einem Reverse Proxy: durch Komma, ohne http:// (tower,projekte.example.org). Über die IP-Adresse geht die Seite immer." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="GITHUB_SCHLUESSEL" Target="GITHUB_SCHLUESSEL" Default="" Mode="" Description="Schlüssel für GitHub, nur mit Leserecht auf die gewählten Repos. Leer: GitHub wird nicht benutzt." Type="Variable" Display="always" Required="false" Mask="true"/>
-  <Config Name="GITHUB_KONTO" Target="GITHUB_KONTO" Default="" Mode="" Description="Name des Kontos bei GitHub. Nötig, sobald ein GitHub-Schlüssel gesetzt ist." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="GITHUB_PROJEKTE" Target="GITHUB_PROJEKTE" Default="" Mode="" Description="Namen der Repos durch Komma, mit Repo=Ordnername auch unter anderem Namen. Nötig, sobald ein GitHub-Schlüssel gesetzt ist." Type="Variable" Display="always" Required="false" Mask="false"/>
-  <Config Name="GITHUB_PRIVAT" Target="GITHUB_PRIVAT" Default="intern" Mode="" Description="Repo mit den privaten Ordnern (Mockups, Roadmap)." Type="Variable" Display="advanced" Required="false" Mask="false">intern</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer, dem die Daten gehören (Unraid: 99). Nicht 0, 101 oder 10001." Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppe, der die Daten gehören (Unraid: 100). Nicht 0." Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
 </Container>

@@ -6,9 +6,8 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import * as h from './hilfen.js';
 
-const GITHUB = 'ghp_' + randomBytes(18).toString('hex');
-// The token belongs to nobody and the test network has no way out
-const ENV = { ADRESSEN: h.HOST, GITHUB_SCHLUESSEL: GITHUB, GITHUB_KONTO: 'beispiel-konto', GITHUB_PROJEKTE: 'beispiel' };
+const MARKE = 'pspt-' + randomBytes(18).toString('hex') + '.example.org'; // tells the environment of the Zentrale from the others
+const ENV = { ADRESSEN: h.HOST + ',' + MARKE };
 let c, daten, PC;
 
 before(async () => {
@@ -56,9 +55,9 @@ test('Ordner, Eigentümer und Rechte', () => {
 test('Die Schlüssel und das Konto liest nur die Zentrale', () => {
   const alle = h.prozesse(c), pid = (was) => h.teil(alle, was)[0].pid, zentrale = pid('zentrale');
   // with a positive case first, so that a failing command cannot pass as "not readable"
-  assert.ok(h.exec(c, `cat /proc/${zentrale}/environ`, { user: '99:100' }).includes(GITHUB));
+  assert.ok(h.exec(c, `cat /proc/${zentrale}/environ`, { user: '99:100' }).includes(MARKE));
   for (const user of ['101:100', '10001:100']) {
-    for (const befehl of [`cat /proc/${zentrale}/environ`, 'cat /proc/1/environ', 'ls /daten/zentrale', 'cat /daten/zentrale/einrichtungscode', 'cat /daten/zentrale/pc-schluessel', `ls -l /proc/${zentrale}/fd/`, `cat /proc/${zentrale}/mem`]) {
+    for (const befehl of [`cat /proc/${zentrale}/environ`, 'cat /proc/1/environ', 'ls /daten/zentrale', 'cat /daten/zentrale/einrichtungscode', 'cat /daten/zentrale/pc-schluessel', 'cat /daten/zentrale/github.json', `ls -l /proc/${zentrale}/fd/`, `cat /proc/${zentrale}/mem`]) {
       assert.throws(() => h.exec(c, befehl, { user }), /Permission denied|can't open/, user + ' ' + befehl);
     }
   }
@@ -67,11 +66,11 @@ test('Die Schlüssel und das Konto liest nur die Zentrale', () => {
     const p = h.teil(alle, was)[0], user = was === 'pruefer' ? '10001:100' : '101:100';
     // the worker processes of nginx overwrite their environment, the checker keeps what it was given
     const env = h.exec(c, `cat /proc/${p.pid}/environ 2>/dev/null | tr '\\0' '\\n'; true`, { user });
-    assert.ok(!env.includes(GITHUB) && !env.includes(PC) && !/SCHLUESSEL|GITHUB|ADRESSEN/.test(env), was + ': ' + env);
+    assert.ok(!env.includes(MARKE) && !env.includes(PC) && !/SCHLUESSEL|ADRESSEN/.test(env), was + ': ' + env);
     if (was === 'pruefer') assert.match(env, /PRUEFER_PORT=8091/);
   }
   // root inside the container sees the same: nothing of it was handed to nginx
-  assert.ok(!h.exec(c, "cat /proc/[0-9]*/cmdline | tr '\\0' ' '").includes(GITHUB));
+  assert.ok(!h.exec(c, "cat /proc/[0-9]*/cmdline | tr '\\0' ' '").includes(MARKE));
 });
 
 test('Der Prüfer hört nur auf 127.0.0.1, und kein Schlüssel steht im Log', async () => {
@@ -79,8 +78,7 @@ test('Der Prüfer hört nur auf 127.0.0.1, und kein Schlüssel steht im Log', as
   assert.match(hoert, /127\.0\.0\.1:8091/);
   assert.match(hoert, /127\.0\.0\.1:8090/);
   assert.doesNotMatch(hoert, /(0\.0\.0\.0|:::)\S*:809\d/);
-  const log = await h.ausgabe(c);
-  assert.ok(!log.includes(GITHUB) && !log.includes(PC));
+  assert.ok(!(await h.ausgabe(c)).includes(PC));
 });
 
 test('Den inneren Socket ohne Anmeldung erreicht nur nginx', () => {

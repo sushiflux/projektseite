@@ -141,9 +141,10 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         await v.go('/apfelkiste/');
         await ready(page);
         const card = page.locator('main .area-sicherheit');
-        assert.deepEqual(await card.locator('.w').allTextContents(), ['Nichts gefunden']);
-        assert.equal(await card.locator('small').textContent(), 'teils ungeprüft');
-        assert.match(await card.getAttribute('aria-label'), /teils ungeprüft/);
+        assert.deepEqual((await card.locator('.nc').allInnerTexts()).map((x) => x.trim()), ['Nichts gefunden']);
+        assert.equal(await card.locator('.thead small').textContent(), 'teils ungeprüft');
+        assert.match(await card.locator('a.go').getAttribute('aria-label'), /teils ungeprüft/);
+        assert.match(await card.locator('.tline').textContent(), /Nicht alles konnte geprüft werden/);
         assert.equal(await page.locator('main :is(.i-good, .k-good, .fine)').count(), 0);
         await inspect(page, 'partly checked project ' + width);
         await v.go('/apfelkiste/sicherheit/');
@@ -837,15 +838,18 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(t);
     });
 
-    test('the page of a project shows the security row', async () => {
+    test('the page of a project shows the security tile with what is most urgent', async () => {
       const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/');
       const { page } = t;
       const row = page.locator('main .area-sicherheit');
-      assert.equal(await row.getAttribute('href'), '/apfelkiste/sicherheit/');
-      assert.deepEqual(await row.locator('.w').allTextContents(), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
-      // it stands above mockups, changelog and roadmap
-      assert.ok((await row.boundingBox()).y + (await row.boundingBox()).height < (await page.locator('.trio').boundingBox()).y);
-      await row.click();
+      assert.equal(await row.locator('a.go').getAttribute('href'), '/apfelkiste/sicherheit/');
+      assert.deepEqual((await row.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      // holes and ends of support by urgency, updates are only counted
+      assert.deepEqual(await row.locator('.tlist .tx b').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
+      assert.deepEqual(await row.locator('.tlist .is').allTextContents(), ['dringend', 'dringend', 'Lücke', 'Support endet']);
+      // it is the first of the four tiles
+      assert.equal(await page.locator('.quad > *').first().getAttribute('data-k'), 'sicherheit');
+      await row.locator('a.go').click();
       await ready(page);
       assert.equal(new URL(page.url()).pathname, '/apfelkiste/sicherheit/');
       await finish(t);

@@ -317,7 +317,9 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         // the group leaves the name of the project its room, also on a phone
         const lines = await page.$eval('.top .title > span:last-child', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
         assert.equal(lines, 1, 'the name of the project is broken apart');
-        assert.equal(await page.locator('.top .tools a.ico').isVisible(), width > 479, 'the about button');
+        assert.equal(await page.locator('.top .tools a.ico[aria-label="Über Projektseite"]').isVisible(), width > 479, 'the about button');
+        // the gear stays beside the account group, on a phone too
+        assert.equal(await page.locator('.top .tools a.ico[aria-label="Einstellungen"]').isVisible(), true, 'the gear');
         await page.click('.acctx');
         await page.waitForURL((u) => u.pathname === '/anmelden/');
         assert.deepEqual(sent(mock, 'abmelden'), [{ ueberall: false }]);
@@ -394,6 +396,10 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           await inspect(page, label + ' failed');
           await picture(page, `${width}-${mode}-herkunft-gescheitert`);
           await v.go('/sternwarte/sicherheit/');
+          await ready(page);
+          // from GitHub: searched nowhere; from the PC: searched there
+          assert.equal(await page.textContent('.onpc'), 'Schlüssel im Code: nicht geprüft, die Dateien kommen von GitHub.');
+          await v.go('/zeitwerk/sicherheit/');
           await ready(page);
           assert.equal(await page.textContent('.onpc'), 'Schlüssel im Code: wird am PC geprüft.');
           assert.doesNotMatch(await page.textContent('main'), /kein Schlüssel|gefunden wurde keiner|vollständig geprüft/);

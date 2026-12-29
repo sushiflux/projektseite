@@ -8,6 +8,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, open, readFile, readdir, rename, rm, rmdir, stat, statfs, unlink, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { GRENZEN, ordnerErlaubt, slug, TEILE } from './erlaubt.mjs';
+import { Quellenfehler } from './fehler.mjs';
 import { kennung } from './nachricht.mjs';
 
 const MINUTE = 60_000;
@@ -15,8 +16,6 @@ export const STILLE = 15 * MINUTE; // so long the PC may be silent before a newe
 const RESERVE = 100 * 1024 * 1024; // free space that is never used up
 const VERFALL = 7 * 24 * 60 * MINUTE; // received pieces nobody asked for any more
 
-/** An error the other side can do something about; its text is meant for the owner and names no file. */
-export class Quellenfehler extends Error { constructor(art, text) { super(text ?? art); this.art = art; } }
 const voll = () => new Quellenfehler('voll', 'Auf dem Server ist zu wenig Speicher frei. Der letzte Stand bleibt sichtbar.');
 
 const gitSumme = (groesse) => createHash('sha1').update('blob ' + groesse + '\0');
@@ -280,7 +279,7 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
         const alt = Object.keys(stand.projekte).find((o) => o !== m.ordner && !namen.has(o) && stand.projekte[o].pc && !stand.projekte[m.ordner]
           && (m.repo ? stand.projekte[o].pc.repo === m.repo && stand.projekte[o].pc.konto === m.konto : m.klein !== kennung([]) && stand.projekte[o].da?.teile.klein === m.klein));
         // GitHub was here first, under the name of the repository or the same address in other letters
-        const vonGithub = Object.keys(stand.projekte).find((o) => { const q = stand.projekte[o]; return o !== m.ordner && !namen.has(o) && !q.pc && q.github && (slug(o) === slug(m.ordner) || (!q.github.fest && m.repo && q.github.repo.toLowerCase() === m.repo.toLowerCase() && q.github.konto === m.konto)); });
+        const vonGithub = Object.keys(stand.projekte).find((o) => { const q = stand.projekte[o]; return o !== m.ordner && !namen.has(o) && !q.pc && q.github && (slug(o) === slug(m.ordner) || (m.repo && q.github.repo.toLowerCase() === m.repo.toLowerCase() && q.github.konto === m.konto)); });
         if (alt) await umbenennen(alt, m.ordner);
         else if (vonGithub && !stand.projekte[m.ordner]) await umbenennen(vonGithub, m.ordner);
       }
@@ -346,11 +345,11 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
   });
 
   // ---------- from GitHub ----------
-  /** Folder of a repository: the one set for it, else the one the PC uses for the same repository, else its own name. */
-  function ordnerFuer({ repo, ordner }, konto) {
-    const alle = Object.keys(stand.projekte), fest = !!ordner && ordner !== repo;
-    const amPc = fest ? null : alle.find((o) => { const p = stand.projekte[o].pc; return p && !p.weg && p.repo?.toLowerCase() === repo.toLowerCase() && p.konto === konto.toLowerCase(); });
-    const wunsch = fest ? ordner : amPc ?? repo;
+  /** Folder of a repository: the one the PC uses for the same repository, else its own name. */
+  function ordnerFuer({ repo }, konto) {
+    const alle = Object.keys(stand.projekte);
+    const amPc = alle.find((o) => { const p = stand.projekte[o].pc; return p && !p.weg && p.repo?.toLowerCase() === repo.toLowerCase() && p.konto === konto.toLowerCase(); });
+    const wunsch = amPc ?? repo;
     // the same address in other letters is the same project
     return alle.find((o) => slug(o) === slug(wunsch) && (!stand.projekte[o].github || stand.projekte[o].github.repo === repo)) ?? wunsch;
   }
@@ -363,7 +362,7 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
     }
     if (!frei(ordner)) return { ordner, laden: false, doppelt: true };
     const p = (stand.projekte[ordner] ??= {});
-    p.github = { ...p.github, fehler: null, ...neues, repo: wahl.repo, konto: konto.toLowerCase(), fest: !!wahl.ordner && wahl.ordner !== wahl.repo };
+    p.github = { ...p.github, fehler: null, ...neues, repo: wahl.repo, konto: konto.toLowerCase() };
     await merken();
     await herkunft();
     return { ordner, laden: !neues.fehler && wer(p) === 'github' };
@@ -382,7 +381,7 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
     return true;
   });
 
-  /** Projects taken out of the settings, which the PC does not have either. */
+  /** Repositories no longer chosen: their projects go, unless the PC has them too. */
   const githubNur = (repos) => allein(async () => {
     for (const [ordner, p] of Object.entries(stand.projekte)) if (p.github && !repos.has(p.github.repo)) {
       delete p.github;

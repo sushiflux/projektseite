@@ -21,7 +21,6 @@
     moon: svg('<path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/>'),
     folder: svg('<path d="M5 5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'),
     warn: svg('<path d="M12 4l9 16H3z"/><path d="M12 10v4"/><path d="M12 17h.01" stroke-width="2.6"/>'),
-    image: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 5 5 3-3 5 5"/><path d="M15 9h.01" stroke-width="2.6"/>'),
     x: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     urgent: svg('<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 7.5v5.5"/><path d="M12 16.500h.01" stroke-width="2.8"/>'),
     home: svg('<path d="M3 11.5L12 4l9 7.500"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/>'),
@@ -36,6 +35,7 @@
     caret: svg('<path d="M6 9l6 6 6-6"/>'),
     user: svg('<circle cx="12" cy="8" r="4"/><path d="M5 20.500c0-4 3-6.500 7-6.500s7 2.500 7 6.500"/>'),
     out: svg('<path d="M13.500 8V4.500H5v15h8.500V16"/><path d="M10 12h11M17.500 8.500L21 12l-3.500 3.500"/>'),
+    gear: svg('<path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.5 1.1c1.6-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1.1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.5c.9 1.6-.8 3.3-2.4 2.4a1.7 1.7 0 0 0-2.5 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1.1c-1.6.9-3.3-.8-2.4-2.4a1.7 1.7 0 0 0-1.1-2.5c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4 1 .6 2.3.1 2.5-1.1z" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3"/>'),
     up: svg('<path d="M12 19V5M6.5 10.500L12 5l5.5 5.500"/>'),
     down: svg('<path d="M12 5v14M6.5 13.500L12 19l5.5-5.500"/>'),
   };
@@ -82,7 +82,6 @@
   const count = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   const norm = (s) => safeDecode(s).normalize('NFC').toLowerCase();
-  const sameOriginPath = (s) => typeof s === 'string' && s.startsWith('/') && !s.startsWith('//') && !s.startsWith('/\\');
   const pad2 = (n) => String(n).padStart(2, '0');
   const clock = (d) => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 
@@ -92,7 +91,8 @@
     const parts = location.pathname.split('/').filter(Boolean);
     if (!parts.length) return { view: 'overview' };
     if (parts[0].startsWith('_') || parts[0].startsWith('.')) return { view: 'notfound' };
-    // the page across all projects goes before a project folder of the same name
+    // the settings and the page across all projects go before a project folder of the same name
+    if (parts.length === 1 && norm(parts[0]) === 'einstellungen') return { view: 'settings' };
     if (parts.length === 1) return norm(parts[0]) === 'sicherheit' ? { view: 'allsec' } : { view: 'project', slug: norm(parts[0]) };
     if (parts.length === 2 && parts[1] === 'changelog') return { view: 'changelog', slug: norm(parts[0]) };
     if (parts.length === 2 && parts[1] === 'sicherheit') return { view: 'security', slug: norm(parts[0]) };
@@ -130,14 +130,15 @@
     if (res.status === 401) location.assign('/anmelden/?zurueck=' + encodeURIComponent(location.pathname + location.search));
     let json = null;
     try { json = JSON.parse(text); } catch (e) { json = null; }
-    if (!res.ok) throw new Failure(json && json.fehler === 'ordner' ? 'ordner' : 'http', url, res.status, json ? str(json.text) : '');
+    const kind = json && json.fehler === 'ordner' ? 'ordner' : json && json.fehler === 'ordner_fehlt' ? 'gone' : 'http';
+    if (!res.ok) throw new Failure(kind, url, res.status, json ? str(json.text) : '');
     if (!json || typeof json !== 'object') throw new Failure('format', url, res.status, 'Die Antwort ist kein JSON.');
     return { json, text };
   }
 
   let busy = false, again = false, timer = 0;
   async function refresh() {
-    if (PAGE !== 'shell' || route().view === 'notfound') return;
+    if (PAGE !== 'shell' || ['notfound', 'settings'].includes(route().view)) return;
     if (busy) { again = true; return; }
     busy = true;
     try {
@@ -159,10 +160,12 @@
           data.logText = '';
         }
       }
-      if (at.view === 'roadmap') {
+      if (at.view === 'roadmap' || at.view === 'project') {
         const p = findProject(at.slug);
         if (p && p.roadmap) {
           const url = '/_api/roadmap/' + p.pfad;
+          // the page of a project is complete without its list, so it does not wait for it
+          if (at.view === 'project' && data.roadFor !== p.pfad) render();
           const road = await getJson(url);
           if (!Array.isArray(road.json.punkte)) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „punkte“.');
           data.road = road.json;
@@ -180,9 +183,12 @@
       ui.staleClosed = false;
     } catch (e) {
       const failure = e instanceof Failure ? e : new Failure('format', '', 0, str(e && e.message));
-      // keep what is already on the screen; only a first load turns into a state of its own
-      if (hasContent()) data.stale = failure;
-      else data.failure = failure;
+      // keep what is already on the screen; only a first load turns into a state of its own, and so does a folder that is gone
+      if (hasContent() && failure.kind !== 'gone') data.stale = failure;
+      else {
+        data.failure = failure;
+        data.stale = null;
+      }
     } finally {
       busy = false;
     }
@@ -487,7 +493,7 @@
 
   // ---------- shared pieces ----------
   const toolButton = (name, label, act, extra) => el('button', { c: 'ico', k: act, a: Object.assign({ type: 'button', 'aria-label': label, title: label, 'data-act': act }, extra) }, [icon(name)]);
-  const toolLink = (name, label, href, current) => el('a', { c: 'ico', k: href, a: { href, 'aria-label': label, title: label, 'aria-current': current ? 'page' : null } }, [icon(name)]);
+  const toolLink = (name, label, href, current) => el('a', { c: 'ico ' + name, k: href, a: { href, 'aria-label': label, title: label, 'aria-current': current ? 'page' : null } }, [icon(name)]);
 
   /** The way to the overview, the same button on every page. On the overview it marks the current page. */
   const HOME = 'Alle Projekte';
@@ -517,6 +523,7 @@
         chk || null,
         el('div', { c: 'tools', k: 'tools' }, [
           account.on ? accountGroup() : null,
+          toolLink('gear', 'Einstellungen', '/einstellungen/', route().view === 'settings'),
           toolLink('info', 'Über Projektseite', '/_seite/ueber.html', route().view === 'ueber'),
           toolButton(dark ? 'sun' : 'moon', dark ? 'Helle Ansicht' : 'Dunkle Ansicht', 'theme'),
         ])]),
@@ -574,11 +581,14 @@
     return el('section', { c: 'surface state problem', k: 'problem', a: { role: 'alert', lang: en ? 'en' : null } }, [
       icon('warn', 'mood'),
       el('h2', { t: p.head }), p.text ? el('p', { t: p.text }) : null, details,
-      el('div', { c: 'acts' }, [copy, reload])]);
+      el('div', { c: 'acts' }, [copy, p.link ? el('a', { c: 'btn pri', k: 'go', t: p.link[0], a: { href: p.link[1] } }) : reload])]);
   }
 
   function describe(f) {
     const tech = 'Anfrage: ' + f.url + (f.status ? '\nStatus: ' + f.status : '') + (f.detail ? '\nMeldung: ' + f.detail : '');
+    if (f.kind === 'gone') {
+      return { id: 'gone', head: 'Dein Projekte-Ordner fehlt', text: f.detail, detail: tech, link: ['Einstellungen öffnen', '/einstellungen/'] };
+    }
     if (f.kind === 'ordner') {
       return {
         id: 'ordner', head: 'Der Projektordner konnte nicht gelesen werden (Fehler ' + f.status + ')',
@@ -613,7 +623,7 @@
   function paintNotice() {
     let box = doc.getElementById('stale');
     const at = route().view;
-    const n = data.signOut || (PAGE !== 'shell' ? staleNotice() : sec.actionNotice() || staleNotice()
+    const n = data.signOut || (PAGE !== 'shell' ? staleNotice() : at === 'settings' ? settings.notice() : sec.actionNotice() || staleNotice()
       // the security pages say it in their own place
       || (data.failure || data.stale || at === 'security' || at === 'allsec' || at === 'notfound' ? null : sec.loadNotice()));
     if (!n) { if (box) box.remove(); return; }
@@ -652,7 +662,7 @@
   }
 
   // ---------- overview ----------
-  const LABEL = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap' };
+  const LABEL = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
   const NONE = { mockups: 'Keine Mockups', changelog: 'Kein Changelog', roadmap: 'Keine Roadmap' };
   const exists = (kind, p) => (kind === 'changelog' ? !!(p.changelog || p.liste) : !!p[kind]);
   /** Number parts, the short note beside the label and whether something waits for the user. */
@@ -714,64 +724,127 @@
     if (view === 'overview') return ov.skeleton();
     const block = () => el('div', { c: 'area ph-block' }, [ph('line w50'), ph('line w70'), ph('line w30')]);
     if (view === 'changelog') return [el('div', { c: 'rsplit skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block()])];
-    return [el('div', { c: 'trio skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block(), block()])];
+    return [el('div', { c: 'quad skel', k: 'skel', a: { 'aria-hidden': 'true' } }, [block(), block(), block(), block()])];
   }
 
-  // ---------- one project ----------
+  // ---------- one project: four equal tiles ----------
   const enter = () => (ui.entered ? '' : ' enter');
   const lead = (big, small) => el('p', { c: 'lead', k: 'lead' }, [el('b', { t: big }), small ? el('small', { t: small }) : null]);
   const hint = (text) => el('p', { c: 'hint', k: 'hint', t: text });
-  const area = (kind, p, content) => el('a', { c: 'area area-' + kind + enter(), k: kind, a: { href: hrefOf(p) + kind + '/' } },
-    [el('h2', {}, [LABEL[kind], icon('go')]), ...content]);
-  const absent = (kind, text) => el('section', { c: 'area area-' + kind + ' absent' + enter(), k: 'absent-' + kind }, [el('h2', { t: LABEL[kind] }), lead('–', NONE[kind]), hint(text)]);
+  const tline = (text, cls, key) => el('p', { c: 'tline' + (cls ? ' ' + cls : ''), k: key || 'tline', t: text });
+  /** The name of a tile. Its link covers the whole tile, only the lists and their entries lie above it. */
+  const goLink = (kind, p, spoken) => el('a', { c: 'go', k: 'go', a: { href: hrefOf(p) + kind + '/', 'aria-label': spoken || null } }, [LABEL[kind], icon('go')]);
+  const action = (text, pri) => el('span', { c: 'act' + (pri ? ' pri' : ''), k: 'act', t: text, a: { 'aria-hidden': 'true' } });
+  /** One of the four tiles. Without "go" there is no page to lead to. */
+  function tile(kind, { go, note, noteClass, act, cls, kids }) {
+    return el('section', { c: 'area tile4 area-' + kind + (cls || '') + enter(), k: kind }, [
+      el('div', { c: 'thead', k: 'thead' }, [el('h2', { k: 'h' }, [go || LABEL[kind]]), el('small', { c: noteClass || '', k: 'note', t: note || '' }), act || null]),
+      ...kids]);
+  }
+  const absent = (kind, text) => tile(kind, { cls: ' absent', kids: [lead('–', NONE[kind]), hint(text)] });
   const noChangelog = () => absent('changelog', 'Er erscheint von selbst, sobald eine Datei CHANGELOG.md im Projektordner liegt.');
-  const noMockups = () => absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
-  const noRoadmap = () => absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
 
-  function shot(p) {
-    const pic = p.mockups && p.mockups.bild;
-    const imgs = pic ? [['l', pic.hell], ['d', pic.dunkel || pic.hell]].filter(([, src]) => sameOriginPath(src))
-      .map(([cls, src]) => el('img', { c: cls, k: cls + src, a: { src, alt: '' } })) : [];
-    if (!imgs.length) return null;
-    return el('span', { c: 'shot', k: 'shot' }, [el('span', { c: 'none' }, [icon('image'), 'Kein Bild vorhanden']), ...imgs]);
+  /** A list inside a tile. It scrolls there; on a narrow screen it grows instead, and a long one ends in a link. */
+  function scrolling(label, content, more) {
+    return el('div', { c: 'tbox', k: 'tbox' }, [
+      el('div', { c: 'tscroll scroll', k: 'tscroll', a: { tabindex: '0', role: 'region', 'aria-label': label } }, [content]),
+      more || null]);
+  }
+  function entries(label, items, limit, href) {
+    items.forEach((li, i) => { if (i >= limit) li.classList.add('extra'); });
+    return scrolling(label, el('ul', { c: 'tlist' }, items),
+      items.length > limit ? el('a', { c: 'alle', k: 'alle', a: { href } }, [el('span', { t: 'Alle ' + items.length + ' anzeigen' }), icon('go')]) : null);
+  }
+  const stateChip = (s, word) => el('span', { c: 'is' }, [el('i', { c: 'chip s-' + s, a: { 'aria-hidden': 'true' } }), el('span', { t: word })]);
+
+  // ---- security: the numbers, then what is most urgent to do
+  const DUE = { dringend: 'dringend', luecke: 'Lücke', ende: 'Support endet' };
+  function securityTile(p) {
+    const s = sec.tile(p);
+    if (s.kind === 'none') {
+      return tile('sicherheit', { cls: ' absent', kids: [lead('–', 'Nichts zu prüfen'), hint('In diesem Projekt gibt es keine Paketliste und kein Container-Image.')] });
+    }
+    const items = s.items.map((x) => el('li', { k: x.key }, [el('div', { c: 'ti' }, [
+      el('span', { c: 'is g-' + x.group }, [sec.icon(x.group), el('span', { t: DUE[x.group] })]),
+      el('span', { c: 'tx' }, [el('b', { t: x.name }), el('span', { t: x.todo })])])]));
+    return tile('sicherheit', {
+      go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '', act: action('Öffnen', !!s.urgent),
+      kids: [num.plate('sicherheit', p, sec.row(p)), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
+        items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/') : null],
+    });
+  }
+
+  // ---- mockups: the numbers, then the titles of the open ones and of those in the works
+  const MOCK_STATE = { offen: ['o', 'offen'], bau: ['b', 'in Arbeit'] };
+  function mockupsTile(p) {
+    if (!p.mockups) return absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
+    const z = mockupNumbers(p), waits = !!(z && z.open > 0);
+    const head = { go: goLink('mockups', p), note: z ? z.all + ' gesamt' : '', act: action('Öffnen', waits) };
+    if (!z) return tile('mockups', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.')] }));
+    const items = list(p.mockups.zahlen.punkte).filter((x) => x && MOCK_STATE[x.stand]).map((x, i) => {
+      const [s, word] = MOCK_STATE[x.stand], topic = str(x.thema);
+      return el('li', { k: i + ' ' + topic }, [el('a', { c: 'ti', a: { href: hrefOf(p) + 'mockups/' + (topic ? '#' + encodeURIComponent(topic) : '') } }, [
+        stateChip(s, word), el('span', { c: 'tx' }, [el('span', { t: str(x.name) || topic })]), Number(x.nr) ? el('small', { t: 'Mockup ' + Number(x.nr) }) : null])]);
+    });
+    const idle = !waits && z.building === 0 && !items.length;
+    return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p),
+      idle ? tline('Nichts ist offen oder in Arbeit.') : tline(waits ? count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich.' : 'Keins wartet auf dich.', waits ? 'waits' : ''),
+      items.length ? entries('Offene Mockups und Mockups in Arbeit', items, 5, hrefOf(p) + 'mockups/') : null] }));
+  }
+
+  // ---- changelog: the numbers, then the latest entry
+  function changelogTile(p) {
+    const open = !!p.liste && !atPc(p);
+    if (atPc(p) && !p.changelog) return tile('changelog', { cls: ' absent', kids: [num.plate('changelog', p), lead('Noch keine Version', AT_PC)] });
+    if (!p.changelog && !p.liste) return noChangelog();
+    const newest = newestOf(p);
+    const lines = newest ? list(newest.zeilen).slice(0, 3) : [];
+    return tile('changelog', {
+      go: goLink('changelog', p),
+      // both labels keep their room, so the button never changes its size
+      act: el('span', { c: 'act swap' + (open ? ' done pri' : ''), k: 'act', a: { 'aria-hidden': 'true' } }, [el('span', { c: 'l1', t: 'Lesen' }), el('span', { c: 'l2', t: 'Liste prüfen' })]),
+      note: open ? 'wartet auf dich' : '', noteClass: 'waits',
+      kids: [num.plate('changelog', p),
+        newest ? lead(versionName(newest.v), channelName(newest.kanal) + (newest.datum ? ' · ' + niceDate(newest.datum) : '')) : lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.'),
+        atPc(p) ? el('p', { c: 'atpc', k: 'atpc', t: 'Eine Liste ' + AT_PC + '.' }) : null,
+        lines.length ? scrolling('Letzter Eintrag im Changelog', el('ul', { c: 'peek', k: 'peek' }, lines.map((s) => el('li', { t: plain(calm(s)) }))))
+          : newest ? hint('Im Changelog steht noch kein Eintrag.') : null],
+    });
+  }
+
+  // ---- roadmap: the numbers, then what is not finished, the steps in the works first
+  function roadmapTile(p) {
+    if (!p.roadmap) return absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
+    const z = p.roadmap.zahlen, head = { go: goLink('roadmap', p), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', act: action('Öffnen', false) };
+    if (!z) return tile('roadmap', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.')] }));
+    let body;
+    if (!data.road || data.roadFor !== p.pfad) body = tline(data.stale ? 'Die Punkte konnten nicht geladen werden.' : 'Die Punkte werden gelesen.');
+    else {
+      const all = points();
+      const items = [...all.filter((x) => x.stand === 'arbeit'), ...all.filter((x) => x.stand === 'offen')].map((x, i) => {
+        const busy = x.stand === 'arbeit';
+        return el('li', { k: i + ' ' + str(x.nummer), c: busy ? 'busy' : '' }, [el('div', { c: 'ti' }, [
+          stateChip(busy ? 'b' : 'o', busy ? 'in Arbeit' : 'offen'), el('span', { c: 'tx num' }, [el('b', { t: str(x.nummer) }), el('span', { t: str(x.titel) })])])]);
+      });
+      body = items.length ? entries('Offene Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/') : tline('Nichts ist offen oder in Arbeit.');
+    }
+    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), body] }));
   }
 
   function project(p) {
-    const open = !!p.liste && !atPc(p);
-    let mocks, log, road;
-    if (p.mockups) {
-      const z = mockupNumbers(p), waits = !!(z && z.open > 0);
-      mocks = area('mockups', p, [
-        z ? lead(z.all + ' gesamt', !waits ? 'Keins wartet auf dich.' : count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich') : lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.'),
-        z ? numbers(mockupParts(z)) : null,
-        shot(p), el('span', { c: 'act' + (waits ? ' pri' : ''), k: 'act', t: 'Öffnen' })]);
-    } else mocks = noMockups();
-    if (atPc(p) && !p.changelog) {
-      log = el('section', { c: 'area area-changelog absent' + enter(), k: 'atpc' }, [el('h2', { t: LABEL.changelog }), lead('Noch keine Version', AT_PC), numbers(logParts(p))]);
-    } else if (p.changelog || p.liste) {
-      const newest = newestOf(p);
-      const lines = newest ? list(newest.zeilen).slice(0, 3) : [];
-      log = area('changelog', p, [
-        newest ? lead(versionName(newest.v), channelName(newest.kanal) + (newest.datum ? ' · ' + niceDate(newest.datum) : '')) : lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.'),
-        numbers(logParts(p)),
-        atPc(p) ? el('p', { c: 'atpc', k: 'atpc', t: 'Eine Liste ' + AT_PC + '.' }) : null,
-        lines.length ? el('ul', { c: 'peek', k: 'peek' }, lines.map((s) => el('li', { t: plain(calm(s)) })))
-          : newest ? hint('Im Changelog steht noch kein Eintrag.') : null,
-        // both labels keep their room, so the button never changes its size
-        el('span', { c: 'act swap' + (open ? ' done pri' : ''), k: 'act' }, [
-          el('span', { c: 'l1', t: 'Lesen', a: { 'aria-hidden': String(open) } }), el('span', { c: 'l2', t: 'Liste prüfen', a: { 'aria-hidden': String(!open) } })]),
-      ]);
-    } else log = noChangelog();
-    if (p.roadmap) {
-      const z = p.roadmap.zahlen;
-      road = area('roadmap', p, [
-        z ? lead((Number(z.alle) || 0) + ' gesamt', 'So viele Schritte hat die Roadmap.') : lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.'),
-        z ? numbers(roadParts(z)) : null,
-        el('span', { c: 'act', k: 'act', t: 'Öffnen' })]);
-    } else road = noRoadmap();
-    // what is at risk stands above the three areas
-    return [originLine(p), sec.card(p), el('div', { c: 'trio', k: 'trio' }, [mocks, log, road])].filter(Boolean);
+    return [originLine(p), el('div', { c: 'quad', k: 'quad' }, [securityTile(p), mockupsTile(p), changelogTile(p), roadmapTile(p)])].filter(Boolean);
   }
+
+  /** The soft edge of a list in a tile shows that there is more above or below. */
+  function fades() {
+    for (const sc of main.querySelectorAll('.tscroll')) {
+      const box = sc.parentElement, scrolls = getComputedStyle(sc).overflowY !== 'visible';
+      sc.setAttribute('tabindex', scrolls && sc.scrollHeight > sc.clientHeight + 1 ? '0' : '-1');
+      box.classList.toggle('more-up', scrolls && sc.scrollTop > 1);
+      box.classList.toggle('more-down', scrolls && sc.scrollHeight - sc.clientHeight - sc.scrollTop > 1);
+    }
+  }
+  main.addEventListener('scroll', fades, true);
 
   // ---------- the roadmap of a project: open first, then in progress, then done ----------
   const ROAD = [['offen', 'Offen', 'offen', 'o', 'Nichts ist offen.'], ['arbeit', 'In Arbeit', 'in Arbeit', 'b', 'Gerade ist nichts in Arbeit.'],
@@ -927,6 +1000,14 @@
 
   function draw() {
     const at = route();
+    // the settings page keeps its own content up to date; only the frame is painted here
+    if (at.view === 'settings') {
+      paintNotice();
+      paintFrame([['Projekte', '/'], ['Einstellungen', location.pathname]]);
+      settings.mount(main);
+      bars.place();
+      return;
+    }
     // the choice of the overview completes the address before it is read
     if (at.view === 'overview' && ov) ov.state();
     const signature = [location.pathname, location.search, data.projectsText, data.logText, data.roadText, pictureCount,
@@ -1043,7 +1124,8 @@
   function fit() {
     fitWait();
     fitTiles();
-    if (PAGE === 'shell') sec.fit(main, narrow());
+    if (sec) sec.fit(main, narrow());
+    fades();
     bars.place();
   }
   /** Another width, or the font has arrived for the first time: measure anew. */
@@ -1234,9 +1316,11 @@
       else if (act === 'dismiss') {
         if (button.dataset.id === 'signout') data.signOut = null;
         else if (button.dataset.id === 'stale') ui.staleClosed = true;
+        else if (settings) settings.dismiss(button.dataset.id);
         else sec.dismiss(button.dataset.id);
         paintNotice();
-      } else if (act === 'check') sec.check();
+      } else if (act.startsWith('set-')) settings.act(act, button);
+      else if (act === 'check') sec.check();
       else if (act === 'signout') signOut();
       else if (act === 'group') showGroup(button.dataset.group, button.getAttribute('aria-expanded') !== 'true');
       else if (act === 'jump') {
@@ -1258,6 +1342,12 @@
       push(link);
       return;
     }
+    // free room inside a list of a tile leads to the page of the tile, like the rest of it
+    const free = e.target.closest('.tile4 .tbox');
+    if (free && !e.target.closest('a, button, summary') && !String(getSelection())) {
+      const go = free.closest('.tile4').querySelector('a.go');
+      if (go) go.click();
+    }
     if (ui.popOpen && !e.target.closest('.wait')) setPop(false);
   });
   doc.addEventListener('keydown', (e) => {
@@ -1270,9 +1360,6 @@
   });
   // "toggle" does not bubble
   doc.addEventListener('toggle', (e) => { const id = e.target.dataset && e.target.dataset.open; if (id) ui.open[id] = e.target.open; bars.place(); }, true);
-  // a picture that cannot be loaded gives its place back to "Kein Bild vorhanden"
-  doc.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('broken'); }, true);
-
   addEventListener('popstate', () => { ui.shown = null; if (ov) ov.forget(); render(); restoreScroll(); refresh(); });
   addEventListener('pagehide', keepScroll);
   addEventListener('pageshow', (e) => { if (e.persisted) { setTheme(cookieMode()); refresh(); schedule(); if (sec) sec.refresh().then(sec.schedule); } });
@@ -1280,6 +1367,7 @@
   // whole page changes the window for a moment
   let sizeTimer = 0;
   addEventListener('resize', () => {
+    fades();
     bars.place();
     clearTimeout(sizeTimer);
     sizeTimer = setTimeout(() => {
@@ -1297,6 +1385,7 @@
       refresh();
       if (sec) sec.refresh();
     }
+    if (settings) settings.visible();
     schedule();
     if (sec) sec.schedule();
   });
@@ -1333,14 +1422,25 @@
   }
 
   // ---------- start ----------
+  // the settings page has its own requests; nothing of the other views is asked for there
+  const settingsView = PAGE === 'shell' && route().view === 'settings';
+  const projectViews = PAGE === 'shell' && !settingsView;
   // security has its own request and its own rhythm
-  const sec = PAGE === 'shell' ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
+  const sec = projectViews ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
   // the bar parts of one area, as the other displays of the numbers need them
   const partsOf = (kind, p) => facts(kind, p).parts;
-  const num = PAGE === 'shell' ? window.ProjektZahlen({ el, icon, str, sec, partsOf }) : null;
-  const ov = PAGE === 'shell' ? window.ProjektUebersicht({ el, icon, str, sec, num, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
+  const num = projectViews ? window.ProjektZahlen({ el, icon, str, sec, partsOf }) : null;
+  const ov = projectViews ? window.ProjektUebersicht({ el, icon, str, sec, num, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
+  const settings = settingsView ? window.ProjektEinstellungen({
+    el, fixed, svg, icon, str, list, count, since, children, ui, problem, paintNotice, needVersion, clock,
+    version: () => version, bars: () => bars.place(),
+    // a server answers these pages only to someone signed in
+    signedIn: () => { if (!account.on) { setAccount(true); render(); } },
+  }) : null;
   render();
-  if (PAGE === 'shell') {
+  if (settings) {
+    settings.start();
+  } else if (PAGE === 'shell') {
     refresh().then(schedule);
     sec.start();
   } else {

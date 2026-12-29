@@ -175,7 +175,8 @@ async function bibliotheken(p, d, dringlich) {
 /** Passwords and keys. When this fails the last result stays, and the failure is said. */
 async function geheimes(p, d, { quelle, alt }) {
   // switched off: the result says nothing about keys, the page then tells that they are searched on the PC
-  if (!d.geheimnisse) return null;
+  // and a project fetched from GitHub comes without its code, so there is nothing to search
+  if (!d.geheimnisse || quelle.ohneQuellcode?.(p.ordner)) return null;
   try {
     const g = await d.geheimnisse.pruefe(quelle, p.ordner);
     if (g.stand === 'ok') p.hinweise.push('Passwörter und Schlüssel: Gesucht wird in den Dateien, die Git kennt, nicht in ihrer Vergangenheit.');

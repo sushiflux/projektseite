@@ -25,7 +25,7 @@ test('Übersicht: nur Ordner mit Mockups oder Changelog, sortiert, Adressen nach
 
 test('Übersicht: Zahlen, Bild und neueste Version', async () => {
   const [alpha, beta, defekt] = JSON.parse((await get('/_api/projekte')).text).projekte;
-  assert.deepEqual(alpha.mockups, { zahlen: { alle: 3, offen: 1, bau: 1, fertig: 1, namen: ['Eins'] }, bild: { hell: '/alpha/mockups/bilder/hell.png', dunkel: '/alpha/mockups/bilder/hell.png', titel: 'Eins' } });
+  assert.deepEqual(alpha.mockups, { zahlen: { alle: 3, offen: 1, bau: 1, fertig: 1, namen: ['Eins'], punkte: [{ nr: 1, thema: 'eins', name: 'Eins', stand: 'offen' }, { nr: 2, thema: 'zwei', name: 'Zwei', stand: 'bau' }] }, bild: { hell: '/alpha/mockups/bilder/hell.png', dunkel: '/alpha/mockups/bilder/hell.png', titel: 'Eins' } });
   assert.deepEqual(alpha.changelog, { neueste: { v: 'v2026.1.3', kanal: 'nightly', datum: '2026-01-03', zeilen: ['Zeile <script>alert(1)</script>'] },
     davor: [{ v: 'v2026.1.2', kanal: 'release', datum: '' }], versionen: 2, kanaele: ['release', 'nightly'] });
   assert.equal(alpha.liste, null);

@@ -3,7 +3,7 @@
 // The key comes from verbinden.mjs.
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { setTimeout as warte } from 'node:timers/promises';
 import auslesen from '../../server/njs/auslesen.js';
 import { slug } from '../../zentrale/src/quellen/erlaubt.mjs';
@@ -15,12 +15,22 @@ const SEKUNDE = 1000, MINUTE = 60 * SEKUNDE;
 // A project whose mockup page has just been written is looked at at once, the others wait for the slow pass
 export const ZEITEN = { takt: 15 * SEKUNDE, mockups: 5 * MINUTE, pakete: 10 * MINUTE };
 
-export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, melde = () => {}, jetzt = Date.now, zeiten = ZEITEN, last, listenHost = 'host.docker.internal', lebt = null }) {
+export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, melde = () => {}, jetzt = Date.now, zeiten = ZEITEN, last, listenHost = 'host.docker.internal', lebt = null, seite = null }) {
   const lies = leser({ wurzel, last, jetzt }), s = sender({ adresse, schluessel, jetzt });
   const projekte = new Map(); // folder -> { klein, mockups: null | { dateien, kennung }, pakete: null | [path], paketeZeit, heiss, eilig, ab }
   let beendet = false, zuletzt = '', gesendet = 0, doppelteGemeldet = 0;
   const einmal = (text) => { if (text !== zuletzt) { zuletzt = text; melde(text); } };
   const abbruch = new AbortController(), pause = (ms) => warte(ms, null, { signal: abbruch.signal }).catch(() => {});
+
+  // ---------- for the settings page: when the server last answered and what is wrong, nothing else ----------
+  let kontakt = null, geschriebenUm = 0, fehlerJetzt = null;
+  async function zeige(fehler) {
+    if (fehler === null) kontakt = jetzt();
+    if (!seite || (fehler === fehlerJetzt && jetzt() - geschriebenUm < MINUTE)) return;
+    fehlerJetzt = fehler; geschriebenUm = jetzt();
+    try { await writeFile(seite + '.neu', JSON.stringify({ kontakt, fehler })); await rename(seite + '.neu', seite); } catch { /* the page then shows an older time */ }
+  }
+  const altenLesen = async () => { if (seite) try { const k = JSON.parse(await readFile(seite, 'utf8')).kontakt; if (Number.isSafeInteger(k)) kontakt = k; } catch { /* the first run */ } };
 
   // ---------- checksums from the last time, so that a restart does not read everything again ----------
   const datei = (projekt) => join(zustand, createHash('sha256').update(projekt).digest('hex').slice(0, 32) + '.json');
@@ -32,6 +42,7 @@ export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, m
   }
   async function erinnern() {
     await mkdir(zustand, { recursive: true });
+    if (seite) await mkdir(dirname(seite), { recursive: true });
     for (const n of await readdir(zustand)) if (/^[0-9a-f]{32}\.json$/.test(n)) {
       try {
         const j = JSON.parse(await readFile(join(zustand, n), 'utf8'));
@@ -75,6 +86,7 @@ export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, m
     }
     const r = await s.sende('stand', { projekte: meldung });
     if (lebt) await writeFile(lebt, '').catch(() => {});
+    await zeige(null);
     if (r.doppelte.length !== doppelteGemeldet) { doppelteGemeldet = r.doppelte.length; if (doppelteGemeldet) melde(doppelteGemeldet + ' Projekte haben dieselbe Adresse wie ein anderes und werden nicht gezeigt.'); }
     for (const [o, teil] of r.braucht) if (teil === 'klein') await sendeTeil(o, 'klein');
     return r.braucht.filter(([, teil]) => teil === 'mockups').map(([o]) => o);
@@ -138,6 +150,7 @@ export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, m
 
   async function laufe() {
     await erinnern();
+    await altenLesen();
     let fehlversuche = 0;
     const nebenher = langsam();
     while (!beendet) {
@@ -152,6 +165,7 @@ export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, m
         if (f instanceof Unlesbar) { if (fehlversuche > 2) einmal('Der Projektordner ist gerade nicht lesbar (' + f.message + '). Ich versuche es weiter.'); }
         else if (f instanceof Sendefehler) { if (f.art !== 'beschaeftigt' || fehlversuche > 4) einmal(f.message + ' Ich versuche es weiter.'); }
         else einmal('Der Abgleich ist gestolpert (' + (f.code ?? f.name) + '). Ich versuche es weiter.');
+        if (fehlversuche > 2) await zeige(f instanceof Sendefehler ? f.message : 'Der Projektordner ist gerade nicht lesbar.');
       }
       await pause(Math.max(200, naechste - jetzt()));
     }
@@ -167,7 +181,7 @@ if (direkt) {
   let schluessel;
   try { schluessel = schluesselLesen(await readFile(env.ABGLEICH_SCHLUESSEL_FILE || '/run/secrets/abgleich', 'utf8')); } catch (f) { beende(f.code ? 'Die Schlüsseldatei ist nicht lesbar (' + f.code + '). Bitte neu verbinden: projektseite.ps1 verbinden' : f.message); }
   let a;
-  try { a = abgleich({ wurzel: env.ABGLEICH_PROJEKTE || '/projekte', offeneListen: env.ABGLEICH_LISTEN || '/listen', zustand: env.ABGLEICH_ZUSTAND || '/home/node/zustand', adresse: env.ABGLEICH_ADRESSE, schluessel, melde, lebt: '/tmp/lebt' }); } catch (f) { beende(f.message); }
+  try { a = abgleich({ wurzel: env.ABGLEICH_PROJEKTE || '/projekte', offeneListen: env.ABGLEICH_LISTEN || '/listen', zustand: env.ABGLEICH_ZUSTAND || '/home/node/zustand', adresse: env.ABGLEICH_ADRESSE, schluessel, melde, lebt: '/tmp/lebt', seite: env.ABGLEICH_SEITE || '/home/node/seite/stand.json' }); } catch (f) { beende(f.message); }
   for (const z of ['SIGTERM', 'SIGINT']) process.on(z, () => { a.ende(); setTimeout(() => process.exit(0), 3000).unref(); });
   melde('Der Abgleich läuft.');
   await a.laufe();

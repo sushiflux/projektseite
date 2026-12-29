@@ -1,4 +1,4 @@
-# The web server of the Projektseite, its checker and the optional sender to Unraid. The web server also works alone. Private paths stand only in .env, which projektseite.ps1 writes.
+# The web server of the Projektseite, its checker, the service behind the settings page and the optional sender to Unraid. The web server also works alone. Private paths stand only in .env, which projektseite.ps1 writes.
 name: projektseite
 
 services:
@@ -20,7 +20,9 @@ services:
       - { type: bind, source: ./server, target: /server, read_only: true, bind: { create_host_path: false } }
       # nocopy: the folder gets its owner from the checker's image, whichever container comes first
       - { type: volume, source: ergebnis, target: /ergebnis, read_only: true, volume: { nocopy: true } }
-    networks: [default, intern]
+      # projects that lie on GitHub only; the access to GitHub beside them is closed to this user and encrypted
+      - { type: volume, source: github, target: /github, read_only: true, volume: { nocopy: true } }
+    networks: [default, intern, einstellungen]
     read_only: true
     tmpfs:
       - /tmp:size=4m,mode=1777,noexec,nosuid,nodev
@@ -36,6 +38,56 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+      start_interval: 500ms
+    logging:
+      driver: json-file
+      options: { max-size: 1m, max-file: "2" }
+
+  # Behind the settings page: GitHub, the connection to Unraid and the mailbox to the helper on Windows. No port, no project, no
+  # Docker access. Only the web server shares a network with it.
+  einstellungen:
+    image: node:26-alpine
+    container_name: ${PROJEKTSEITE_NAME:-projektseite}-einstellungen
+    labels:
+      description: "Einstellungen der Projektseite: verbindet mit GitHub und Unraid und gibt Aufträge an das Hilfsprogramm, ohne offenen Port."
+    restart: unless-stopped
+    init: true
+    command: ["node", "--max-old-space-size=96", "/programm/zentrale/src/pc.mjs"]
+    user: "1000:1000" # node in the image
+    environment:
+      TZ: "${TZ:-Europe/Berlin}"
+    volumes:
+      # the program and the few files it shares with the others
+      - { type: bind, source: ./zentrale/src, target: /programm/zentrale/src, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./abgleich/src, target: /programm/abgleich/src, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./pruefer/src, target: /programm/pruefer/src, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: ./server/njs, target: /programm/server/njs, read_only: true, bind: { create_host_path: false } }
+      # the shared key with Unraid and the key the access to GitHub is encrypted with
+      - { type: bind, source: ./.secrets, target: /schluessel, bind: { create_host_path: false } }
+      # requests to the helper, and its answers
+      - { type: bind, source: ./.run/post/auftrag, target: /post/auftrag, bind: { create_host_path: false } }
+      - { type: bind, source: ./.run/post/antwort, target: /post/antwort, read_only: true, bind: { create_host_path: false } }
+      # when the sender last reached the server
+      - { type: volume, source: abgleich, target: /abgleich, read_only: true, volume: { nocopy: true } }
+      # a new volume takes over the owner of this folder from the image, so the program may write without root
+      - { type: volume, source: github, target: /home/node }
+    networks: [einstellungen, github]
+    read_only: true
+    tmpfs:
+      - /tmp:size=1m,mode=1777,noexec,nosuid,nodev
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    memswap_limit: 192m
+    cpus: 1
+    pids_limit: 32
+    stop_grace_period: 5s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-T", "3", "-O", "/dev/null", "http://127.0.0.1:8092/lebt"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
       start_interval: 500ms
     logging:
       driver: json-file
@@ -124,8 +176,11 @@ services:
       description: "Prüfer der Projektseite: sucht täglich Sicherheitslücken und Updates in allen Projekten, liest nur, ohne offenen Port."
     restart: unless-stopped
     init: true
+    environment:
+      PRUEFER_WEITERE: /github/projekte
     volumes:
       - { type: bind, source: "${PROJEKTE_ORDNER:?fehlt, bitte mit projektseite.ps1 starten}", target: /projekte, read_only: true, bind: { create_host_path: false } }
+      - { type: volume, source: github, target: /github, read_only: true, volume: { nocopy: true } }
       - { type: volume, source: ergebnis, target: /ergebnis }
       - { type: volume, source: datenbank, target: /datenbank }
     networks: [aussen, intern]
@@ -159,6 +214,10 @@ volumes:
     name: ${PROJEKTSEITE_NAME:-projektseite}-datenbank
     labels:
       description: "Datenbanken der bekannten Sicherheitslücken für den Prüfer, werden täglich erneuert und dürfen gelöscht werden."
+  github:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-github
+    labels:
+      description: "Projekte der Projektseite, die nur auf GitHub liegen, und der verschlüsselte Zugang dorthin. Gelöscht heißt: neu verbinden."
   abgleich:
     name: ${PROJEKTSEITE_NAME:-projektseite}-abgleich
     labels:
@@ -185,6 +244,17 @@ networks:
     name: ${PROJEKTSEITE_NAME:-projektseite}-aussen
     labels:
       description: "Weg des Prüfers der Projektseite ins Internet."
+  # Between the web server and the settings service only, without a way out
+  einstellungen:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-einstellungen
+    internal: true
+    labels:
+      description: "Verbindung zwischen Webserver und Einstellungen der Projektseite, ohne Internet."
+  # The settings service's own way to GitHub and Unraid
+  github:
+    name: ${PROJEKTSEITE_NAME:-projektseite}-github
+    labels:
+      description: "Weg der Einstellungen der Projektseite zu GitHub und Unraid."
   # Way of the sender to Unraid
   abgleich:
     name: ${PROJEKTSEITE_NAME:-projektseite}-abgleich

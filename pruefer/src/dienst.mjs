@@ -36,7 +36,7 @@ export function dienste(e, sag = melde) {
 
 export async function dienst(e = einstellungen()) {
   process.umask(0o027);
-  const ablage = ergebnisAblage(e.ergebnis), quelle = ordnerQuelle(e.projekte), d = dienste(e);
+  const ablage = ergebnisAblage(e.ergebnis), quelle = ordnerQuelle(e.projekte, e.weitere), d = dienste(e);
   await rm(join(e.datenbank, 'tmp'), { recursive: true, force: true }); // left behind by a crash
   await mkdir(join(e.datenbank, 'tmp'), { recursive: true });
   // Only who can read the result folder can start a check: a new key for every start

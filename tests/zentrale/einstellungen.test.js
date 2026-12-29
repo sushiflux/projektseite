@@ -5,50 +5,39 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { inspect } from 'node:util';
 import { adresse, einstellungen, Startfehler } from '../../zentrale/src/einstellungen.mjs';
 import { zeilen } from '../../zentrale/src/nginx-namen.mjs';
 
-const GEHEIM = 'ghp_ERFUNDEN' + 'x'.repeat(28);
 const fehler = (env) => { try { einstellungen(env); } catch (f) { assert.ok(f instanceof Startfehler, f.stack); return f.saetze; } return []; };
 
-test('Nur ADRESSEN: Vorgaben, GitHub aus', () => {
+test('Nur ADRESSEN: Vorgaben', () => {
   const e = einstellungen({ ADRESSEN: '192.0.2.10, Projekte.Example.org' });
   assert.deepEqual(e.adressen, [{ name: '192.0.2.10', port: null }, { name: 'projekte.example.org', port: null }]);
-  assert.deepEqual([e.github, e.puid, e.pgid, e.port], [null, 99, 100, 8090]);
+  assert.deepEqual([e.puid, e.pgid, e.port], [99, 100, 8090]);
 });
 test('Ohne eine einzige Einstellung gelten die Vorgaben; ein falscher Name bleibt ein Fehler', () => {
-  for (const env of [{}, { ADRESSEN: ' , ' }]) { const e = einstellungen(env); assert.deepEqual([e.adressen, e.github, e.puid, e.pgid, e.port], [[], null, 99, 100, 8090]); }
+  for (const env of [{}, { ADRESSEN: ' , ' }]) { const e = einstellungen(env); assert.deepEqual([e.adressen, e.puid, e.pgid, e.port], [[], 99, 100, 8090]); }
   for (const a of ['http://nas', 'nas,a b', '*']) { const f = fehler({ ADRESSEN: a }); assert.equal(f.length, 1, a); assert.match(f[0], /^ADRESSEN enthält/); }
 });
 test('Adressen: erlaubte und falsche Formen', () => {
   for (const [s, name, port] of [['nas', 'nas', null], ['nas.local:8080', 'nas.local', 8080], ['192.0.2.1:80', '192.0.2.1', 80], ['2001:db8::1', '[2001:db8::1]', null], ['[2001:db8::1]:8080', '[2001:db8::1]', 8080]]) assert.deepEqual(adresse(s), { name, port }, s);
   for (const s of ['http://nas', 'nas/', '*', '*.example.org', 'a b', 'nas:0', 'nas:70000', 'nas:', '999.1.1.1', '1.2.3', '-nas', 'nas.', 'nas"; return 200', 'a\nb', '[nas]', 'ü']) assert.equal(adresse(s), null, s);
 });
-test('GitHub: Schlüssel verlangt Konto und Projekte, Repo=Ordner wird gelesen', () => {
-  const e = einstellungen({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL: GEHEIM, GITHUB_KONTO: 'beispiel', GITHUB_PROJEKTE: 'eins, zwei=Zweites Projekt' });
-  assert.deepEqual(e.github.projekte, [{ repo: 'eins', ordner: 'eins' }, { repo: 'zwei', ordner: 'Zweites Projekt' }]);
-  assert.deepEqual([e.github.schluessel, e.github.privat], [GEHEIM, 'intern']);
-  assert.equal(fehler({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL: GEHEIM }).length, 2);
-  for (const p of ['a/b', '..', 'a=../b', 'a=.git', 'a=_x', 'a=x/y', 'a=', 'a=C:', 'a,b=A']) assert.equal(fehler({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL: GEHEIM, GITHUB_KONTO: 'beispiel', GITHUB_PROJEKTE: p }).length, 1, p);
-});
 test('PUID, PGID und TZ', () => {
   for (const env of [{ PUID: '0' }, { PGID: '0' }, { PUID: 'root' }, { PUID: '-1' }, { TZ: 'Mond/Krater' }]) assert.equal(fehler({ ADRESSEN: 'nas', ...env }).length, 1, JSON.stringify(env));
 });
-test('Geheimnisse stehen nie in einer Ausgabe', () => {
-  const e = einstellungen({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL: GEHEIM, GITHUB_KONTO: 'beispiel', GITHUB_PROJEKTE: 'a' });
-  const aus = inspect(e, { depth: 9 }) + JSON.stringify(e);
-  assert.ok(!aus.includes(GEHEIM) && !/Buffer/.test(aus));
-  const schlecht = fehler({ GITHUB_SCHLUESSEL: GEHEIM + ' mit geheimes-wort' }).join();
-  assert.ok(schlecht.includes('GITHUB_SCHLUESSEL') && !schlecht.includes('ghp_') && !schlecht.includes('geheimes'));
+test('GitHub gehört nicht mehr hierher: alte Angaben stören nicht und werden nicht gelesen', () => {
+  const e = einstellungen({ GITHUB_SCHLUESSEL: 'kurz', GITHUB_KONTO: '-', GITHUB_SCHLUESSEL_FILE: '/gibt-es-nicht' });
+  assert.deepEqual(Object.keys(e).filter((k) => /github/i.test(k)), []);
+  assert.ok(!JSON.stringify(e).includes('kurz'));
 });
 test('_FILE: gelesen, fehlend, leer, doppelt', (t) => {
   const o = mkdtempSync(join(tmpdir(), 'pspt-anm-'));
   t.after(() => rmSync(o, { recursive: true, force: true }));
   const datei = (n, s) => { writeFileSync(join(o, n), s); return join(o, n); };
   assert.equal(einstellungen({ ADRESSEN_FILE: datei('a', 'nas\n') }).adressen[0].name, 'nas');
-  assert.match(fehler({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL_FILE: join(o, 'fehlt') })[0], /GITHUB_SCHLUESSEL_FILE ist nicht lesbar \(ENOENT\)/);
-  assert.match(fehler({ ADRESSEN: 'nas', GITHUB_SCHLUESSEL_FILE: datei('leer', '\n') })[0], /leer/);
+  assert.match(fehler({ ADRESSEN_FILE: join(o, 'fehlt') })[0], /ADRESSEN_FILE ist nicht lesbar \(ENOENT\)/);
+  assert.match(fehler({ ADRESSEN_FILE: datei('leer', '\n') })[0], /leer/);
   assert.match(fehler({ ADRESSEN: 'nas', ADRESSEN_FILE: join(o, 'a') })[0], /beide gesetzt/);
 });
 test('nginx-namen: Zeilen treffen nur den Namen, der Start bricht mit 1 ab', () => {

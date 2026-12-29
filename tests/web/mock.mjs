@@ -30,7 +30,11 @@ function project(ordner, extra) {
   return { ordner, pfad: pathOf(ordner), mockups: null, changelog: null, roadmap: null, liste: null, ...extra };
 }
 const plan = (alle, offen, arbeit, fertig) => ({ zahlen: { alle, offen, arbeit, fertig } });
-const figures = (alle, offen, bau, fertig, namen = []) => ({ zahlen: { alle, offen, bau, fertig, namen }, bild: null });
+/** The titles of what is not done, as the server lists them: waiting ones first. */
+export const mockupPoints = (offen, bau, named = []) => Array.from({ length: offen + (bau || 0) }, (x, i) => ({
+  nr: i % 4 === 3 ? null : i + 1, thema: i % 4 === 3 ? '' : 'thema-' + (i + 1), name: named[i] || 'Ansicht ' + (i + 1), stand: i < offen ? 'offen' : 'bau',
+}));
+const figures = (alle, offen, bau, fertig, namen = []) => ({ zahlen: { alle, offen, bau, fertig, namen, punkte: mockupPoints(offen, bau, namen) }, bild: null });
 function log(versionen, kanaele, newest = 'v2026.12.40.0.100') {
   return {
     neueste: versionen ? { v: newest, kanal: kanaele[kanaele.length - 1], datum: '2026-12-20', zeilen: ['✨ **Neu:** Eine erste Zeile mit `Code` und [Link](https://example.org).', '🔧 **Behoben:** Eine zweite Zeile.'] } : null,
@@ -193,6 +197,19 @@ export function urgentSecurity() {
   return data;
 }
 
+// ---------- the settings page, shaped like GET /_api/einstellungen; every name, path and address is invented ----------
+export const NEW_APP = 'https://github.com/settings/apps/new?name=Projektseite+abc123&contents=read';
+export const githubOf = (extra) => ({ stand: 'vorbereiten', kennung: null, vorbereiten: NEW_APP, anmeldung: null, fehler: null, konto: null, abgerufen: null, meldung: null, auswaehlen: null, repos: [], ...extra });
+export const githubOn = (extra) => githubOf({ stand: 'an', kennung: 'Iv23liBeispiel0001', konto: 'beispiel-konto', abgerufen: ago(0.07), auswaehlen: 'https://github.com/apps/projektseite-abc123/installations/new',
+  repos: [{ repo: 'buecherregal', projekt: 'Bücherregal', art: 'github' }, { repo: 'apfelkiste', projekt: 'Apfelkiste', art: 'ordner' }, { repo: 'intern', projekt: null, art: 'privat' }], ...extra });
+export const unraidOf = (extra) => ({ stand: 'aus', adresse: null, bekannt: false, gesendet: null, fehler: null, ...extra });
+export const settingsOf = (extra) => ({ ort: 'pc', helfer: { laeuft: true, text: null }, ordner: { pfad: 'D:\\Projekte', da: true, projekte: 12 }, auftrag: null,
+  unraid: unraidOf(), pc: null, github: githubOf(), ...extra });
+export const serverSettings = (extra) => settingsOf({ ort: 'unraid', helfer: null, ordner: null, unraid: null, pc: { stand: 'aus', code: 'K7QM-2XHD-RF4P-N6TA', projekte: 0, kontakt: null }, ...extra });
+export const orderId = (n = 1) => String(n).padStart(32, 'a');
+export const order = (was, extra) => ({ id: orderId(), was, stand: 'laeuft', seit: ago(0), vorschau: null, pfad: null, abgebrochen: false, fehler: null, ...extra });
+export const chosen = (extra) => order('waehlen', { stand: 'fertig', vorschau: { pfad: 'E:\\Arbeit\\Projekte', gleich: false, projekte: 3, namen: ['Apfelkiste', 'Sternwarte', 'Zeitwerk'] }, ...extra });
+
 /** A small stand-in for the Mockup-Zentrale: the same bar with the same classes, emptied and filled on every step. */
 const ZENTRALE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><style>
 :root{--surf:#fff;--line:#dde2e7;--tx:#15191e;--mu:#4c5661;--acc:#1f5f8f;--accbg:#eaf2f8;--onacc:#fff;--top:64px}:root[data-m=dark]{--surf:#12181d;--line:#28323b;--tx:#e7edf2;--mu:#a6b2bd;--acc:#78bde8;--accbg:#152c3a;--onacc:#0b0f12}
@@ -221,8 +238,10 @@ addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e
  */
 export async function startMock(initial = {}) {
   const state = { projects: sampleProjects(), versions: sampleVersions(), open: {}, fail: null, failChangelog: false, down: false, version: 'v2026.12.1.0.1',
-    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, files: {}, pictures: [],
-    konto: null, herkunft: null, asked: [], ...initial };
+    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, roadDelay: 0, files: {}, pictures: [],
+    konto: null, herkunft: null, asked: [],
+    // the settings page: its state, every change seen, a refusal by path [status, body], and how the server is away
+    settings: settingsOf(), settingsPosts: [], refuse: {}, away: null, ...initial };
   const send = (res, status, type, body, headers = {}) => {
     res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
     res.end(body);
@@ -254,7 +273,16 @@ export async function startMock(initial = {}) {
     }
 
     if (path.startsWith('/_api/')) {
+      if (path === '/_api/einstellungen' || path.startsWith('/_api/einstellungen/')) {
+        // while the folder is switched the web server is gone, or only the service behind it
+        if (state.away === 'socket') { req.socket.destroy(); return; }
+        if (state.away === 502) return send(res, 502, 'text/plain', 'Bad Gateway');
+        if (state.away === 503) return json(res, 503, { fehler: 'dienst', kopf: 'Die Einstellungen sind gerade nicht erreichbar', text: 'Der Dienst dafür läuft nicht. Dieser Befehl im Ordner der Projektseite startet ihn: .\\projektseite.ps1 start' });
+        if (state.away === 401) return json(res, 401, { fehler: 'sitzung' });
+        return settingsRoute(path.slice('/_api/einstellungen'.length).replace(/^\//, ''), req, res);
+      }
       if (state.down) { req.socket.destroy(); return; }
+      if (state.fail === 'gone') return json(res, 503, { fehler: 'ordner_fehlt', text: 'Deinen Projekte-Ordner gibt es gerade nicht. In den Einstellungen kannst du einen neuen wählen.' });
       if (state.fail === 'folder') return json(res, 500, { fehler: 'ordner', text: 'Der Projektordner konnte nicht gelesen werden: EACCES, scandir /projekte' });
       if (state.fail === 'http') return send(res, 502, 'text/plain', 'Bad Gateway');
       if (path === '/_api/sicherheit/pruefen' && req.method === 'POST') {
@@ -272,6 +300,7 @@ export async function startMock(initial = {}) {
       if (path === '/_api/projekte') return json(res, 200, { projekte: projects() });
       const r = /^\/_api\/roadmap\/([^/]+)$/.exec(path);
       if (r) {
+        if (state.roadDelay) { const wait = state.roadDelay; state.roadDelay = 0; setTimeout(() => json(res, 200, state.road), wait); return undefined; }
         if (state.failRoad) return send(res, 500, 'text/plain', 'kaputt');
         if (projects().some((x) => decodeURIComponent(x.pfad) === r[1] && x.roadmap)) return json(res, 200, state.road);
         return json(res, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine lesbare Roadmap.' });
@@ -294,7 +323,8 @@ export async function startMock(initial = {}) {
     }
 
     const shell = (status) => send(res, status, TYPES['.html'], readFileSync(join(web, 'index.html')), { 'Content-Security-Policy': CSP });
-    if (path === '/' || path === '/sicherheit/') return shell(200);
+    if (path === '/einstellungen') { res.writeHead(301, { Location: '/einstellungen/' }); return res.end(); }
+    if (path === '/' || path === '/sicherheit/' || path === '/einstellungen/') return shell(200);
     const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(path);
     if (!m) return send(res, 404, 'text/plain', 'Nicht gefunden.');
     const p = projects().find((x) => decodeURIComponent(x.pfad) === m[1]);
@@ -324,6 +354,50 @@ export async function startMock(initial = {}) {
     const onlyChecked = rest === '/sicherheit/' && Object.keys(state.security.projekte || {}).some((n) => n.toLowerCase() === m[1]);
     return shell(p || onlyChecked ? 200 : 404);
   });
+
+  /** The settings service: it refuses what the real one refuses and only moves its state forward; a test does the rest. */
+  function settingsRoute(name, req, res) {
+    const s = state.settings;
+    if (!name) {
+      if (req.method !== 'GET') return send(res, 405, 'text/plain', 'Nur GET.');
+      return json(res, 200, s);
+    }
+    const no = (status, fehler, kopf, text) => json(res, status, { fehler, kopf, text });
+    if (req.method !== 'POST') return send(res, 405, 'text/plain', 'Nur POST.');
+    if (req.headers.origin !== 'http://' + req.headers.host || req.headers['x-projektseite'] !== 'einstellungen') return no(403, 'herkunft', 'Das ging nicht', 'Fremde Herkunft.');
+    if (!/^application\/json/.test(req.headers['content-type'] || '')) return no(415, 'anfrage', 'Das ging nicht', 'Nur JSON.');
+    let text = '';
+    req.setEncoding('utf8');
+    req.on('data', (part) => { text += part; });
+    req.on('end', () => {
+      const body = JSON.parse(text);
+      state.settingsPosts.push({ name, body });
+      if (state.refuse[name]) return json(res, state.refuse[name][0], state.refuse[name][1]);
+      const done = (status = 204) => { res.writeHead(status, { 'Cache-Control': 'no-store' }); res.end(); };
+      const begin = (was, extra) => {
+        const id = orderId(state.settingsPosts.length);
+        state.settings = { ...state.settings, auftrag: order(was, { id, ...extra }) };
+        return json(res, 202, { id });
+      };
+      const hub = (extra) => { state.settings = { ...state.settings, github: { ...state.settings.github, ...extra } }; };
+      if (name === 'ordner/waehlen') return begin('waehlen');
+      if (name === 'ordner/uebernehmen') return s.auftrag && s.auftrag.id === body.id ? begin('wechseln', { pfad: s.auftrag.vorschau.pfad }) : no(409, 'vorschau', 'Die Auswahl gilt nicht mehr', 'Wähle den Ordner noch einmal.');
+      if (name === 'unraid/verbinden') return begin('verbinden');
+      if (name === 'unraid/trennen') { state.settings = { ...s, unraid: unraidOf({ bekannt: true, adresse: s.unraid.adresse }), auftrag: null }; return json(res, 202, { id: orderId(9) }); }
+      if (name === 'auftrag/schliessen') { state.settings = { ...s, auftrag: null }; return done(); }
+      if (name === 'github/kennung') { hub({ stand: 'aus', kennung: body.kennung }); return done(); }
+      if (name === 'github/verbinden') {
+        const anmeldung = { code: 'WDJB-MJHT', adresse: 'https://github.com/login/device', bis: ago(-0.25), stand: 'wartet' };
+        hub({ anmeldung, fehler: null });
+        return json(res, 200, { code: anmeldung.code, adresse: anmeldung.adresse, bis: anmeldung.bis });
+      }
+      if (name === 'github/abbrechen') { hub({ anmeldung: null, fehler: null }); return done(); }
+      if (name === 'github/trennen') { hub(githubOf({ stand: 'aus', kennung: s.github.kennung })); return done(); }
+      if (name === 'github/abrufen') return done(202);
+      return no(404, 'adresse_unbekannt', 'Das ging nicht', 'Diese Adresse gibt es nicht.');
+    });
+    return undefined;
+  }
 
   /** The answers of the account service, in the shapes of the real one. */
   function account(k, name, req, res) {

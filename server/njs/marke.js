@@ -100,9 +100,9 @@ function waehle(o) {
 /** The choice, kept for a minute: reading the folders of every project would slow the overview down. */
 function wahl(o) {
   const merker = ngx.shared && ngx.shared.marke;
-  try { const alt = merker && merker.get(o.ordner); if (alt) return JSON.parse(alt); } catch (fehler) { /* chosen again */ }
+  try { const alt = merker && merker.get(o.wurzel + '/' + o.ordner); if (alt) return JSON.parse(alt); } catch (fehler) { /* chosen again */ }
   const neu = waehle(o);
-  try { if (merker) merker.set(o.ordner, JSON.stringify(neu), MERKEN); } catch (fehler) { /* works without keeping it */ }
+  try { if (merker) merker.set(o.wurzel + '/' + o.ordner, JSON.stringify(neu), MERKEN); } catch (fehler) { /* works without keeping it */ }
   return neu;
 }
 

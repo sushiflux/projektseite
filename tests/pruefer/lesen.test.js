@@ -6,7 +6,10 @@ import { compose, dockerfile, einsetzen, image } from '../../pruefer/src/lesen/d
 import { dotnetDatei, dotnetProjekt, dotnetWerkzeuge, hatFremdeNugetQuelle, nugetSperrdatei, nugetVersion } from '../../pruefer/src/lesen/dotnet.mjs';
 import { npmSperrdatei } from '../../pruefer/src/lesen/npm.mjs';
 import { goMod, requirements } from '../../pruefer/src/lesen/sonst.mjs';
-import { Lesefehler } from '../../pruefer/src/quelle/ordner.mjs';
+import { Lesefehler, ordnerQuelle } from '../../pruefer/src/quelle/ordner.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const R = 'https://registry.npmjs.org/';
 
@@ -193,4 +196,17 @@ test('Systempaket-Aktualisierung je Befehl erkannt, auch mehrfach genannt', () =
   assert.equal(lief('RUN dnf -y update'), true);
   assert.equal(lief('RUN apk add foo'), false, 'ohne upgrade keine Aktualisierung');
   assert.equal(lief('RUN echo upgrade && npm ci'), false, 'upgrade ohne Paketverwalter zählt nicht');
+});
+
+test('Zweite Wurzel: Projekte nur von GitHub kommen dazu, ein Ordner am PC gilt immer', async (t) => {
+  const basis = mkdtempSync(join(tmpdir(), 'pspt-pruef-'));
+  t.after(() => rmSync(basis, { recursive: true, force: true }));
+  for (const [p, i] of Object.entries({ 'pc/Alpha/go.mod': 'pc', 'gh/alpha/go.mod': 'github', 'gh/Fern/go.mod': 'fern', 'gh/.eingang/go.mod': 'x' })) { mkdirSync(join(basis, p, '..'), { recursive: true }); writeFileSync(join(basis, p), i); }
+  const q = ordnerQuelle(join(basis, 'pc'), join(basis, 'gh'));
+  assert.deepEqual(await q.projekte(), ['Alpha', 'Fern']);
+  assert.deepEqual([String(await q.lesen('Alpha', 'go.mod', 99)), String(await q.lesen('Fern', 'go.mod', 99))], ['pc', 'fern']);
+  assert.deepEqual([q.ohneQuellcode('Alpha'), q.ohneQuellcode('Fern')], [false, true]);
+  assert.deepEqual((await q.dateien('Fern', { ordner: () => 'ja', datei: () => true })).pfade, ['go.mod']);
+  assert.ok(await q.zustand('Fern', 'go.mod'));
+  assert.deepEqual(await ordnerQuelle(join(basis, 'pc'), join(basis, 'fehlt')).projekte(), ['Alpha']);
 });

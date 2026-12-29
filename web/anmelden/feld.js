@@ -70,9 +70,9 @@ window.ProjektFeld = (function () {
   }
 
   // ---------- the server ----------
-  /** A call to the account service; a POST carries JSON. status 0 means that nothing answered. */
-  async function call(url, body) {
-    const init = { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(15000) };
+  /** A call to a service of the page; a POST carries JSON. status 0 means that nothing answered. */
+  async function call(url, body, headers, timeout) {
+    const init = { cache: 'no-store', credentials: 'same-origin', headers: Object.assign({ Accept: 'application/json' }, headers), signal: AbortSignal.timeout(timeout || 15000) };
     if (body !== undefined) {
       init.method = 'POST';
       init.headers['Content-Type'] = 'application/json';

@@ -13,7 +13,7 @@ test('Ohne jede Einstellung: die Seite läuft, beide Codes stehen im Log, sie is
   const log = await h.ausgabe(c), code = await h.code(c), pc = await h.pcCode(c);
   assert.ok(code && pc && code !== pc);
   // one entry, so that no line of another part gets in between
-  assert.ok(log.includes(`Codes zum Einrichten. Jeder gilt nur einmal und ist danach wertlos.\n\n  Einrichtungscode: ${code}\n  Damit legst du im Browser dein Passwort fest: http://ADRESSE:8080/ öffnen und den Code eingeben.\n\n  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}\n`), log);
+  assert.ok(log.includes(`Codes zum Einrichten. Jeder gilt nur einmal und ist danach wertlos.\n\n  Einrichtungscode: ${code}\n  Damit legst du im Browser dein Passwort fest: http://ADRESSE:8080/ öffnen und den Code eingeben.\n\n  PC-Code: ${pc}\n  Damit verbindest du deinen PC, wenn er seine Projekte hierher senden soll. Dort auf der Einstellungsseite eingeben, oder im Ordner der Projektseite ausführen:\n  .\\projektseite.ps1 verbinden http://ADRESSE:8080 ${pc}\n`), log);
   assert.doesNotMatch(log, /startet nicht|\[(alert|emerg|crit|error)\]|SCHLUESSEL/);
   assert.equal(h.exec(c, "stat -c '%a %u' /daten/zentrale/pc-code /daten/zentrale/einrichtungscode", { user: '99:100' }).trim(), '600 99\n600 99');
   const host = h.ip(c) + ':8080', keks = await h.einrichten(c, host);

@@ -146,5 +146,5 @@ export async function anmeldung({ ordner, melde, jetzt = Date.now }) {
     antworte(a, /^(GET|HEAD)$/.test(kopf['x-methode'] ?? '') || herkunft(kopf) ? 204 : 403);
   }
 
-  return { weg, frage, code: konto.code, ende: () => sitzungen.fertig() };
+  return { weg, frage, angemeldet: (kopf) => !!sitzungVon(kopf), code: konto.code, ende: () => sitzungen.fertig() };
 }

@@ -12,7 +12,7 @@ import { arbeitsordner, bis, danach, PROBE, schreib, warte } from './hilfen.js';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url)).replace(/\\/g, '/'), lauf = promisify(execFile);
 const EMPFANG = `const { quellen } = await import('/programm/zentrale/src/quellen/start.mjs'); const { createServer } = await import('node:http'); const { mkdirSync, writeFileSync } = await import('node:fs'); const { pcVerbindung } = await import('/programm/zentrale/src/quellen/verbindung.mjs');
-mkdirSync('/platte/p', { recursive: true }); mkdirSync('/platte/d', { recursive: true }); writeFileSync('/platte/d/pc-schluessel', process.env.TESTSCHLUESSEL); const q = quellen({ e: { projekte: '/platte/p', daten: '/platte/d', github: null }, verbindung: await pcVerbindung({ ordner: '/platte/d' }), melde: (x) => console.log(x) }); await q.bereit; createServer((a, b) => q.empfang(a, b)).listen(8090);`;
+mkdirSync('/platte/p', { recursive: true }); mkdirSync('/platte/d', { recursive: true }); writeFileSync('/platte/d/pc-schluessel', process.env.TESTSCHLUESSEL); const q = quellen({ e: { projekte: '/platte/p', daten: '/platte/d' }, zugang: { verbunden: () => false }, verbindung: await pcVerbindung({ ordner: '/platte/d' }), melde: (x) => console.log(x) }); await q.bereit; createServer((a, b) => q.empfang(a, b)).listen(8090);`;
 
 test('Platte voll: klarer Satz, der letzte Stand bleibt, und mit Platz geht es von selbst weiter', { timeout: 120_000 }, async (t) => {
   const o = arbeitsordner(t), pc = o('pc'), schluessel = randomBytes(32), name = 'pspt-quel-' + randomBytes(3).toString('hex') + '-voll', log = [];

@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as x from '../../zentrale/src/quellen/erlaubt.mjs';
 import * as n from '../../zentrale/src/quellen/nachricht.mjs';
-import { einstellungen } from '../../zentrale/src/einstellungen.mjs';
 import { PROBE, VERBOTEN } from './hilfen.js';
 
 test('Erlaubt: genau die Dateien, die Seite und Prüfer brauchen', () => {
@@ -53,9 +52,4 @@ test('Nachrichten: jede Änderung fällt auf, der Schlüssel wird streng gelesen
   for (const b of [Buffer.alloc(0), Buffer.from([0, 0, 0, 9]), Buffer.from([0, 0, 0, 2, 1, 2])]) assert.throws(() => n.auspacken(b));
   const bombe = n.packen({ a: 'x'.repeat(40 * 1024 * 1024) });
   assert.ok(bombe.length < 1e6); assert.throws(() => n.auspacken(bombe));
-});
-
-test('Einstellungen: was dort erlaubt ist, passt zu den Quellen', () => {
-  const e = einstellungen({ GITHUB_SCHLUESSEL: 'x'.repeat(40), GITHUB_KONTO: 'k', GITHUB_PROJEKTE: 'r,s=Mein Ordner' });
-  assert.ok(e.github.projekte.every((p) => x.ordnerErlaubt(p.ordner)));
 });

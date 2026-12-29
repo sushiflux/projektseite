@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
-import { alsRepos, arbeitsordner, bis, COMMIT, danach, falschesGithub, herkunft, KONTO, logzeile, PROBE, schreib, TOKEN, VERBOTEN, zentrale } from './hilfen.js';
+import { alsRepos, arbeitsordner, bis, COMMIT, danach, falschesGithub, herkunft, logzeile, PROBE, schreib, VERBOTEN, zentrale } from './hilfen.js';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url)), lauf = promisify(execFile);
 const hole = (port, weg) => new Promise((ok, nein) => http.get({ host: '127.0.0.1', port, path: weg, headers: { Host: 'projekte' }, timeout: 5000 }, (a) => { const l = []; a.on('data', (d) => l.push(d)); a.on('end', () => ok({ status: a.statusCode, text: Buffer.concat(l).toString() })); }).on('error', nein));
@@ -31,7 +31,7 @@ test('10.1: Ordner, GitHub und PC geben dieselbe Antwort, nur die Herkunft ist a
   const o = arbeitsordner(t), schluessel = randomBytes(32), ordner = o('ordner');
   schreib(ordner, Object.fromEntries(Object.entries({ ...PROBE, ...VERBOTEN, '.git/logs/HEAD': logzeile(COMMIT) }).map(([p, i]) => ['alpha/' + p, i])));
   const g = await falschesGithub(t, alsRepos({ ...PROBE, ...VERBOTEN }, 'alpha'));
-  const zg = await zentrale(t, { projekte: o('github', 'p'), daten: o('github', 'd'), github: { konto: KONTO, privat: 'intern', projekte: [{ repo: 'alpha', ordner: 'alpha' }], adresse: g.adresse, schluessel: TOKEN } });
+  const zg = await zentrale(t, { projekte: o('github', 'p'), daten: o('github', 'd'), github: g });
   const zp = await zentrale(t, { projekte: o('pc', 'p'), daten: o('pc', 'd'), pc: { schluessel } });
   const s = abgleich({ wurzel: ordner, zustand: o('zustand'), adresse: zp.adresse, schluessel, zeiten: { takt: 200, mockups: 400, pakete: 400 }, last: 1 }), fertig = s.laufe();
   danach(t, () => { s.ende(); return fertig; });

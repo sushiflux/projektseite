@@ -110,7 +110,7 @@ test('Vom ersten Start bis zum Projekt auf der Seite', async (t) => {
 test('Der Befehl am PC: verbinden, noch einmal verbinden, trennen', { skip: process.platform !== 'win32' && 'nur unter Windows' }, async (t) => {
   // a copy of the program with other names for containers and volumes, so that nothing running on this PC is touched
   const NAME = 'pspt-img-befehl', seite = ordner('pc', 'Seite');
-  for (const o of ['abgleich/src', 'zentrale/src', 'pruefer/src', 'server/njs']) cpSync(join(h.repo, o), join(seite, o), { recursive: true });
+  for (const o of ['abgleich/src', 'zentrale/src', 'pruefer/src', 'server/njs', 'windows']) cpSync(join(h.repo, o), join(seite, o), { recursive: true });
   const kopie = (datei, wie) => { const alt = readFileSync(join(h.repo, datei), 'utf8'), neu = wie(alt); assert.notEqual(neu, alt); writeFileSync(join(seite, datei), neu); };
   kopie('projektseite.ps1', (s) => s.replaceAll("'projektseite-", `'${NAME}-`));
   // the network of the test instead of an own one; the server has no other

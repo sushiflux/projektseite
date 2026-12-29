@@ -67,22 +67,24 @@ test('Zentrale: viele Leerzeichen am Ende halten nichts auf', () => {
 
 test('Zentrale: Offen, Im Bau und Fertig ergeben zusammen alle', () => {
   const z = a.zahlen([
-    { name: 'wartet', group: 'offen', stand: 'offen', choice: {} },
+    { n: 7, topic: 'w', name: 'wartet', group: 'offen', stand: 'offen', choice: {} },
     { name: 'ohne Fragen', group: 'offen', stand: 'bau', choice: null },
     { name: 'als offen markiert, aber ohne Fragen', group: 'offen', stand: 'offen', choice: null },
     { name: 'gewählt', group: 'entschieden', stand: 'bau' },
     { name: 'gebaut', group: 'entschieden', stand: 'fertig' },
     { name: 'verworfen', group: 'entschieden', stand: 'fertig', build: 'dropped' }]);
-  assert.deepEqual(z, { alle: 6, offen: 1, bau: 3, fertig: 2, namen: ['wartet'] });
+  assert.deepEqual(z, { alle: 6, offen: 1, bau: 3, fertig: 2, namen: ['wartet'], punkte: [
+    { nr: 7, thema: 'w', name: 'wartet', stand: 'offen' },
+    ...['ohne Fragen', 'als offen markiert, aber ohne Fragen', 'gewählt'].map((name) => ({ nr: null, thema: '', name, stand: 'bau' }))] });
   assert.equal(z.offen + z.bau + z.fertig, z.alle);
 });
 
 test('Zentrale: alte Datendatei ohne Stand kennt weder Im Bau noch Fertig', () => {
-  assert.deepEqual(a.zahlen([{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }]), { alle: 2, offen: 1, bau: null, fertig: null, namen: ['a'] });
+  assert.deepEqual(a.zahlen([{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }]), { alle: 2, offen: 1, bau: null, fertig: null, namen: ['a'], punkte: [{ nr: null, thema: '', name: 'a', stand: 'offen' }] });
   assert.equal(a.zahlen([{ group: 'entschieden', stand: 'fertig' }, { group: 'entschieden' }]).fertig, null);
 });
 
-test('Zentrale: ohne Themen sind alle Zahlen null im Sinn von 0', () => assert.deepEqual(a.zahlen([]), { alle: 0, offen: 0, bau: 0, fertig: 0, namen: [] }));
+test('Zentrale: ohne Themen sind alle Zahlen null im Sinn von 0', () => assert.deepEqual(a.zahlen([]), { alle: 0, offen: 0, bau: 0, fertig: 0, namen: [], punkte: [] }));
 
 test('Bilder: neuestes Thema zuerst, kleines Bild vor dem eigenen', () => {
   const b = a.bilder([

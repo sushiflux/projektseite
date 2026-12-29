@@ -200,7 +200,7 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 .zt small{min-width:0;color:var(--dim);font-size:15px;line-height:18px;text-align:right;overflow-wrap:anywhere}
 .zt small.waits{color:var(--accent-ink);font-weight:600}
 .zt svg,.area h2 svg{width:18px;height:18px;color:var(--accent-ink);transition:transform .16s ease}
-a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,a.area:hover h2 svg{transform:translateX(4px)}
+a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,.go:hover svg{transform:translateX(4px)}
 .leer .zt b{color:var(--dim)}
 .viz{display:flex;align-items:center;min-width:0}
 .viz>*{flex:1;min-width:0}
@@ -226,10 +226,13 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,a.area:hover h2 svg{
 .words.sec-words{justify-content:flex-start;column-gap:12px}
 .wx svg{width:17px;height:17px;margin-right:3px}.w.fine svg{color:var(--f)}.w.warn{color:var(--warn)}
 .w.k-dringend:not(.null){color:var(--urgent-ink)}.w.k-dringend:not(.null) b{font-weight:700}
-.zt small.warnt,.sh small.warnt{color:var(--warn);font-weight:600}
+.zt small.warnt{color:var(--warn);font-weight:600}
 
-/* ---- page of one project ---- */
-.trio{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:var(--gap);align-items:stretch}
+/* ---- page of one project: four equal tiles ---- */
+/* the height of a row follows the window alone, so nothing moves while lists and results arrive, and the four tiles fit a
+   desktop window without scrolling the page; long lists scroll inside their tile */
+.quad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(350px,calc((100vh - var(--chrome,150px)) / 2),560px);gap:var(--gap)}
+.source~.quad{--chrome:220px}
 .area{display:flex;flex-direction:column;gap:16px;min-width:0;padding:14px 20px 20px;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
 .area h2{display:flex;align-items:center;gap:8px;font-size:21px;font-weight:700}
 .lead{display:grid;gap:2px}
@@ -237,16 +240,154 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,a.area:hover h2 svg{
 .lead small{color:var(--dim);font-size:15px}
 .hint{max-width:62ch;color:var(--dim);overflow-wrap:anywhere}
 .peek{display:grid;gap:10px}.peek li{padding-left:16px;border-left:2px solid var(--line);overflow-wrap:anywhere;text-wrap:pretty}
-.shot{display:grid;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);border-radius:var(--r)}.shot>*{grid-area:1/1;min-width:0;min-height:0}
-.shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:top left}.shot img.broken{visibility:hidden}
-.shot .none{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;visibility:hidden;background:var(--soft);color:var(--dim)}.shot:has(img.broken) .none{visibility:visible}
-html:not([data-m=dark]) .shot .d,html[data-m=dark] .shot .l{display:none}
+.tile4{position:relative;gap:10px;min-height:0;overflow:hidden;padding:10px 16px 14px}
+.tile4>*{flex:none}
+.thead{display:flex;align-items:center;gap:12px;min-height:48px}
+.thead h2{flex:none}
+.thead small{flex:1;min-width:0;color:var(--dim);font-size:15px;line-height:19px;text-align:right;overflow-wrap:anywhere}
+.thead small.warnt{color:var(--warn);font-weight:600}.thead small.waits{color:var(--accent-ink);font-weight:600}
+.thead .act{flex:none;align-self:center;margin:0}
+.go{display:inline-flex;align-items:center;gap:8px;min-width:48px;min-height:48px;color:inherit;text-decoration:none}
+.go::after{content:'';position:absolute;inset:0;border-radius:8px}
+.go:focus-visible{outline:none}.go:focus-visible::after{outline:3px solid var(--focus,var(--accent-ink));outline-offset:-3px}
+.tile4:has(.go:hover) .act{border-color:var(--ink)}
+.tile4:has(.go:hover) .act.pri{background:color-mix(in oklab,var(--accent-ink),var(--ink) 18%)}
+.tnum{position:relative;height:56px}
+/* a changelog knows no "in Arbeit": its two cards share the width instead of leaving a hole */
+.area-changelog .tnum .ng:has(.c1):has(.c3){grid-template-columns:repeat(2,minmax(0,1fr))}.area-changelog .tnum .nc.c3{grid-column:2}
+.tile4 .lead{gap:0}.tile4 .lead b{font-size:24px}
+.tline{color:var(--dim);font-size:15px;line-height:20px;overflow-wrap:anywhere}
+.tline.waits{color:var(--accent-ink);font-weight:600}.tline.warnt{color:var(--warn);font-weight:600}
+/* the list takes what is left of the tile; its soft edges say that there is more */
+.tile4>.tbox{position:relative;z-index:1;display:flex;flex:1 1 0;flex-direction:column;min-height:0}
+.tbox .tscroll{flex:1 1 0;min-height:0;max-height:none;overscroll-behavior:auto;cursor:pointer}
+.tbox::before,.tbox::after{content:'';position:absolute;left:0;right:0;z-index:1;height:28px;pointer-events:none;opacity:0}
+.tbox::before{top:0;background:linear-gradient(var(--panel),transparent)}.tbox::after{bottom:0;background:linear-gradient(transparent,var(--panel))}
+.tbox.more-up::before,.tbox.more-down::after{opacity:1}
+.tscroll:focus-visible{outline-offset:-3px}
+.tbox .tlist li+li{margin-top:0;padding-top:0;border-top:1px solid var(--line)}
+.tbox .peek li+li{margin-top:0;padding-top:0;border-top:0}
+.ti{display:grid;grid-template-columns:128px minmax(0,1fr) auto;align-items:center;gap:2px 10px;min-height:44px;padding:4px 8px 4px 2px;color:inherit;text-decoration:none}
+a.ti:hover{background:var(--soft)}a.ti:focus-visible{outline-offset:-3px}
+a.ti:hover .tx{color:var(--accent-ink)}
+.ti small{color:var(--dim);font-size:15px;white-space:nowrap}
+.is{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:15px;line-height:19px}
+.tlist .busy .is{color:var(--ink);font-weight:700}
+.is svg{flex:none;width:17px;height:17px}
+.is.g-dringend{color:var(--urgent-ink);font-weight:700}.is.g-luecke{color:var(--warn);font-weight:600}.is.g-ende{color:var(--accent-ink);font-weight:600}
+.tx{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;line-height:20px;overflow-wrap:anywhere}
+.tx>*{min-width:0}
+.tx b{font-weight:700;font-variant-numeric:tabular-nums}
+.tx.num{display:grid;grid-template-columns:auto minmax(0,1fr)}
+.alle{display:none;align-self:flex-start;align-items:center;gap:8px;min-height:48px;color:var(--accent-ink);font-weight:700}
+.alle svg{width:18px;height:18px}
+.quad .ph-block{min-height:0}
+/* one column: nothing scrolls inside a tile, lists grow and a long one ends in a link to its page */
+@media(max-width:899px){
+.quad{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
+.quad .ph-block{min-height:230px}
+.tile4>.tbox{flex:none}
+.tbox .tscroll{flex:none;overflow:visible}
+.tbox::before,.tbox::after{content:none}
+.tlist li.extra{display:none}
+.alle{display:flex}
+}
+@media(max-width:479px){
+.tile4{padding-inline:14px}
+/* on a phone the note has a line of its own, kept free, so the head never grows when it fills */
+.thead{flex-wrap:wrap;row-gap:0}.thead h2{margin-right:auto}
+.thead small{order:3;flex:1 0 100%;min-height:19px;text-align:left}
+.ti{grid-template-columns:minmax(0,1fr) auto}.ti .is{grid-column:1/-1}
+}
 
-.area-sicherheit+.trio{margin-top:var(--gap)}
-.area-sicherheit{display:grid;grid-template-columns:minmax(160px,1fr) minmax(0,3fr) auto;align-items:center;gap:12px 32px}
-.sh{display:grid;gap:2px}.sh small{color:var(--dim);font-size:15px}
-.area-sicherheit .act{align-self:center;margin:0}
-.area-sicherheit>.hint{grid-column:2/-1}
+/* ---- settings: one card below the other, its name left and its content right ---- */
+.set{display:grid;gap:var(--gap);align-content:start}
+.set>.problem{justify-self:center}
+.scard{container-type:inline-size;min-width:0;border-radius:8px;background:var(--panel);box-shadow:var(--lift);--focus:var(--accent-ink)}
+.srow{display:grid;grid-template-columns:minmax(240px,360px) minmax(0,1fr);gap:16px 40px;padding:20px 22px 22px}
+@container (max-width:819px){.srow{grid-template-columns:minmax(0,1fr)}}
+.shead{display:flex;align-items:flex-start;gap:14px;min-width:0}
+.smark{display:grid;flex:none;place-items:center;width:40px;height:40px;border-radius:var(--r);background:var(--plate);color:var(--plate-ink)}
+.smark svg{width:23px;height:23px}
+.shead h2{display:flex;align-items:center;min-height:40px;font-size:21px;font-weight:700;line-height:1.2}
+.shead p{max-width:52ch;color:var(--dim)}
+.sbody{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
+.sbody>.stack,.sbody>.st,.sbody>.turns{align-self:stretch}
+/* every state of a card lies in the same cell, so the card is as high as its highest state and nothing below moves */
+.stack{display:grid;min-width:0}
+.st{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}
+.stack>.st{grid-area:1/1;visibility:hidden}.stack>.st.on{visibility:visible}
+@media(max-width:759px){.stack>.st:not(.on){display:none}}
+.huge{font-size:26px;font-weight:700;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.quiet{color:var(--dim)}.strong{font-weight:700}
+.sbody p,.dbody p{overflow-wrap:anywhere}
+.turns{display:grid;align-self:stretch}
+.turns>*{grid-area:1/1;display:flex;align-items:center;gap:8px;visibility:hidden}.turns>.on{visibility:inherit}
+.turns svg,.waiting svg{flex:none;width:18px;height:18px}
+.turns svg:not(.spin){color:var(--f)}
+.waiting{display:flex;align-items:center;gap:8px;color:var(--dim)}
+.warnline{display:flex;align-items:flex-start;gap:8px;color:var(--warn);font-weight:600;white-space:pre-line}
+.warnline svg{flex:none;width:20px;height:20px;margin-top:1px}
+.tags{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
+.tag{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:1px 10px;border-radius:var(--r);background:var(--soft);font-size:15px;font-weight:700;white-space:nowrap}
+.tag .chip{width:10px;height:10px;margin:0}
+.tag.warnt{color:var(--warn)}
+.acts2{display:flex;flex-wrap:wrap;gap:10px;margin-top:2px}
+.btn.dan{border-color:var(--dan);color:var(--dan)}.btn.dan:hover{border-color:var(--dan);background:color-mix(in srgb,var(--dan) 12%,transparent)}
+.btn.dan.fill{background:var(--dan);color:var(--ondan)}.btn.dan.fill:hover{background:var(--dan);filter:brightness(1.1)}
+.btn:disabled{cursor:default;opacity:.55}
+.btn.unseen{visibility:hidden}
+.sbody .problembox{align-self:stretch;max-width:640px;margin:0}
+/* repositories with the project each one belongs to */
+.repos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px;align-self:stretch}
+.repos li{position:relative;display:grid;gap:1px;min-width:0;overflow:hidden;padding:8px 14px 8px 16px;border-radius:var(--r);background:var(--soft)}
+.repos li::before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent-ink)}
+.repos b{font-weight:700;overflow-wrap:anywhere}
+.repos span{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere}
+.repos span svg{flex:none;width:16px;height:16px;color:var(--accent-ink)}
+.repos small{color:var(--dim);font-size:15px}
+/* fields, two beside each other where there is room; every message keeps two lines, the longest wraps */
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:4px 16px;align-self:stretch;max-width:700px}
+.fields .field .msg,.dbody .field .msg{min-height:42px}
+.field input::placeholder{color:var(--dim);opacity:1}
+.field input.code{text-transform:uppercase}.field input.code::placeholder{text-transform:none}
+/* the code the PC needs */
+.pccode{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:100%}
+.codebig{font:700 28px/1.2 ui-monospace,'Cascadia Mono',Consolas,monospace;letter-spacing:.04em;user-select:all;overflow-wrap:anywhere}
+.command code{min-width:0;padding:10px 12px;border-radius:var(--r);background:var(--soft);font-size:15px;user-select:all;overflow-wrap:anywhere}
+.pairs{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px;align-items:center}
+.pairs dt{color:var(--dim)}.pairs dd{min-width:0;margin:0}
+@media(max-width:479px){.srow{padding:16px 14px 18px}.codebig{font-size:21px}.pairs{grid-template-columns:minmax(0,1fr);gap:2px}.pairs dd{margin-bottom:8px}}
+
+/* ---- own dialogs, held near the top so they only grow downward ---- */
+.veil{position:fixed;inset:0;z-index:40;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:max(16px,8vh) 16px 16px;scrollbar-width:none;background:rgba(3,24,31,.56)}
+.dialog-open{overflow:hidden}
+.dlg{position:relative;display:flex;flex:none;flex-direction:column;width:min(600px,100%);border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:var(--lift),0 24px 60px -18px rgba(0,0,0,.6);--focus:var(--accent-ink)}
+.dlg:focus{outline:none}
+.dlg>h2{display:flex;align-items:center;min-height:49px;padding:6px 60px 6px 20px;border-bottom:1px solid var(--line);font-size:21px;font-weight:700;line-height:1.2}
+.dlg>.corner{height:49px;border-radius:0 8px 0 0}
+.dbody{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:12px;padding:18px 20px}
+.dfoot{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:0 20px 18px}
+.dproblem,.stepform{align-self:stretch}.dproblem:empty{display:none}
+.dbody .problembox{margin:0}
+.dbody .problembox summary{justify-content:flex-start;gap:10px}
+.dbody .problembox summary::before{content:'';width:7px;height:7px;margin-left:3px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+.dbody .problembox details[open]>summary::before{transform:rotate(135deg)}
+.names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-self:stretch;max-height:min(300px,34vh);overflow:auto;scrollbar-width:thin}
+.names li{min-width:0;padding:6px 10px;border-radius:var(--r);background:var(--soft);overflow-wrap:anywhere}
+@media(max-width:479px){.names{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.busybox{display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;align-self:stretch;gap:14px;text-align:center}
+.busybox svg{width:40px;height:40px;color:var(--accent-ink)}
+.busybox p{font-size:21px;font-weight:700}
+.devcode{align-self:stretch;padding:14px;border-radius:var(--r);background:var(--soft);text-align:center;font:700 38px/1.2 ui-monospace,'Cascadia Mono',Consolas,monospace;letter-spacing:.08em;user-select:all}
+@media(max-width:479px){.devcode{font-size:30px}}
+.steps{display:grid;gap:10px;counter-reset:s}
+.steps>li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 12px;align-items:start}
+.steps>li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r);background:var(--plate);color:var(--plate-ink);font-size:15px;font-weight:700}
+.steps>li>div{display:grid;gap:8px;justify-items:start;min-width:0;padding-top:3px}
+.steps .field{justify-self:stretch}
+/* a failed action is said above the dialogs */
+.notice{z-index:70}
 
 /* ---- roadmap: the numbers, then open, in progress and done below each other ---- */
 .rsum{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 20px;padding:12px 18px;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
@@ -376,9 +517,9 @@ summary.rrow{padding-block:6px;font-weight:400}summary.rrow:hover{color:inherit;
 /* ---- buttons ---- */
 .btn,.act{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:48px;min-height:48px;padding:0 18px;border:1px solid var(--edge);border-radius:var(--r);background:none;color:var(--ink);font-weight:700;white-space:nowrap}
 .act{align-self:flex-start;margin-top:auto;min-height:44px}
-.btn:hover,a.area:hover .act{border-color:var(--ink)}
-.btn.pri,.act.pri,a.area:hover .act.pri{background:var(--accent-ink);border-color:var(--accent-ink);color:var(--panel)}
-.btn.pri:hover,a.area:hover .act.pri{background:color-mix(in oklab,var(--accent-ink),var(--ink) 18%)}
+.btn:hover{border-color:var(--ink)}
+.btn.pri,.act.pri{background:var(--accent-ink);border-color:var(--accent-ink);color:var(--panel)}
+.btn.pri:hover{background:color-mix(in oklab,var(--accent-ink),var(--ink) 18%)}
 .swap{display:inline-grid;align-content:center;justify-items:center}.swap span{grid-area:1/1}.swap .l2{visibility:hidden}.swap.done .l1{visibility:hidden}.swap.done .l2{visibility:visible}
 
 /* ---- changelogs: versions left, text right ---- */
@@ -964,7 +1105,6 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 }
 @media(max-width:1239px){
 .xr{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}.xps{grid-column:1/-1}
-.trio{grid-template-columns:repeat(2,minmax(0,1fr))}.trio>:first-child{grid-row:span 2}
 }
 @media(max-width:759px){
 .rsum{grid-template-columns:minmax(0,1fr)}
@@ -990,7 +1130,6 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 /* the cards fill a phone: the light stays, the shapes would only sit behind the last line */
 .gr{display:none}
 :root{--page:16px}
-.trio{grid-template-columns:minmax(0,1fr)}.trio>:first-child{grid-row:auto}
 .wait{flex-direction:column;align-items:stretch;justify-content:center}
 .todos li:not(.morebox){flex:1 1 auto}
 .todo svg.arrow{margin-left:auto}.todo.more{flex:1}
@@ -1012,7 +1151,6 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .title{gap:10px}
 /* the path wraps below the step back; its first line stays level with the house */
 
-.area-sicherheit{grid-template-columns:minmax(0,1fr)}.area-sicherheit .act{justify-self:start}.area-sicherheit>.hint{grid-column:auto}.area-sicherheit .words{min-height:44px}
 .counts{grid-template-columns:repeat(2,minmax(0,1fr))}.ct{min-width:0;min-height:36px}
 .sline{grid-template-columns:auto minmax(0,1fr) auto;align-content:center;min-height:113px}
 .sline .st{grid-column:2/-1}
@@ -1045,7 +1183,9 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .acctl:focus-visible,.acctx:focus-visible{outline-offset:-4px}
 @media(max-width:759px){.acctl span{display:none}.acctl{padding:0}}
 /* on a phone the name of a project needs the room; the about page is reached from the account page there */
-@media(max-width:479px){.top .tools .acct~a.ico{display:none}}
+@media(max-width:479px){.top .tools .acct~a.ico:not(.gear){display:none}}
+@media(max-width:419px){.top .title{font-size:19px;gap:6px}.top .tools .acct{margin-right:0}}
+@media(max-width:379px){.top .tools .acct~.ico,.top .acctl,.top .acctx{width:44px;min-width:44px}}
 
 /* ---- where a state comes from (a server that collects the projects) ---- */
 .origin{display:flex;align-items:center;gap:5px;min-width:0;color:var(--dim);font-size:15px;line-height:16px}

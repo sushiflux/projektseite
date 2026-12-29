@@ -341,17 +341,31 @@ window.ProjektSicherheit = function (H) {
       el('span', { c: 'viz' }, [bars(s)])]);
   }
 
-  /** The same row across the page of one project. */
-  function card(p) {
+  /** What the tile on the page of a project says below its numbers where there is no list to speak for itself. */
+  const SAYS = {
+    loading: 'Wird gelesen.', never: 'Ob es Lücken gibt, ist noch offen.', failed: 'Die letzte Prüfung ist gescheitert. Der Grund steht auf der Sicherheitsseite.',
+    gone: 'Der Prüfdienst ist nicht erreichbar.', unread: 'Das Ergebnis konnte nicht neu gelesen werden.', old: 'Der Stand ist veraltet. Neue Lücken fehlen hier.',
+    part: 'Nicht alles konnte geprüft werden. Der Grund steht auf der Sicherheitsseite.', good: 'Nichts zu tun.',
+  };
+  const SECRET_TODO = { dringend: 'Schlüssel sperren und neu erzeugen', luecke: 'Nachsehen, ob es ein echter Schlüssel ist' };
+  /** Holes, keys in the code and ends of support, the most urgent first; updates are only counted. */
+  function todo(e) {
+    const programs = [...groupBy(e.funde, programKey)].filter(([, finds]) => topGroup(finds) !== 'update').map(([key, finds]) => {
+      const top = topGroup(finds);
+      const own = finds.filter((f) => (isHole(top) ? isHole(f.gruppe) : f.gruppe === top));
+      return { key, group: top, order: 1, name: finds[0].programm, todo: action(own, top) };
+    });
+    const files = e.secrets.files.map((file) => ({ key: 'key|' + file.datei, group: file.gruppe, order: 0, name: file.datei, todo: SECRET + ': ' + SECRET_TODO[file.gruppe] }));
+    return [...files, ...programs].sort((a, b) => rank(a.group) - rank(b.group) || a.order - b.order || a.name.localeCompare(b.name, 'de'));
+  }
+  /** The security tile of one project; its numbers are those of the row. */
+  function tile(p) {
     const s = view(p.ordner);
-    if (s.kind === 'none') {
-      return el('section', { c: 'area area-sicherheit', k: 'sicherheit-none' }, [el('span', { c: 'sh' }, [el('h2', { t: 'Sicherheit' })]),
-        el('span', { c: 'hint', t: 'Nichts zu prüfen: In diesem Projekt gibt es keine Paketliste und kein Container-Image.' })]);
-    }
-    return el('a', { c: 'area area-sicherheit', k: 'sicherheit', a: { href: secHref(p), 'aria-label': spoken(s) } }, [
-      el('span', { c: 'sh' }, [el('h2', {}, ['Sicherheit', H.icon('go')]), noteNode(noteOf(s))]),
-      bars(s),
-      el('span', { c: 'act' + (s.z.dringend ? ' pri' : ''), t: 'Öffnen' })]);
+    if (s.kind === 'none') return { kind: s.kind };
+    const items = s.e && s.e.geprueft ? todo(s.e) : [];
+    let line = SAYS[s.kind] || '';
+    if (s.kind === 'found') line = items.length ? (isPartial(s) ? SAYS.part : '') : 'Nichts Dringendes, nur Updates.';
+    return { kind: s.kind, note: noteOf(s), spoken: spoken(s), urgent: s.z.dringend, items, line, doubt: isStale(s.kind) };
   }
 
   // ---------- head ----------
@@ -678,11 +692,15 @@ window.ProjektSicherheit = function (H) {
   }
 
   /** A collected project has no source code here: what was not searched for is said, never "nothing found". */
-  const searchedOnPc = (p, e) => !!p.herkunft && !(e && e.secrets.stand === 'ok');
+  const unsearched = (p, e) => !!p.herkunft && !(e && e.secrets.stand === 'ok');
+  // what came from GitHub is not searched anywhere; what the PC sent is searched there
+  const onGithub = (p) => p.herkunft.quelle === 'github';
   const ON_PC = 'Schlüssel im Code: wird am PC geprüft.';
+  const ON_GITHUB = 'Schlüssel im Code: nicht geprüft, die Dateien kommen von GitHub.';
+  const notSearched = (p) => (onGithub(p) ? ON_GITHUB : ON_PC);
   function summary(p, s) {
-    const e = s.e, has = !!e.geprueft, onPc = searchedOnPc(p, e);
-    const own = (texts) => (onPc ? texts.filter((t) => !t.includes('Schlüssel')) : texts);
+    const e = s.e, has = !!e.geprueft, elsewhere = unsearched(p, e);
+    const own = (texts) => (elsewhere ? texts.filter((t) => !t.includes('Schlüssel')) : texts);
     const gaps = own(e.gaps), hints = own(e.hints);
     const scope = [e.pakete || !e.images ? count(e.pakete, 'Paket', 'Pakete') : '', e.images ? count(e.images, 'Image', 'Images') : ''].filter(Boolean).join(', ') + ' angesehen';
     return el('section', { c: 'sum report' + (isStale(s.kind) || S.fail ? ' warnframe' : ''), k: 'sum', a: { 'aria-label': 'Stand der Prüfung' } }, [
@@ -690,7 +708,7 @@ window.ProjektSicherheit = function (H) {
         ...GROUPS.map((g) => el('span', { c: 'ct t-' + g + (s.z[g] ? '' : ' zero'), k: g }, [icon(g), el('b', { t: has ? String(s.z[g]) : '–' }), el('span', { t: many[g](s.z[g]) })])),
         el('span', { c: 'seen', k: 'seen', t: has ? scope : 'noch nichts angesehen' })]),
       stateLine(p.ordner, s),
-      onPc ? el('p', { c: 'gaps onpc', k: 'onpc', t: ON_PC }) : null,
+      elsewhere ? el('p', { c: 'gaps onpc', k: 'onpc', t: notSearched(p) }) : null,
       gaps.length ? el('div', { c: 'gaps', k: 'gaps' }, [el('b', { t: 'Nicht geprüft werden konnte:' }), el('ul', {}, gaps.map((g) => el('li', { t: g })))]) : null,
       hints.length ? details(p.ordner + ' hinweise', 'Hinweise (' + hints.length + ')', el('ul', {}, hints.map((h) => el('li', { t: h }))), 'hints') : null]);
   }
@@ -701,7 +719,7 @@ window.ProjektSicherheit = function (H) {
     if (s.kind === 'loading') return skeleton();
     if (s.kind === 'unread' && !s.e) return [loadProblem()];
     if (s.kind === 'none') {
-      const searched = searchedOnPc(p, s.e) ? ' ' + ON_PC : s.e.secrets.stand === 'ok' ? ' Nach Schlüsseln im Code wurde gesucht, gefunden wurde keiner.' : '';
+      const searched = unsearched(p, s.e) ? ' ' + notSearched(p) : s.e.secrets.stand === 'ok' ? ' Nach Schlüsseln im Code wurde gesucht, gefunden wurde keiner.' : '';
       return [stateCard('shield', 'Nichts zu prüfen', 'In ' + name + ' gibt es keine Paketliste und kein Container-Image.' + searched)];
     }
     if (!s.e && s.kind === 'gone') return [stateCard('warn', 'Der Prüfdienst ist nicht erreichbar', 'Für ' + name + ' liegt kein Ergebnis vor. Bitte nachsehen, ob der Dienst „pruefer“ läuft.', [checkActs()])];
@@ -754,13 +772,15 @@ window.ProjektSicherheit = function (H) {
       if (s.e && s.e.gaps.length) gaps.push({ p, gaps: s.e.gaps });
     }
     const bad = gone || missing.length > 0 || !!S.fail;
-    const onPc = projects.some((p) => searchedOnPc(p, view(p.ordner).e));
+    const skipped = projects.filter((p) => unsearched(p, view(p.ordner).e));
+    const onPc = skipped.some((p) => !onGithub(p)), fromGithub = skipped.length > 0 && !onPc;
     const title = S.fail ? 'Das Ergebnis konnte nicht neu gelesen werden' : gone ? 'Der Prüfdienst ist nicht erreichbar'
       : missing.length ? 'Nicht vollständig: ' + count(missing.length, 'Projekt', 'Projekte') : gaps.length ? 'Alle Projekte geprüft, nicht alles war prüfbar'
-        : onPc ? 'Alle Projekte geprüft. Schlüssel im Code werden am PC gesucht' : 'Alle Projekte sind vollständig geprüft';
+        : onPc ? 'Alle Projekte geprüft. Schlüssel im Code werden am PC gesucht'
+          : fromGithub ? 'Alle Projekte geprüft. Bei denen von GitHub nicht nach Schlüsseln im Code' : 'Alle Projekte sind vollständig geprüft';
     const d = S.data && S.data.letzte;
     // the green sign only if nothing at all was left out
-    const mark = bad ? 'warn' : gaps.length || onPc ? 'shield' : 'good';
+    const mark = bad ? 'warn' : gaps.length || skipped.length ? 'shield' : 'good';
     const chips = missing.map(({ p, text }) => el('li', { k: p.ordner }, [projectChip(p, text)]));
     const more = el('li', { c: 'morebox', k: 'morebox', a: { hidden: '' } }, [el('button', { c: 'btn more-chips', k: 'more', a: { type: 'button', 'data-act': 'missing', 'aria-expanded': String(!!ui.missOpen) } })]);
     return el('section', { c: 'allsum' + (bad ? ' warnframe' : ''), k: 'allsum', a: { 'aria-label': 'Vollständigkeit' } }, [
@@ -899,5 +919,5 @@ window.ProjektSicherheit = function (H) {
   /** Changes whenever something security shows would change, also by the passing of time. */
   const signature = () => [S.text, S.fail && S.fail.kind + S.fail.status, running(), settled(), headState().text, new Date().toDateString()].join('\u0001');
 
-  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, word: shortWord, icon, row, card, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
+  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, word: shortWord, icon, row, tile, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
 };

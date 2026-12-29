@@ -1,4 +1,5 @@
-// All settings of the server image. They come from the environment only; every one may also be given as <NAME>_FILE.
+// Settings of the server image that must be known before it starts. They come from the environment only; every one may also be
+// given as <NAME>_FILE. GitHub and the PC are set up on the page.
 import { readFileSync } from 'node:fs';
 import { isIPv4, isIPv6 } from 'node:net';
 
@@ -7,14 +8,7 @@ export class Startfehler extends Error {
   constructor(saetze) { super(saetze.join('\n')); this.name = 'Startfehler'; this.saetze = saetze; }
 }
 
-const KONTO = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/;
-const REPO = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const NAME = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
-// what the web server accepts as a project, without anything that is special in a path or on Windows
-const ORDNER = /^(?![._ ])[^/\\:*?"<>|\u0000-\u001f\u007f]{1,100}(?<![. ])$/;
-
-/** A secret that no log, JSON or console output of the object around it shows. */
-const versteckt = (o, name, wert) => Object.defineProperty(o, name, { value: wert, enumerable: false });
 const teile = (s) => s.split(',').map((t) => t.trim()).filter(Boolean);
 
 /** "host", "host:port", an IPv4 or IPv6 address (with a port only in brackets); null when it is none of them. */
@@ -38,7 +32,7 @@ export function einstellungen(env = process.env) {
     if (direkt) { fehler.push(`${name} und ${name}_FILE sind beide gesetzt. Bitte nur eines davon angeben.`); return ''; }
     let inhalt;
     try { inhalt = readFileSync(datei, 'utf8').trim(); } catch (f) { fehler.push(`Die Datei aus ${name}_FILE ist nicht lesbar (${f.code ?? 'unbekannter Fehler'}).`); return ''; }
-    // an empty file is a mistake; read as "not set" it would switch a source off without a word
+    // an empty file is a mistake and must not pass as "not set"
     if (!inhalt) fehler.push(`Die Datei aus ${name}_FILE ist leer.`);
     return inhalt;
   }
@@ -49,25 +43,6 @@ export function einstellungen(env = process.env) {
     const gelesen = adresse(a);
     if (gelesen) adressen.push(gelesen);
     else fehler.push(`ADRESSEN enthält „${a.slice(0, 100)}“. Erlaubt sind nur Namen oder IP-Adressen, ohne http:// und ohne Pfad.`);
-  }
-
-  let github = null;
-  const token = wert('GITHUB_SCHLUESSEL'), konto = wert('GITHUB_KONTO'), liste = teile(wert('GITHUB_PROJEKTE')), privat = wert('GITHUB_PRIVAT') || 'intern';
-  if (token) {
-    if (!/^[\x21-\x7e]{20,500}$/.test(token)) fehler.push('GITHUB_SCHLUESSEL sieht nicht wie ein Schlüssel von GitHub aus (Leerzeichen, Umbruch oder falsche Länge).');
-    if (!konto) fehler.push('GITHUB_KONTO fehlt. Es wird gebraucht, sobald GITHUB_SCHLUESSEL gesetzt ist.');
-    else if (!KONTO.test(konto)) fehler.push('GITHUB_KONTO ist kein gültiger Kontoname bei GitHub.');
-    if (!REPO.test(privat)) fehler.push('GITHUB_PRIVAT ist kein gültiger Repo-Name.');
-    if (!liste.length) fehler.push('GITHUB_PROJEKTE fehlt. Es wird gebraucht, sobald GITHUB_SCHLUESSEL gesetzt ist. Beispiel: GITHUB_PROJEKTE=repo-eins,repo-zwei=Ordnername');
-    const projekte = [], ordnerNamen = new Set();
-    for (const eintrag of liste) {
-      const i = eintrag.indexOf('='), repo = (i < 0 ? eintrag : eintrag.slice(0, i)).trim(), ordner = i < 0 ? repo : eintrag.slice(i + 1).trim();
-      if (!REPO.test(repo)) fehler.push(`GITHUB_PROJEKTE: „${repo.slice(0, 100)}“ ist kein gültiger Repo-Name (nur der Name, ohne Konto).`);
-      else if (!ORDNER.test(ordner)) fehler.push(`GITHUB_PROJEKTE: „${ordner.slice(0, 100)}“ ist kein erlaubter Ordnername.`);
-      else if (ordnerNamen.has(ordner.toLowerCase())) fehler.push(`GITHUB_PROJEKTE nennt den Ordner „${ordner}“ doppelt.`);
-      else { ordnerNamen.add(ordner.toLowerCase()); projekte.push({ repo, ordner }); }
-    }
-    github = versteckt({ konto, privat, projekte }, 'schluessel', token);
   }
 
   // The start script switches to these users; checked here so that every wrong setting is reported at once
@@ -82,7 +57,7 @@ export function einstellungen(env = process.env) {
 
   if (fehler.length) throw new Startfehler(fehler);
   return {
-    adressen, github, puid, pgid, tz: tz || null,
+    adressen, puid, pgid, tz: tz || null,
     // places inside the image; only the tests use other ones
     projekte: env.ZENTRALE_PROJEKTE || '/projekte', daten: env.ZENTRALE_DATEN || '/daten/zentrale', port: Number(env.ZENTRALE_PORT || 8090),
   };

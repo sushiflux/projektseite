@@ -15,6 +15,8 @@ import house from './haus.check.mjs';
 import overview from './uebersicht.check.mjs';
 import account from './konto.check.mjs';
 import numbers from './zahlen.check.mjs';
+import projectPage from './projekt.check.mjs';
+import settingsPage from './einstellungen.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -57,10 +59,10 @@ const boxes = (page, selector) => page.$$eval(selector, (els) => els.filter((e) 
   const r = e.getBoundingClientRect();
   return [r.x, r.y, r.width, r.height].map(Math.round).join(',');
 }));
-/** The header offers exactly the about page and light or dark, and nothing opens by itself. */
+/** The header offers exactly the settings, the about page and light or dark, and nothing opens by itself. */
 async function header(page, mode, label) {
   const tools = await page.$$eval('.top .tools > *', (els) => els.map((e) => e.getAttribute('aria-label')));
-  assert.deepEqual(tools, ['Über Projektseite', mode === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht'], label);
+  assert.deepEqual(tools, ['Einstellungen', 'Über Projektseite', mode === 'dark' ? 'Helle Ansicht' : 'Dunkle Ansicht'], label);
   assert.equal(await page.locator('[role="dialog"]').count(), 0, label);
   await houseAt(page, label);
   // the house, the two buttons and the first piece of the path (the step back, else the title) share the first row
@@ -103,7 +105,7 @@ async function inspect(page, label) {
       }
       return parse(getComputedStyle(document.documentElement).backgroundColor);
     };
-    for (const el of document.querySelectorAll('header *, main *, footer *, .due *, .notice *')) {
+    for (const el of document.querySelectorAll('header *, main *, footer *, .due *, .notice *, .veil *')) {
       if (!el.getClientRects().length || getComputedStyle(el).visibility !== 'visible' || el.closest('.skel')) continue;
       const style = getComputedStyle(el);
       const words = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(' ');
@@ -114,7 +116,7 @@ async function inspect(page, label) {
         if (ratio < (large ? 3 : 4.5)) out.contrast.push(words.slice(0, 30) + ' ' + ratio.toFixed(2));
         if (parseFloat(style.fontSize) < 15) out.tiny.push(words.slice(0, 30) + ' ' + style.fontSize);
         if (style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) out.cut.push(words.slice(0, 30));
-        const holders = '.zt, .viz, .words, .tile, .area, .rtext, .top, .wait, .pop, .vlist, .surface, .due, .card, .xr, .sum, .allsum';
+        const holders = '.zt, .viz, .words, .tile, .area, .rtext, .top, .wait, .pop, .vlist, .surface, .due, .card, .xr, .sum, .allsum, .scard, .dlg';
         let holder = el.closest(holders);
         // a holder without a box of its own lends its parts to the one around it
         while (holder && getComputedStyle(holder).display === 'contents') holder = holder.parentElement.closest(holders);
@@ -132,7 +134,7 @@ async function inspect(page, label) {
         const ratio = Math.max(0, ...paints.map((ink) => (Math.max(ink, under) + 0.05) / (Math.min(ink, under) + 0.05)));
         if (ratio < 3) out.contrast.push((el.className.baseVal || el.className) + ' shape ' + ratio.toFixed(2));
       }
-      if (el.matches('button, a.btn, a.todo, a.back, a.area, a.zl, a.name, a.sg, a.ico, a.house, a.allf, a.pchip, a.src, a.acctl, summary, .vlist a, .crumbs a') && !el.closest('details:not([open]) > :not(summary)')) {
+      if (el.matches('button, a.btn, a.todo, a.back, a.go, a.ti, a.alle, a.zl, a.name, a.sg, a.ico, a.house, a.allf, a.pchip, a.src, a.acctl, summary, .vlist a, .crumbs a') && !el.closest('details:not([open]) > :not(summary)')) {
         const box = el.getBoundingClientRect();
         if (box.height < 44 || box.width < 44) out.small.push((words || el.getAttribute('aria-label') || el.className) + ' ' + Math.round(box.width) + 'x' + Math.round(box.height));
       }
@@ -168,7 +170,7 @@ async function roadmapFits(page, label) {
   assert.deepEqual(bad, [], label + ': roadmap row');
 }
 // on the page of a project
-const AREAS = '.top, .trio .area, .trio h2, .trio .lead, .trio .shares, .trio .words, .trio .peek, .trio .shot, .trio .act, .trio .hint';
+const AREAS = '.top, .quad .area, .quad h2, .quad .tnum, .quad .nc, .quad .lead, .quad .tline, .quad .tbox, .quad .act, .quad .hint';
 const SIZES = [[360, 740], [390, 844], [768, 1024], [820, 1100], [1080, 800], [1440, 900], [1920, 1080], [2560, 1300]];
 
 describe('every width, light and dark', { concurrency: 8 }, () => {
@@ -451,13 +453,14 @@ describe('numbers', { concurrency: 8 }, () => {
 
     await v.go('/sternwarte/');
     await ready(page);
-    const words = (kind) => page.locator('.area-' + kind + ' .w').allTextContents();
+    // as they are read on the screen: the number and its word
+    const words = async (kind) => (await page.locator('.area-' + kind + ' .nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
     assert.deepEqual(await words('mockups'), ['1 offen', '6 in Arbeit', '7 fertig']);
     assert.deepEqual(await words('changelog'), ['0 offen', '3 fertig']);
     assert.deepEqual(await words('roadmap'), ['1 offen', '0 in Arbeit', '16 fertig']);
     assert.match(await page.textContent('.area-mockups'), /14 gesamt.*1 Mockup wartet auf dich/s);
     assert.match(await page.textContent('.area-roadmap'), /17 gesamt/);
-    assert.equal(await page.getAttribute('a.area-roadmap', 'href'), '/sternwarte/roadmap/');
+    assert.equal(await page.getAttribute('.area-roadmap a.go', 'href'), '/sternwarte/roadmap/');
     assert.doesNotMatch(await page.textContent('main'), /im Bau/);
 
     await v.go('/nordlicht/');
@@ -518,7 +521,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     await page.click('.crumbs a');
     await ready(page);
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/');
-    assert.equal(await page.getAttribute('a.area-roadmap', 'href'), '/apfelkiste/roadmap/');
+    assert.equal(await page.getAttribute('.area-roadmap a.go', 'href'), '/apfelkiste/roadmap/');
     assert.deepEqual(v.problems, []);
     await v.done();
     await mock.close();
@@ -838,7 +841,7 @@ describe('behaviour', { concurrency: 8 }, () => {
     await page.click('a.name >> nth=0');
     await ready(page);
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/');
-    await page.click('.trio a.area-changelog');
+    await page.click('.area-changelog a.go');
     await ready(page);
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/changelog/');
 
@@ -1007,13 +1010,14 @@ describe('behaviour', { concurrency: 8 }, () => {
       for (let i = 0; i < Math.min(total, 30); i++) {
         await page.keyboard.press('Tab');
         const at = await page.evaluate(() => {
-          const e = document.activeElement, s = getComputedStyle(e, document.activeElement.matches('a.name') ? '::after' : null);
+          // a name and the heading of a tile draw their ring around all of it
+          const e = document.activeElement, s = getComputedStyle(e, e.matches('a.name, a.go') ? '::after' : null);
           const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number).map((n) => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
           // the ring lies outside the element, or inside it where its offset is negative
           let under = parseFloat(s.outlineOffset) < 0 ? e : e.parentElement;
           while (under.parentElement && getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)') under = under.parentElement;
           const a = lum(s.outlineColor), b = lum(getComputedStyle(under).backgroundColor);
-          return { tag: e.tagName, what: e.className + ' ' + (e.getAttribute('href') || e.getAttribute('data-act') || ''), ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+          return { tag: e.tagName, what: e.className + ' ' + (e.getAttribute('href') || e.getAttribute('data-act') || e.getAttribute('aria-label') || ''), ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
             contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
         });
         assert.ok(at.ring, path + ': no focus ring on ' + at.what);
@@ -1049,6 +1053,8 @@ house.register(tools);
 overview.register(tools);
 account.register(tools);
 numbers.register(tools);
+projectPage.register(tools);
+settingsPage.register(tools);
 
 describe('sign', { concurrency: 8 }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];

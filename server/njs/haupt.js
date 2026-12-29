@@ -41,11 +41,14 @@ const ordnerFehler = (r, fehler) => {
   json(r, 500, { fehler: 'ordner', text: 'Der Projektordner konnte nicht gelesen werden: ' + fehler.message });
 };
 
+const ordnerFehlt = (r) => json(r, 503, { fehler: 'ordner_fehlt', text: 'Deinen Projekte-Ordner gibt es gerade nicht. In den Einstellungen kannst du einen neuen wählen.' });
+
 /** Order of the tiles: umlauts next to their letter, upper and lower case mixed. */
 const sortierung = (s) => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
 
 async function apiProjekte(r) {
   let ordner;
+  if (projekte.fehlt()) { ordnerFehlt(r); return; }
   try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
   const dateien = listen.vorhandene();
   const offene = await Promise.all(ordner.map((o) => listen.offene(o.slug, dateien)));
@@ -55,7 +58,7 @@ async function apiProjekte(r) {
     try {
       const mockups = projekte.mockups(o);
       const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null;
-      const von = her(o.ordner);
+      const von = her(o);
       const offen = offene[i] || von.liste;
       if (!mockups && !changelog && !offen) return;
       const roadmap = projekte.roadmap(o);
@@ -87,9 +90,10 @@ function apiRoadmap(r, slug) {
 /** Projects with a tile, and those without one in which the checker found something to check. */
 async function apiSicherheit(r) {
   let ordner;
+  if (projekte.fehlt()) { ordnerFehlt(r); return; }
   try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
   const dateien = listen.vorhandene(), her = herkunft.lesen();
-  const kacheln = await Promise.all(ordner.map(async (o) => projekte.hatMockups(o) || projekte.hatChangelog(o) || !!her(o.ordner).liste || !!(await listen.offene(o.slug, dateien))));
+  const kacheln = await Promise.all(ordner.map(async (o) => projekte.hatMockups(o) || projekte.hatChangelog(o) || !!her(o).liste || !!(await listen.offene(o.slug, dateien))));
   json(r, 200, await sicherheit.stand(ordner.map((o, i) => ({ name: o.ordner, kachel: kacheln[i] }))));
 }
 
@@ -142,13 +146,13 @@ function mockup(r, o, rest) {
   if (!info || !info.isFile()) { nichts(r); return; }
   if (namen.length === 1 && namen[0] === 'index.html' && zentrale(r, o, ordner.concat(namen))) return;
   // nginx decodes this address again, so every part is encoded
-  r.internalRedirect('/_datei/' + [o.ordner].concat(ordner, namen).map(encodeURIComponent).join('/'));
+  r.internalRedirect((projekte.nurGithub(o) ? '/_github/_datei/' : '/_datei/') + [o.ordner].concat(ordner, namen).map(encodeURIComponent).join('/'));
 }
 
 /** Logo or wordmark under its fixed address; which file that is was decided in marke.js. */
 function markeSenden(r, o, name) {
   const namen = marke.datei(o, name);
-  if (namen) r.internalRedirect('/_markendatei/' + [o.ordner].concat(namen).map(encodeURIComponent).join('/'));
+  if (namen) r.internalRedirect((projekte.nurGithub(o) ? '/_github/_markendatei/' : '/_markendatei/') + [o.ordner].concat(namen).map(encodeURIComponent).join('/'));
   else nichts(r);
 }
 
@@ -183,9 +187,11 @@ async function weg(r) {
   if (r.uri.startsWith('/_api/')) { await api(r); return; }
   if (r.uri === '/') { seite(r, 200); return; }
   if (!m) { nichts(r); return; }
-  // the page across all projects; a project folder of this name keeps its other addresses
+  // the pages that belong to no project; a project folder of this name keeps its other addresses
   if (r.uri === '/sicherheit/') { seite(r, 200); return; }
   if (r.uri === '/sicherheit') { umleitung(r, '/sicherheit/'); return; }
+  if (r.uri === '/einstellungen/') { seite(r, 200); return; }
+  if (r.uri === '/einstellungen') { umleitung(r, '/einstellungen/'); return; }
 
   const o = projekte.nachSlug(m[1]);
   if (rest.startsWith('/mockups/')) { if (o) mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
@@ -202,7 +208,7 @@ async function weg(r) {
   const liste = o && (await listen.offene(o.slug));
   const mockups = !!o && projekte.hatMockups(o);
   // a project without a tile can still have findings, and the page across all projects leads to them
-  const kachel = !!liste || mockups || (!!o && !!herkunft.lesen()(o.ordner).liste) || (!!o && projekte.hatChangelog(o));
+  const kachel = !!liste || mockups || (!!o && !!herkunft.lesen()(o).liste) || (!!o && projekte.hatChangelog(o));
   if (!kachel && !(o && !rest.startsWith('/changelog') && sicherheit.kennt(o.ordner))) { seite(r, 404); return; }
   if (rest === '/mockups' && !mockups) nichts(r);
   else if (rest === '/changelog/' && liste) weiterleiten(r, liste, 'GET', '');

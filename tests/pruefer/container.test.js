@@ -75,7 +75,8 @@ const schreib = (pfad, inhalt) => { const ziel = join(projekte, pfad); mkdirSync
 const FALLE = 'console.log(1); require("fs").writeFileSync("/projekte/AUSGEFUEHRT", "x")';
 
 // made up anew for every run, so that nothing in this file looks like a real one
-const zufall = (n) => Array.from({ length: n }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[randomInt(57)]).join('');
+// every fourth sign is a digit: Gitleaks passes over a value without any, and over one in which it happens to read a word
+const zufall = (n) => Array.from({ length: n }, (_, i) => (i % 4 === 3 ? '23456789'[randomInt(8)] : 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'[randomInt(49)])).join('');
 const WERTE = { sicher: 'ghp_' + zufall(36), verdacht: zufall(32), erlaubt: zufall(32), liste: zufall(32), probe: zufall(32), fremd: 'ghp_' + zufall(36), utf16: 'ghp_' + zufall(36) };
 
 function anlegen() {
@@ -171,7 +172,7 @@ before(async () => {
   helfer(LINKS);
   vorher = abdruck(projekte);
   await lauf('docker', compose('down', '--timeout', '1'), { env });
-  await lauf('docker', ['volume', 'rm', '-f', NAME + '-ergebnis', NAME + '-datenbank']);
+  await lauf('docker', ['volume', 'rm', '-f', NAME + '-ergebnis', NAME + '-datenbank', NAME + '-github']);
   // the web server's side touches the volume first: the checker must be able to write all the same
   await lauf('docker', compose('create', 'projektseite'), { env });
   await lauf('docker', compose('up', '-d', '--build', '--wait', '--wait-timeout', '60', 'pruefer'), { env });
@@ -180,7 +181,7 @@ before(async () => {
 after(() => {
   try {
     execFileSync('docker', compose('down', '--timeout', '1'), { env, stdio: 'ignore' });
-    for (const a of [['volume', 'rm', '-f', NAME + '-ergebnis', NAME + '-datenbank'], ['image', 'rm', '-f', C]]) execFileSync('docker', a, { stdio: 'ignore' });
+    for (const a of [['volume', 'rm', '-f', NAME + '-ergebnis', NAME + '-datenbank', NAME + '-github'], ['image', 'rm', '-f', C]]) execFileSync('docker', a, { stdio: 'ignore' });
   } finally { try { helfer(LINKS_WEG); } finally { quellen.closeAllConnections(); quellen.close(); rmSync(basis, { recursive: true, force: true, maxRetries: 5 }); } }
 });
 

@@ -2,7 +2,7 @@
 
 Eine lokale Webseite für alle Projekte in einem Projekte-Ordner: je Projekt eine Kachel, dahinter die Mockups und die
 Changelogs, immer unter derselben Adresse. Ein zweiter Dienst, der Prüfer, sucht täglich nach bekannten Sicherheitslücken und
-neueren Versionen. Beides ist nur an diesem PC erreichbar.
+neueren Versionen. Ein dritter steht hinter der Einstellungsseite. Alles ist nur an diesem PC erreichbar.
 
 ## Adressen
 
@@ -14,6 +14,7 @@ neueren Versionen. Beides ist nur an diesem PC erreichbar.
 | `http://projekte/<projekt>/changelog/` | die offene Liste zum Bestätigen, sonst die bisherigen Changelogs |
 | `http://projekte/<projekt>/sicherheit/` | Lücken, Updates und Support-Ende des Projekts |
 | `http://projekte/sicherheit/` | dasselbe über alle Projekte, nach Programm |
+| `http://projekte/einstellungen/` | Projekte-Ordner, Verbindung zu Unraid, GitHub |
 
 `<projekt>` ist der Ordnername in Kleinbuchstaben. Dieselben Seiten gibt es unter `http://projekte.localhost/`.
 
@@ -34,13 +35,14 @@ Im Ordner der Projektseite:
 
 | Befehl | Wirkung |
 |---|---|
-| `start` | startet Webserver und Prüfer; läuft der Webserver schon, lädt er die Einstellungen neu. Ohne Befehl gilt `start`. |
-| `stop` | hält beide an, bis sie wieder gestartet werden |
+| `start` | startet alles und richtet das Hilfsprogramm ein; läuft der Webserver schon, lädt er die Einstellungen neu. Ohne Befehl gilt `start`. |
+| `stop` | hält alles an, auch das Hilfsprogramm, bis es wieder gestartet wird |
 | `restart` | hält an und startet neu |
 | `status` | zeigt Zustand, Port, Speicher, ob der Webserver antwortet und was der Prüfer zuletzt tat |
 | `logs` | zeigt die letzten 100 Meldungen von allen |
 | `verbinden <Adresse> <PC-Code>` | sendet den Stand dieses PCs an eine Projektseite auf Unraid, siehe unten |
 | `trennen` | beendet das Senden |
+| `helfer-entfernen` | beendet das Hilfsprogramm und nimmt es aus dem Autostart von Windows; der nächste `start` richtet es wieder ein |
 
 | Schalter | Wirkung |
 |---|---|
@@ -51,13 +53,54 @@ Lässt sich der Prüfer nicht bauen oder starten, läuft die Seite ohne ihn weit
 
 Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wurde mit `stop` angehalten.
 
+## Einstellungsseite
+
+`http://projekte/einstellungen/` hat drei Karten.
+
+**Projekte-Ordner:** Ein Klick öffnet das gewohnte Windows-Fenster. Danach zeigt die Seite, welche Projekte sie dort findet. Erst mit
+„Übernehmen“ wechselt sie, das dauert einige Sekunden. Startet sie mit dem neuen Ordner nicht, gilt der alte wieder, und der Grund steht da.
+Nicht möglich sind ganze Laufwerke, Ordner von Windows, von Programmen oder dem Benutzerkonto selbst, Netzlaufwerke und Verknüpfungen.
+
+- Dafür läuft auf dem PC ein kleines Hilfsprogramm (`windows/helfer.ps1`): unsichtbar, mit den Rechten des angemeldeten Benutzers, ohne
+  offenen Port. Es startet mit Windows über die Verknüpfung „Projektseite Helfer“ im Autostart-Ordner. Läuft es nicht, sagt es die Seite;
+  `start` bringt es zurück.
+- **Der Ordner ist verschoben oder das Laufwerk fehlt:** Die Seite startet trotzdem und bietet den Wechsel an. Ist der Ordner wieder da, bindet das
+  Hilfsprogramm ihn nach etwa einer halben Minute selbst wieder ein.
+- **Die Projektseite selbst ist umgezogen:** in ihrem neuen Ordner einmal `.\projektseite.ps1 start` ausführen. Liegt der Projekte-Ordner jetzt woanders,
+  danach auf der Seite neu wählen.
+
+**Unraid:** Adresse und PC-Code eingeben, siehe [Abgleich mit Unraid](#abgleich-mit-unraid-optional).
+
+**GitHub:** Projekte, die nur auf GitHub liegen, erscheinen neben denen vom PC. Ein Ordner auf dem PC gilt immer. Siehe [GitHub](#github-optional).
+
+## GitHub (optional)
+
+Geht am PC und auf Unraid gleich. Die Seite benutzt eine eigene GitHub-App, die nur lesen darf. Die App legst du einmal an:
+
+1. Auf der Einstellungsseite „GitHub“ öffnen und dem Link folgen. Er führt zu *Settings → Developer settings → GitHub Apps → New GitHub App*, das
+   meiste ist ausgefüllt. Der Name muss bei GitHub einmalig sein, höchstens 34 Zeichen.
+2. **Enable Device Flow** ankreuzen, das kann der Link nicht. *Webhook → Active* bleibt aus. Unter *Repository permissions* steht *Contents: Read-only*, *Metadata: Read-only* kommt
+   von selbst dazu. *Only on this account*, dann *Create GitHub App*.
+3. Die **Client ID** (nicht die App ID) kopieren und auf der Einstellungsseite eintragen. Ein Client Secret oder ein privater Schlüssel wird nicht gebraucht.
+4. In der App links *Install App → Install*, dann *Only select repositories* und die Repos auswählen. Wer Mockups und Roadmaps in einem
+   privaten Repo `intern` hält (je Projekt ein Ordner mit dem Namen des Repos), wählt es mit aus.
+5. Auf der Einstellungsseite „Verbinden“, den gezeigten Code auf <https://github.com/login/device> eingeben und bestätigen.
+
+Dieselbe App reicht für PC und Unraid, verbunden wird an jedem Ort einmal. Andere Repos auswählen: bei GitHub unter *Settings → Applications → Installed GitHub Apps → Configure*.
+
+- Geholt werden nur Changelogs, Roadmap, Mockups, Logos und Paketlisten, alle zehn Minuten das Geänderte. Gesprochen wird nur mit `github.com` und `api.github.com`.
+- Der Zugang gilt acht Stunden und wird von selbst erneuert. War die Seite sechs Monate aus, einmal neu verbinden.
+- „Trennen“ löscht den Zugang hier und alle Projekte, die nur von GitHub kamen. Ganz zurücknehmen: bei GitHub unter *Settings → Applications → Authorized GitHub Apps → Revoke*.
+- Am PC ist der Zugang verschlüsselt gespeichert, der Schlüssel dazu liegt getrennt in `.secrets`. Auf Unraid liegt er unverschlüsselt im Datenordner, nur für die
+  Anmeldung lesbar: Dort gibt es keinen zweiten Ort für einen Schlüssel. Wer den Datenordner sichert oder freigibt, sollte das wissen.
+
 ## Einstellungen (`.env`)
 
 `projektseite.ps1` legt die Datei selbst an; `.env.example` erklärt die Werte.
 
 | Wert | Bedeutung | Vorgabe |
 |---|---|---|
-| `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden | der Ordner über der Projektseite |
+| `PROJEKTE_ORDNER` | Ordner mit allen Projekten, nur lesend eingebunden; wechseln geht auf der Einstellungsseite | der Ordner über der Projektseite |
 | `LISTEN_ORDNER` | Ordner für die Anmeldungen offener Listen | `.projektseite/offen` im Benutzerordner |
 | `PROJEKTSEITE_PORT` | Port auf `127.0.0.1` | 80 |
 | `ABGLEICH_ADRESSE` | Adresse der Projektseite auf Unraid, setzt `verbinden` | leer (aus) |
@@ -65,18 +108,18 @@ Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wu
 
 ## Abgleich mit Unraid (optional)
 
-Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seinen Stand:
+Läuft die Projektseite auch auf einem Unraid-Server, sendet dieser PC ihr seinen Stand. Verbunden wird auf der Einstellungsseite oder mit diesem Befehl:
 
 ```powershell
 .\projektseite.ps1 verbinden http://192.0.2.10:8080 ABCD-EFGH-IJKL-MNOP
 ```
 
-Adresse ist die IP-Adresse des Servers mit dem Webport. Der PC-Code steht im Log des Containers; fehlt er im Befehl, wird danach gefragt.
+Adresse ist die IP-Adresse des Servers mit dem Webport. Der PC-Code steht im Log des Containers und dort auf der Einstellungsseite; fehlt er im Befehl, wird danach gefragt.
 Ein Lauf genügt: Der PC ist verbunden und sendet, sonst steht da, was nicht stimmt. `start` und `stop` nehmen den Abgleich künftig mit.
 
 - Der PC-Code gilt nur einmal. Aus ihm handeln PC und Server einen dauerhaften Schlüssel aus, der nie über die Leitung geht und in keinem Log
   steht. Am PC liegt er in `.secrets/abgleich-schluessel`.
-- Bricht das Verbinden ab, den Befehl einfach wiederholen. Ist der PC schon verbunden, geht er auch ohne Code, zum Beispiel nach `trennen`
+- Bricht das Verbinden ab, mit demselben Code noch einmal verbinden. Ist der PC schon verbunden, geht er auch ohne Code, zum Beispiel nach `trennen`
   oder mit einer neuen Adresse.
 
 - Roadmaps, Changelogs und offene Listen sind nach höchstens einer Minute da, neue Mockups nach wenigen Minuten. Mockups erscheinen erst,
@@ -218,7 +261,11 @@ OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `
 - Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis
   liegt nicht als Datei auf der Seite, starten lässt er sich nur von der Seite selbst.
-- Es gibt keine Anmeldung. Wer an diesem Windows-Konto sitzt, sieht die Seite.
+- Es gibt keine Anmeldung. Wer an diesem Windows-Konto sitzt, sieht die Seite und kann die Einstellungen ändern.
+- Einstellungen ändert nur die Seite selbst: Fremde Webseiten und Mockups werden abgewiesen. Der Dienst dahinter hat keinen Port, sieht keine Projekte
+  und hat keinen Zugriff auf Docker.
+- Der neue Ordner kommt immer aus dem Windows-Fenster, nie aus dem Browser. Dienst und Hilfsprogramm sprechen über zwei Dateien in `.run/post`, die nur dieses
+  Windows-Konto lesen darf; angenommen werden dort nur vier feste Aufträge.
 
 ## Unraid
 
@@ -227,19 +274,16 @@ am PC gibt es dort eine Anmeldung, weil die Seite im Heimnetz erreichbar ist. Di
 
 ### Einstellungen
 
-Nichts davon muss ausgefüllt werden. Alles steht in der Vorlage, eine Einstellungsseite gibt es nicht. Jeder Wert geht auch als `<NAME>_FILE` (Pfad zu einer Datei mit dem Wert;
+Nichts davon muss ausgefüllt werden. GitHub verbindest du auf der Einstellungsseite, siehe [GitHub](#github-optional). Jeder Wert geht auch als `<NAME>_FILE` (Pfad zu einer Datei mit dem Wert;
 nur für den PUID lesbar machen, `chmod 600`).
 
 | Wert | Bedeutung | Vorgabe |
 |---|---|---|
 | `ADRESSEN` | eigene Namen, unter denen die Seite aufgerufen wird, durch Komma, ohne `http://`; über die IP-Adresse geht es immer | leer |
-| `GITHUB_SCHLUESSEL` | Schlüssel mit Leserecht; leer: keine Quelle GitHub | leer |
-| `GITHUB_KONTO`, `GITHUB_PROJEKTE` | Konto und Repos (`repo-eins,repo-zwei=Ordnername`), nötig mit GitHub-Schlüssel | leer |
-| `GITHUB_PRIVAT` | Repo mit den privaten Ordnern | `intern` |
 | `PUID`, `PGID` | Eigentümer der Daten, nicht 0, 101 oder 10001 | 99, 100 |
 | `TZ` | Zeitzone, Unraid setzt sie selbst | UTC |
 | Webport | Port auf dem Server (im Container fest 8080) | 8080 |
-| Daten (`/daten`) | Konto, Schlüssel des PCs, Projekte, Datenbanken des Prüfers (`datenbank` darf gelöscht werden) | `/mnt/cache/appdata/projektseite` |
+| Daten (`/daten`) | Konto, Schlüssel des PCs, Zugang zu GitHub, Projekte, Datenbanken des Prüfers (`datenbank` darf gelöscht werden) | `/mnt/cache/appdata/projektseite` |
 
 Die Vorlage startet den Container nur lesend, mit `/tmp` im Speicher und ohne Rechte außer `CHOWN`, `SETUID`, `SETGID` und `KILL`.
 Root bleibt nur ein kleines Startskript, das die Ordner anlegt, die drei Programme startet und beendet. Webserver, Anmeldung und
@@ -251,9 +295,9 @@ aus, endet der Container mit Fehler und wird neu gestartet. Der Prüfer lädt ru
 1. Den Container installieren und starten. Es ist nichts einzutragen.
 2. Im Docker-Tab das Log des Containers öffnen. Dort stehen zwei Codes, beide gelten nur einmal:
    - **Einrichtungscode:** Seite öffnen, den Code und ein Passwort mit mindestens 12 Zeichen eingeben. Ein zweiter Faktor ist freiwillig.
-   - **PC-Code:** am PC den Befehl ausführen, der im Log daneben steht, mit der IP-Adresse des Servers. Danach kommen die Projekte von selbst.
+   - **PC-Code:** am PC auf der Einstellungsseite mit der IP-Adresse des Servers eingeben oder den Befehl ausführen, der im Log daneben steht. Danach kommen die Projekte von selbst.
 
-Solange ein Code gebraucht wird, steht er nach jedem Start wieder im Log. Ohne PC geht es auch, dann mit GitHub als Quelle.
+Solange ein Code gebraucht wird, steht er nach jedem Start wieder im Log, der PC-Code auch auf der Einstellungsseite. Ohne PC geht es auch, dann mit GitHub als Quelle.
 
 **Passwort vergessen:** Container anhalten, `/mnt/cache/appdata/projektseite/zentrale/konto.json` löschen, starten. Im Log steht ein neuer
 Code. Die Projekte bleiben.
@@ -296,6 +340,14 @@ node --test --test-timeout=150000 "tests/quellen/*.test.js"   # oder: npm run te
 ```
 
 Die Tests für GitHub und den Abgleich benutzen erfundene Projekte und ein nachgebautes GitHub auf diesem PC. Einer davon braucht Docker.
+
+```powershell
+npm run test:zentrale
+npm run test:helfer
+```
+
+Die ersten prüfen Anmeldung und Einstellungen, die zweiten das Hilfsprogramm unter Windows. Diese arbeiten in einer Kopie mit eigenen Namen `pspt-helf-…`; das
+Windows-Fenster ist nachgestellt, der Autostart-Ordner auch.
 
 ```powershell
 npm run test:image

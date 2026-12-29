@@ -57,7 +57,7 @@ export const KONTO = 'Beispiel', TOKEN = 'github_pat_' + randomBytes(20).toStrin
 
 /** The part of the GitHub API that is used, with everything it can do wrong. repos: { name: { dateien, zeit, mehr: [extra tree entries], zeiten: { path: seconds } } } */
 export async function falschesGithub(t, repos) {
-  const st = { repos, anfragen: [], stoerung: null, koerper: new Map(), grenzeBaum: Infinity };
+  const st = { repos, anfragen: [], stoerung: null, koerper: new Map(), grenzeBaum: Infinity, auswahl: null, verbunden: true, angehalten: false };
   const baumVon = (repo) => {
     const wurzel = { typ: 'tree', kinder: new Map() };
     for (const [pfad, inhalt] of Object.entries(repo.dateien)) { let k = wurzel; const t2 = pfad.split('/'); for (const o of t2.slice(0, -1)) { if (!k.kinder.has(o)) k.kinder.set(o, { typ: 'tree', kinder: new Map() }); k = k.kinder.get(o); } const sha = blob(inhalt); st.koerper.set(sha, Buffer.from(inhalt)); k.kinder.set(t2.at(-1), { typ: 'blob', sha, size: Buffer.byteLength(inhalt) }); }
@@ -72,6 +72,12 @@ export async function falschesGithub(t, repos) {
     const s = st.stoerung?.(q, u);
     if (s) { sende(s[0], s[1] ?? { message: 'STRENG-GEHEIM' }, s[2]); return; }
     if (q.headers.authorization !== 'Bearer ' + TOKEN) { sende(401, { message: 'Bad credentials' }); return; }
+    if (u.pathname === '/user/installations') { sende(200, { total_count: 2, installations: [{ id: 1, account: { login: KONTO }, html_url: 'https://github.com/settings/installations/1', suspended_at: st.angehalten ? '2026-01-01T00:00:00Z' : null }, { id: 2, account: { login: 'fremd' }, html_url: 'https://github.com/settings/installations/2', suspended_at: null }] }); return; }
+    if (/^\/user\/installations\/\d+\/repositories$/.test(u.pathname)) {
+      const alle = [...(st.auswahl ?? Object.keys(st.repos)).map((name) => ({ name, owner: { login: KONTO } })), { name: 'fremd', owner: { login: 'fremd' } }], n = Number(u.searchParams.get('per_page')), s0 = (Number(u.searchParams.get('page')) - 1) * n;
+      sende(200, { total_count: alle.length, repositories: alle.slice(s0, s0 + n) });
+      return;
+    }
     const m = new RegExp(`^/repos/${KONTO}/([^/]+)(/.*)?$`, 'i').exec(u.pathname), repo = m && st.repos[decodeURIComponent(m[1])], rest = m?.[2] ?? '';
     if (!repo) { sende(404, { message: 'Not Found' }); return; }
     if (rest === '') { sende(200, { default_branch: 'main' }); return; }
@@ -102,6 +108,9 @@ export function alsRepos(dateien, name, zeit = COMMIT, privat = {}) {
   return { [name]: { dateien: aussen, zeit }, intern: { dateien: { ...innen, ...privat }, zeit, zeiten: { [name + '/ROADMAP.md']: 1790000000 } } };
 }
 
+/** Somebody who is connected to the invented GitHub; how that comes about is tested in zugang.test.js. */
+const zugangZu = (g) => ({ verbunden: () => !!g?.verbunden, konto: () => (g?.verbunden ? KONTO : null), token: async () => TOKEN, verworfen: async () => false });
+
 /** The receiver behind a small HTTP server, as the image runs it. `pc: { schluessel }` starts it with a PC already connected. */
 export async function zentrale(t, { projekte, daten, github = null, pc = null, jetzt, githubTakt }) {
   const z = { projekte, daten, log: [], q: null, stoerung: null };
@@ -109,7 +118,7 @@ export async function zentrale(t, { projekte, daten, github = null, pc = null, j
   z.start = async () => {
     const melde = (x) => z.log.push(x);
     z.verbindung = await pcVerbindung({ ordner: daten, melde, jetzt });
-    z.q = quellen({ e: { projekte, daten, github }, verbindung: z.verbindung, melde, jetzt, githubTakt });
+    z.q = quellen({ e: { projekte, daten }, verbindung: z.verbindung, zugang: zugangZu(github), melde, jetzt, githubTakt, githubAdresse: github?.adresse });
     await z.q.bereit;
   };
   await z.start();

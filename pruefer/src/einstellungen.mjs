@@ -47,7 +47,7 @@ export const MINDESTENS = { npm: 50_000, NuGet: 500, Go: 1000, PyPI: 5000, 'crat
 /** Settings of this process. PRUEFER_TEST names a JSON file with other addresses and minimums, for the tests only. */
 export function einstellungen(env = process.env) {
   const e = {
-    projekte: env.PRUEFER_PROJEKTE || '/projekte', ergebnis: env.PRUEFER_ERGEBNIS || '/ergebnis', datenbank: env.PRUEFER_DATENBANK || '/datenbank',
+    projekte: env.PRUEFER_PROJEKTE || '/projekte', weitere: env.PRUEFER_WEITERE || null, ergebnis: env.PRUEFER_ERGEBNIS || '/ergebnis', datenbank: env.PRUEFER_DATENBANK || '/datenbank',
     // address to listen on; unset means all of them, the combined image sets the loopback
     adresse: env.PRUEFER_ADRESSE || undefined, port: Number(env.PRUEFER_PORT || 8080), osv: env.PRUEFER_OSV || 'osv-scanner', trivy: env.PRUEFER_TRIVY || 'trivy', 
     // set and empty: no search for passwords and keys (the server image has no source code to search)

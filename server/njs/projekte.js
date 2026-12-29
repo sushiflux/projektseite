@@ -5,6 +5,10 @@ import name from './name.js';
 import auslesen from './auslesen.js';
 
 const WURZEL = '/projekte';
+// Only on the PC: projects that lie on GitHub alone, fetched by the settings service. The folder on the PC always wins.
+const WEITERE = '/github/projekte';
+// lies in the empty folder that is mounted while the real one is missing, see projektseite.ps1
+const FEHLT = WURZEL + '/.ordner-fehlt';
 const DATEIEN = { release: 'CHANGELOG.md', beta: 'CHANGELOG.beta.md', nightly: 'CHANGELOG.nightly.md' };
 // The container has 64 MB: three changelogs of 2 MB each would end the worker process, and with it the page for every project.
 const MAX_DATEI = 1024 * 1024;
@@ -13,13 +17,18 @@ const FRISCH = 2000; // ms; a file written just now may still be growing, so not
 const LOGENDE = 16384; // bytes read from the end of Git's log, however long it is
 const BILD = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
-/** Folders directly below the root that may be a project: no links, no hidden ones, none that begins with "_". */
+/** Entries of the second root; none when it does not exist, which is the usual case. */
+function weitere() {
+  try { return fs.readdirSync(WEITERE, { withFileTypes: true }).map((e) => ({ e, wurzel: WEITERE })); } catch (fehler) { return []; }
+}
+
+/** Folders directly below the roots that may be a project: no links, no hidden ones, none that begins with "_". */
 function ordner() {
   const gefunden = [], slugs = {};
-  for (const e of fs.readdirSync(WURZEL, { withFileTypes: true })) {
+  for (const { e, wurzel } of fs.readdirSync(WURZEL, { withFileTypes: true }).map((x) => ({ e: x, wurzel: WURZEL })).concat(weitere())) {
     if (!e.isDirectory() || /^[._]/.test(e.name)) continue;
     try {
-      const o = { ordner: e.name, slug: name.slug(e.name), pfad: name.pfad(e.name), bekannt: Object.create(null) };
+      const o = { ordner: e.name, wurzel, slug: name.slug(e.name), pfad: name.pfad(e.name), bekannt: Object.create(null) };
       if (slugs['/' + o.slug]) continue;
       slugs['/' + o.slug] = true;
       gefunden.push(o);
@@ -28,12 +37,15 @@ function ordner() {
   return gefunden;
 }
 
+/** True while the folder on the PC is missing and an empty one stands in for it. */
+const fehlt = () => { try { return fs.lstatSync(FEHLT).isFile(); } catch (fehler) { return false; } };
+
 const nachSlug = (slug) => ordner().find((o) => o.slug === slug) || null;
 
 /** What lies directly in the folder of a project, read once per request; null when it cannot be read. */
 function eintraege(projekt) {
   if (projekt.eintraege === undefined) {
-    try { projekt.eintraege = fs.readdirSync(WURZEL + '/' + projekt.ordner, { withFileTypes: true }); } catch (fehler) { projekt.eintraege = null; }
+    try { projekt.eintraege = fs.readdirSync(projekt.wurzel + '/' + projekt.ordner, { withFileTypes: true }); } catch (fehler) { projekt.eintraege = null; }
   }
   return projekt.eintraege;
 }
@@ -54,7 +66,7 @@ function info(projekt, pfad, oben) {
 
 /** Facts about a path below a project; null when it is missing or any part of it is a link. */
 function echt(projekt, namen) {
-  let pfad = WURZEL + '/' + projekt.ordner, i = null;
+  let pfad = projekt.wurzel + '/' + projekt.ordner, i = null;
   for (let n = 0; n < namen.length; n++) {
     pfad += '/' + namen[n];
     i = info(projekt, pfad, n === 0 ? namen[0] : null);
@@ -63,12 +75,12 @@ function echt(projekt, namen) {
   return i;
 }
 
-const pfadVon = (projekt, namen) => WURZEL + '/' + projekt.ordner + '/' + namen.join('/');
+const pfadVon = (projekt, namen) => projekt.wurzel + '/' + projekt.ordner + '/' + namen.join('/');
 
 function lesen(projekt, namen) {
   const info = echt(projekt, namen);
   if (!info || !info.isFile() || info.size > MAX_DATEI) return null;
-  try { return fs.readFileSync(WURZEL + '/' + projekt.ordner + '/' + namen.join('/'), 'utf8'); } catch (fehler) { return null; }
+  try { return fs.readFileSync(projekt.wurzel + '/' + projekt.ordner + '/' + namen.join('/'), 'utf8'); } catch (fehler) { return null; }
 }
 
 /**
@@ -78,7 +90,7 @@ function lesen(projekt, namen) {
 function gemerkt(projekt, art, dateien, rechnen) {
   const infos = dateien.map((namen) => echt(projekt, namen)), merker = typeof ngx === 'object' && ngx.shared && ngx.shared.gelesen;
   const stand = infos.map((i) => (i && i.isFile() ? [i.mtimeMs, i.ctimeMs, i.size].join('/') : '-')).join(' ');
-  const schluessel = process.pid + ' ' + art + ' ' + projekt.ordner;
+  const schluessel = process.pid + ' ' + art + ' ' + projekt.wurzel + '/' + projekt.ordner;
   try {
     const alt = merker && merker.get(schluessel), j = alt && JSON.parse(alt);
     if (j && j.stand === stand) return j.wert;
@@ -94,7 +106,7 @@ function gemerkt(projekt, art, dateien, rechnen) {
 function bytes(projekt, namen) {
   const info = echt(projekt, namen);
   if (!info || !info.isFile() || info.size > MAX_DATEI) return null;
-  try { return { inhalt: fs.readFileSync(WURZEL + '/' + projekt.ordner + '/' + namen.join('/')), stand: Math.floor(info.mtimeMs) }; } catch (fehler) { return null; }
+  try { return { inhalt: fs.readFileSync(projekt.wurzel + '/' + projekt.ordner + '/' + namen.join('/')), stand: Math.floor(info.mtimeMs) }; } catch (fehler) { return null; }
 }
 
 const hatMockups = (projekt) => { const i = echt(projekt, ['intern', 'mockups', 'index.html']); return !!i && i.isFile(); };
@@ -176,4 +188,6 @@ function zuletzt(projekt) {
   return zeiten.length ? new Date(Math.min(jetzt, Math.max.apply(null, zeiten))).toISOString() : null;
 }
 
-export default { ordner, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, changelog, mockups, roadmap, zuletzt, roadmapListe, hatRoadmap };
+const nurGithub = (projekt) => projekt.wurzel === WEITERE;
+
+export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, changelog, mockups, roadmap, zuletzt, roadmapListe, hatRoadmap };

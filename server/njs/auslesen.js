@@ -93,12 +93,16 @@ function zahlen(liste) {
   // data files written before "Im Bau" existed have no "stand": then only the open ones are known
   const kennt = liste.every((t) => STAENDE.includes(t.stand));
   const fertig = kennt ? liste.filter((t) => !wartet.includes(t) && t.stand === 'fertig').length : null;
+  const punkt = (stand) => (t) => ({ nr: Number(t.n) || null, thema: String(t.topic || ''), name: String(t.name || ''), stand });
+  const imBau = kennt ? liste.filter((t) => !wartet.includes(t) && t.stand !== 'fertig') : [];
   return {
     alle: liste.length,
     offen: wartet.length,
     bau: kennt ? liste.length - wartet.length - fertig : null,
     fertig,
     namen: wartet.map((t) => String(t.name || '')),
+    // what is not done yet, by title: waiting for an answer first, then what is being built
+    punkte: wartet.map(punkt('offen')).concat(imBau.map(punkt('bau'))),
   };
 }
 

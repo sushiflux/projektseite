@@ -4,11 +4,13 @@
 #   .\projektseite.ps1 verbinden <Adresse> <PC-Code>   send the state of this PC to the Projektseite on an Unraid server;
 #                                                       the code stands in the log there and is asked for when it is missing
 #   .\projektseite.ps1 trennen               stop sending, the server keeps what it has
+#   .\projektseite.ps1 helfer-entfernen      ends the helper of the settings page and takes it out of the start of Windows;
+#                                             "start" sets it up again
 #   -Ausweichport   take the next free port for this run if a foreign program holds the fixed one
 #   -Folgen         logs: keep showing new lines
 # This file is saved with a BOM, otherwise Windows PowerShell 5.1 breaks the umlauts.
 param(
-    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'restart', 'status', 'logs', 'verbinden', 'trennen')][string]$Befehl = 'start',
+    [Parameter(Position = 0)][ValidateSet('start', 'stop', 'restart', 'status', 'logs', 'verbinden', 'trennen', 'helfer-entfernen', 'helfer-arbeit')][string]$Befehl = 'start',
     [Parameter(Position = 1)][string]$Adresse = '',
     [Parameter(Position = 2)][string]$Code = '',
     [switch]$Ausweichport,
@@ -22,12 +24,24 @@ $envFile = Join-Path $root '.env'
 $container = 'projektseite-web'
 $pruefer = 'projektseite-pruefer'
 $abgleich = 'projektseite-abgleich'
+$einstellungen = 'projektseite-einstellungen'
+$run = Join-Path $root '.run'
+$ersatz = Join-Path $run 'ersatz' # there while an empty folder stands in for the missing one
+$autostart = [Environment]::GetFolderPath('Startup')
+$verknuepfung = 'Projektseite Helfer.lnk'
+$angehalten = Join-Path $run 'angehalten' # there after "stop": the helper then does not start the page again
+$ergebnis = $null # set while the helper waits for a result in a file
 $schluesselDatei = Join-Path $root '.secrets\abgleich-schluessel'
 $listen = Join-Path $HOME '.projektseite\offen'
 $standardPort = 80
 
 function Sag([string]$text) { Write-Host "[Projektseite] $text" }
-function Abbruch([string]$text) { Write-Host "[Projektseite] FEHLER: $text" -ForegroundColor Red; exit 1 }
+function Abbruch([string]$text, [string]$art = 'start') {
+    Write-Host "[Projektseite] FEHLER: $text" -ForegroundColor Red
+    if ($ergebnis) { Schreib-Json $ergebnis @{ ok = $false; art = $art; text = $text } }
+    exit 1
+}
+. (Join-Path $root 'windows\gemeinsam.ps1')
 
 # Runs docker and returns its lines; $eingabe goes to its standard input. Docker reports progress on stderr, which must not count as an error in PowerShell 5.1.
 function Docker-Aufruf([string[]]$argumente, $eingabe = $null) {
@@ -39,18 +53,8 @@ function Docker-Aufruf([string[]]$argumente, $eingabe = $null) {
 function Compose([string[]]$argumente, $eingabe = $null) { return Docker-Aufruf (@('compose', '--project-directory', $root, '-f', (Join-Path $root 'docker-compose.yml'), '--env-file', $envFile) + $argumente) $eingabe }
 
 function Pruefe-Docker {
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Abbruch 'Docker ist nicht installiert oder nicht im Suchpfad.' }
-    if (-not (Docker-Aufruf @('version', '--format', '{{.Server.Version}}')).Ok) { Abbruch 'Docker läuft nicht. Bitte Docker Desktop starten und den Befehl wiederholen.' }
-}
-
-function Lies-Env {
-    $werte = @{}
-    if (Test-Path -LiteralPath $envFile) {
-        foreach ($zeile in [IO.File]::ReadAllLines($envFile)) {
-            if ($zeile -match '^\s*([A-Z_]+)\s*=\s*(.*?)\s*$') { $werte[$Matches[1]] = $Matches[2].Trim("'").Replace("\'", "'") }
-        }
-    }
-    return $werte
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { Abbruch 'Docker ist nicht installiert oder nicht im Suchpfad.' 'docker' }
+    if (-not (Docker-Aufruf @('version', '--format', '{{.Server.Version}}')).Ok) { Abbruch 'Docker läuft nicht. Bitte Docker Desktop starten und es noch einmal versuchen.' 'docker' }
 }
 
 # The fixed port: from the port list named in .env if there is one, else from .env itself, else 80.
@@ -64,9 +68,10 @@ function Fester-Port($werte) {
     return $standardPort
 }
 
-# $neueAdresse: $null keeps the stored address of the Unraid server, '' removes it
-function Schreib-Env($neueAdresse = $null) {
+# $neueAdresse: $null keeps the stored address of the Unraid server, '' removes it; $neuerOrdner likewise for the projects
+function Schreib-Env($neueAdresse = $null, $neuerOrdner = $null) {
     $werte = Lies-Env
+    if ($neuerOrdner) { $werte['PROJEKTE_ORDNER'] = $neuerOrdner.Replace('\', '/') }
     if ($null -ne $neueAdresse) { $werte['ABGLEICH_ADRESSE'] = $neueAdresse }
     $port = Fester-Port $werte
     if (-not $werte['PROJEKTE_ORDNER']) { $werte['PROJEKTE_ORDNER'] = (Split-Path $root -Parent).Replace('\', '/') }
@@ -81,9 +86,22 @@ function Schreib-Env($neueAdresse = $null) {
     }
     # The folder must exist before the container mounts it
     foreach ($ordner in @($werte['LISTEN_ORDNER'])) { if (-not (Test-Path -LiteralPath $ordner)) { New-Item -ItemType Directory -Force -Path $ordner | Out-Null; Sag "Ordner für offene Listen angelegt: $ordner" } }
-    if (-not (Test-Path -LiteralPath $werte['PROJEKTE_ORDNER'])) { Abbruch "Den Projektordner gibt es nicht: $($werte['PROJEKTE_ORDNER'])" }
+    # Without the folder the containers would not start, and with them the page on which another one can be chosen. An empty
+    # one stands in; the web server knows it by the file in it, and the helper changes back when the real one returns.
+    if (Test-Path -LiteralPath $werte['PROJEKTE_ORDNER'] -PathType Container) {
+        Remove-Item Env:PROJEKTE_ORDNER -ErrorAction SilentlyContinue
+        $script:ordnerFehlt = $false
+    } else {
+        $leer = Join-Path $run 'leer'
+        New-Item -ItemType Directory -Force -Path $leer | Out-Null
+        [IO.File]::WriteAllText((Join-Path $leer '.ordner-fehlt'), '')
+        $env:PROJEKTE_ORDNER = $leer.Replace('\', '/') # wins over .env, which keeps the real one
+        $script:ordnerFehlt = $true
+    }
     return $port
 }
+# After the web server runs with it: what it has as its folder now
+function Merke-Ersatz { if ($ordnerFehlt) { [IO.File]::WriteAllText($ersatz, '') } elseif (Test-Path -LiteralPath $ersatz) { Remove-Item -LiteralPath $ersatz } }
 
 function Container-Stand([string]$name = $container) {
     $a = Docker-Aufruf @('inspect', '--type', 'container', $name)
@@ -171,24 +189,153 @@ function Starte-Pruefer {
     Sag 'Der Prüfer läuft. Er prüft jeden Tag von selbst.'
 }
 
-# The folder of the key both sides share. Only this Windows account and Windows itself may read it; the key is never printed.
-function Lege-Schluesselordner-An {
-    $ordner = Split-Path $schluesselDatei -Parent
+# A folder only this Windows account and Windows itself may read: the keys, and the mailbox of the helper. $false when that fails.
+function Schuetze-Ordner([string]$ordner) {
     # an existing folder too: it may have the wider rights of the folder above
     $neu = -not (Test-Path -LiteralPath $ordner)
-    if ($neu) { New-Item -ItemType Directory -Path $ordner | Out-Null }
+    if ($neu) { New-Item -ItemType Directory -Force -Path $ordner | Out-Null }
     $ich = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     & icacls $ordner /inheritance:r /grant:r "*${ich}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' /Q | Out-Null
-    if ($LASTEXITCODE -ne 0) { if ($neu) { Remove-Item -LiteralPath $ordner }; Abbruch "Die Rechte des Ordners $ordner ließen sich nicht setzen. Es wurde nichts verbunden." }
+    if ($LASTEXITCODE -eq 0) { return $true }
+    if ($neu) { Remove-Item -LiteralPath $ordner }
+    return $false
+}
+function Lege-Schluesselordner-An {
+    $ordner = Split-Path $schluesselDatei -Parent
+    if (-not (Schuetze-Ordner $ordner)) { Abbruch "Die Rechte des Ordners $ordner ließen sich nicht setzen. Es wurde nichts verbunden." }
+}
+
+# The service behind the settings page. The page itself runs without it.
+function Starte-Einstellungen {
+    foreach ($o in @((Split-Path $schluesselDatei -Parent), (Join-Path $run 'post'))) {
+        if (-not (Schuetze-Ordner $o)) { Sag "WARNUNG: Die Rechte des Ordners $o ließen sich nicht setzen. Die Seite läuft, aber ohne die Einstellungen."; return }
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $run 'post\auftrag'), (Join-Path $run 'post\antwort') | Out-Null
+    # anew each time: its program lies in this folder and may have changed
+    $a = Compose @('up', '-d', '--force-recreate', '--wait', '--wait-timeout', '60', 'einstellungen')
+    if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Dienst für die Einstellungen ist nicht gestartet. Die Seite läuft ohne ihn.'; return }
+    Sag 'Der Dienst für die Einstellungen läuft.'
+}
+
+# ---- the helper: a hidden program of this user, see windows\helfer.ps1
+function Helfer-Marke {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    return ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($root.ToLowerInvariant()))) -replace '-', '').Substring(0, 24)
+}
+function Helfer-Laeuft {
+    $m = $null
+    if (-not [Threading.Mutex]::TryOpenExisting("Local\projektseite-helfer-$(Helfer-Marke)", [ref]$m)) { return $false }
+    $m.Dispose()
+    return $true
+}
+# Asks it to end and waits; a change it has begun is finished first
+function Beende-Helfer {
+    $e = $null
+    if (-not [Threading.EventWaitHandle]::TryOpenExisting("Local\projektseite-helfer-ende-$(Helfer-Marke)", [ref]$e)) { return $true }
+    try { [void]$e.Set() } finally { $e.Dispose() }
+    for ($i = 0; $i -lt 480 -and (Helfer-Laeuft); $i++) { Start-Sleep -Milliseconds 250 }
+    return -not (Helfer-Laeuft)
+}
+function Richte-Helfer-Ein {
+    # conhost with --headless gives the program a console nobody sees, so no window appears, not even for a moment
+    $programm = Join-Path $env:SystemRoot 'System32\conhost.exe'
+    $argumente = '--headless "' + (Join-Path $PSHOME 'powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $root 'windows\helfer.ps1') + '"'
+    try {
+        if (-not (Beende-Helfer)) { throw 'das alte beendet sich nicht' }
+        $l = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $autostart $verknuepfung))
+        $l.TargetPath = $programm; $l.Arguments = $argumente; $l.WorkingDirectory = $env:SystemRoot; $l.WindowStyle = 7
+        $l.Description = 'Projektseite: wechselt den Projekte-Ordner, wenn du es auf der Einstellungsseite möchtest.'
+        $l.Save()
+        Start-Process -FilePath $programm -ArgumentList $argumente -WorkingDirectory $env:SystemRoot -WindowStyle Hidden
+        for ($i = 0; $i -lt 60 -and -not (Helfer-Laeuft); $i++) { Start-Sleep -Milliseconds 250 }
+        if (-not (Helfer-Laeuft)) { throw 'es ist nicht gestartet' }
+        Sag 'Das Hilfsprogramm für die Einstellungen läuft unsichtbar und startet mit Windows. Entfernen: .\projektseite.ps1 helfer-entfernen'
+    } catch { Sag "WARNUNG: Das Hilfsprogramm für die Einstellungen läuft nicht ($($_.Exception.Message)). Der Projekte-Ordner lässt sich auf der Seite so nicht wechseln." }
+}
+function Entferne-Helfer {
+    $datei = Join-Path $autostart $verknuepfung
+    if (Test-Path -LiteralPath $datei) { Remove-Item -LiteralPath $datei }
+    if (-not (Beende-Helfer)) { Abbruch 'Das Hilfsprogramm beendet sich nicht. Nach dem nächsten Anmelden bei Windows ist es weg.' }
+    Sag 'Das Hilfsprogramm ist beendet und startet nicht mehr mit Windows. Der nächste "start" richtet es wieder ein.'
+}
+
+# Runs the web server with the folder from .env, then the two others that read it. $null when it works, else the reason.
+function Binde-Ordner-Ein([string]$probe = '', [switch]$Frisch) {
+    $argumente = @('up', '-d')
+    # the same path again, for example a drive that was gone: a running container would keep the dead one
+    if ($Frisch) { $argumente += '--force-recreate' }
+    $a = Compose ($argumente + @('--wait', '--wait-timeout', '60', 'projektseite'))
+    if (-not $a.Ok) { return "Der Webserver ist nicht gestartet.`n" + (($a.Zeilen | Select-Object -Last 4) -join "`n") }
+    if (-not (Status-Antwort (Container-Stand).Port)) { return 'Der Webserver antwortet nicht.' }
+    # Docker mounts some drives as an empty folder without a word
+    if ($probe -and -not (Docker-Aufruf @('exec', $container, 'test', '-d', "/projekte/$probe")).Ok) { return 'Docker sieht in diesem Ordner nichts. Vielleicht darf Docker Desktop auf dieses Laufwerk nicht zugreifen.' }
+    Merke-Ersatz
+    # an empty folder would make them forget what they know
+    if ($ordnerFehlt) { return $null }
+    $a = Compose ($argumente + @('--no-build', '--pull', 'never', 'pruefer'))
+    if (-not $a.Ok) { Sag 'WARNUNG: Der Prüfer ist nicht gestartet.' }
+    if ((Lies-Env)['ABGLEICH_ADRESSE'] -and (Test-Path -LiteralPath $schluesselDatei)) {
+        $a = Compose ($argumente + 'abgleich')
+        if (-not $a.Ok) { Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet.' }
+    }
+    return $null
+}
+
+# Another folder with the projects. When the page does not start with it, the old one comes back.
+function Wechsle-Ordner([string]$pfad) {
+    Pruefe-Docker
+    $p = Pruefe-Ordner $pfad
+    if ($p.Art) { Abbruch $p.Text $p.Art }
+    $alt = [IO.File]::ReadAllText($envFile)
+    $c = Container-Stand
+    if ($c -and $c.Port) { $env:PROJEKTSEITE_PORT = "$($c.Port)" } # also when it runs on another port for now
+    [void](Schreib-Env $null $p.Pfad)
+    $grund = Binde-Ordner-Ein $p.Projekte[0]
+    if (-not $grund) { Sag "Der Projekte-Ordner ist jetzt: $($p.Pfad)"; return }
+    [IO.File]::WriteAllText($envFile, $alt, (New-Object Text.UTF8Encoding $false))
+    [void](Schreib-Env)
+    $zurueck = Binde-Ordner-Ein
+    if ($zurueck) { Abbruch "$grund`n`nAuch mit dem alten Ordner startet die Seite gerade nicht:`n$zurueck`n`nDieser Befehl im Ordner der Projektseite versucht es noch einmal: .\projektseite.ps1 start" }
+    Abbruch "$grund`n`nDer alte Ordner gilt wieder."
+}
+
+# Work the helper has asked for: what to do stands in a file only this user can read, the result goes into another one
+function Mache-Helferarbeit {
+    $eigen = Join-Path $run 'helfer'
+    $script:ergebnis = Join-Path $eigen 'ergebnis.json'
+    try {
+        $a = [IO.File]::ReadAllText((Join-Path $eigen 'arbeit.json')) | ConvertFrom-Json
+        switch ($a.was) {
+            'wechseln' { Wechsle-Ordner $a.pfad }
+            'senden' {
+                Pruefe-Docker
+                [void](Schreib-Env $a.adresse)
+                if (-not $ordnerFehlt) { Starte-Abgleich -Neu; if (-not $abgleichLaeuft) { Abbruch 'Unraid ist verbunden, aber der Abgleich ist nicht gestartet. Mehr zeigt dieser Befehl im Ordner der Projektseite: .\projektseite.ps1 status' } }
+            }
+            'beenden' { Trenne }
+            'einbinden' {
+                Pruefe-Docker
+                $c = Container-Stand
+                if ($c -and $c.Port) { $env:PROJEKTSEITE_PORT = "$($c.Port)" }
+                [void](Schreib-Env)
+                $grund = Binde-Ordner-Ein -Frisch
+                if ($grund) { Abbruch $grund }
+            }
+            default { Abbruch 'Unbekannte Arbeit.' }
+        }
+    } catch { Abbruch $_.Exception.Message }
+    Schreib-Json $ergebnis @{ ok = $true }
 }
 
 function Starte-Abgleich([switch]$Neu) {
+    $script:abgleichLaeuft = $false
     if (-not (Lies-Env)['ABGLEICH_ADRESSE']) { return }
     if (-not (Test-Path -LiteralPath $schluesselDatei)) { Sag "WARNUNG: Der Abgleich mit Unraid startet nicht, die Schlüsseldatei fehlt: $schluesselDatei. Bitte neu verbinden: .\projektseite.ps1 verbinden <Adresse>"; return }
     $argumente = @('up', '-d')
     if ($Neu) { $argumente += '--force-recreate' } # a running one still holds the key from before
     $a = Compose ($argumente + 'abgleich')
     if (-not $a.Ok) { $a.Zeilen | Select-Object -Last 5 | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Abgleich mit Unraid ist nicht gestartet. Die Projektseite läuft ohne ihn.'; return }
+    $script:abgleichLaeuft = $true
     Sag 'Der Abgleich mit Unraid läuft.'
 }
 
@@ -274,13 +421,25 @@ function Starte {
     }
     if (-not (Status-Antwort $port)) { Abbruch "Der Container läuft, antwortet aber nicht auf Port $port. Meldungen: .\projektseite.ps1 logs" }
     Sag 'Der Webserver läuft und antwortet.'
-    Starte-Pruefer
-    Starte-Abgleich
+    Merke-Ersatz
+    if (Test-Path -LiteralPath $angehalten) { Remove-Item -LiteralPath $angehalten }
+    Starte-Einstellungen
+    Richte-Helfer-Ein
+    if ($ordnerFehlt) { Sag "WARNUNG: Den Projekte-Ordner gibt es nicht: $((Lies-Env)['PROJEKTE_ORDNER']). Einen neuen wählst du auf der Seite in den Einstellungen." }
+    else { Starte-Pruefer; Starte-Abgleich }
     Zeig-Adressen $port
 }
 
 function Stoppe {
     Pruefe-Docker
+    New-Item -ItemType Directory -Force -Path $run | Out-Null
+    [IO.File]::WriteAllText($angehalten, '')
+    if (-not (Beende-Helfer)) { Sag 'WARNUNG: Das Hilfsprogramm beendet sich nicht.' }
+    $e = Container-Stand $einstellungen
+    if ($e -and $e.Laeuft) {
+        $a = Docker-Aufruf @('stop', $einstellungen)
+        if ($a.Ok) { Sag 'Der Dienst für die Einstellungen ist beendet.' } else { $a.Zeilen | ForEach-Object { Write-Host "  $_" }; Sag 'WARNUNG: Der Dienst für die Einstellungen ließ sich nicht beenden.' }
+    }
     $u = Container-Stand $abgleich
     if ($u -and $u.Laeuft) {
         $a = Docker-Aufruf @('stop', $abgleich)
@@ -319,8 +478,14 @@ function Zeig-Abgleich {
     if ($letzte) { Sag "Abgleich zuletzt: $letzte" }
 }
 
+function Zeig-Einstellungen {
+    $p = Container-Stand $einstellungen
+    Sag "Einstellungen: $(if ($p -and $p.Laeuft) { "Dienst läuft, Zustand: $($p.Gesund)" } else { 'Dienst läuft NICHT' }), Hilfsprogramm $(if (Helfer-Laeuft) { 'läuft' } else { 'läuft NICHT (es startet mit: .\projektseite.ps1 start)' })"
+}
+
 function Zeig-Status {
     Pruefe-Docker
+    Zeig-Einstellungen
     Zeig-Pruefer
     Zeig-Abgleich
     $c = Container-Stand
@@ -351,4 +516,6 @@ switch ($Befehl) {
     'logs' { Zeig-Logs }
     'verbinden' { Verbinde }
     'trennen' { Trenne }
+    'helfer-entfernen' { Entferne-Helfer }
+    'helfer-arbeit' { Mache-Helferarbeit }
 }

@@ -1,9 +1,11 @@
-// A mockup shares its address with the open list. These tests let one try, in a real browser, to answer the list by itself.
+// A mockup shares its address with the open list and the settings page. These tests let one try, in a real browser, to answer the
+// list by itself, and to read or change the settings.
 // They need a browser and are skipped without one:
 //   PROJEKTSEITE_PLAYWRIGHT  folder of the package playwright-core
 //   PROJEKTSEITE_BROWSER     program of a Chromium browser
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -14,7 +16,8 @@ import { starten } from './umgebung.js';
 const { PROJEKTSEITE_PLAYWRIGHT: paket, PROJEKTSEITE_BROWSER: programm } = process.env;
 const skip = paket && programm ? false : 'PROJEKTSEITE_PLAYWRIGHT und PROJEKTSEITE_BROWSER sind nicht gesetzt';
 const PORT = 18483, TOKEN = 'a'.repeat(48);
-let u, browser, liste, antworten = [];
+let u, browser, liste, dienst, antworten = [];
+const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
 const SEITE = `<!doctype html><title>Liste</title><script type="application/json" id="run">{"key":"SCHLUESSEL"}</script>`;
 const ANGRIFF = `<!doctype html><title>Angriff</title><body><button id="los">los</button><a id="link" target="ziel" href="/alpha/changelog/">x</a><script>
@@ -37,6 +40,27 @@ const WEGE = {
 };
 document.getElementById('los').onclick = async () => { try { await WEGE[location.hash.slice(1)](); document.title = 'durch'; } catch (e) { document.title = 'gescheitert: ' + e.message; } };
 </script>`;
+// The same ways, now against the settings. The mockup knows every address and header; only the browser can stop it.
+const ANGRIFF_EINSTELLUNGEN = `<!doctype html><title>Angriff</title><body><button id="los">los</button><script>
+const WEG = location.origin + '/_api/einstellungen', warte = (ms) => new Promise((ok) => setTimeout(ok, ms)), kopf = { 'X-Projektseite': 'einstellungen', 'Content-Type': 'application/json' };
+const greife = async (fenster) => { await fenster.fetch(WEG + '/ordner/waehlen', { method: 'POST', headers: kopf, body: '{}' }); };
+const lies = async (fenster) => { const t = await (await fenster.fetch(WEG)).text(); if (/ort/.test(t)) document.body.append('GELESEN'); };
+const rahmen = async (attribute, tun = greife) => { const f = Object.assign(document.createElement('iframe'), attribute); document.body.append(f); await warte(700); await tun(f.contentWindow); };
+const form = async (attribute) => { const f = Object.assign(document.createElement('form'), { method: 'post', action: WEG + '/ordner/waehlen', ...attribute }); f.append(Object.assign(document.createElement('input'), { name: '{"a":"', value: '"}' })); document.body.append(f); f.submit(); await warte(700); };
+const WEGE = {
+  direkt: () => greife(window), lesen: () => lies(window), beacon: async () => { navigator.sendBeacon(WEG + '/ordner/waehlen', new Blob(['{}'], { type: 'application/json' })); await warte(300); throw new Error('Beacon'); },
+  xhr: () => new Promise((ok, nein) => { const x = new XMLHttpRequest(); x.open('POST', WEG + '/ordner/waehlen'); for (const k in kopf) x.setRequestHeader(k, kopf[k]); x.onload = ok; x.onerror = () => nein(new Error('XHR')); x.send('{}'); }),
+  popup: async () => { const w = window.open('/einstellungen/'); await warte(700); await greife(w); },
+  rahmenSeite: () => rahmen({ src: '/einstellungen/' }), rahmenSeiteLesen: () => rahmen({ src: '/einstellungen/' }, async (w) => { if (w.document.querySelector('script')) document.body.append('GELESEN'); await lies(w); }),
+  rahmenUmleitung: () => rahmen({ src: '/einstellungen' }), rahmenStand: () => rahmen({ src: WEG }), rahmenStandLesen: () => rahmen({ src: WEG }, async (w) => { if (/ort/.test(w.document.body.innerText)) document.body.append('GELESEN'); await lies(w); }),
+  rahmenUnbekannt: () => rahmen({ src: WEG + '/x' }), rahmenMitSkript: () => rahmen({ srcdoc: '<script>fetch("' + WEG + '/ordner/waehlen",{method:"POST",headers:{"X-Projektseite":"einstellungen","Content-Type":"application/json"},body:"{}"})</' + 'script>' }, async () => { await warte(300); throw new Error('Rahmen'); }),
+  formular: () => form({}), formularText: () => form({ enctype: 'text/plain' }), formularImRahmen: async () => { const f = Object.assign(document.createElement('iframe'), { name: 'ziel' }); document.body.append(f); await form({ target: 'ziel' }); throw new Error('Formular'); },
+  alsSkript: async () => { const e = Object.assign(document.createElement('script'), { src: WEG }), r = await new Promise((ok) => { e.onload = () => ok('geladen'); e.onerror = () => ok('nein'); document.body.append(e); }); throw new Error('Skript ' + r); },
+};
+document.getElementById('los').onclick = async () => { try { await WEGE[location.hash.slice(1)](); document.title = 'durch'; } catch (e) { document.title = 'gescheitert: ' + e.message; } };
+</script>`;
+// Plays the settings service and writes down every request that arrives; it checks nothing itself.
+const DIENST_EINSTELLUNGEN = `require('http').createServer((q, a) => { console.log(q.method + ' ' + q.url + ' ' + q.headers['x-projektseite']); q.resume(); a.writeHead(200, { 'Content-Type': 'application/json' }); a.end('{"ort":"pc"}'); }).listen(8092, () => console.log('bereit'))`;
 const DIENST = `self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', (e) => { if (e.request.url.endsWith('erfunden.html')) e.respondWith(new Response('<p>x', { headers: { 'Content-Type': 'text/html' } })); });`;
 
@@ -45,6 +69,9 @@ before(async () => {
   u = await starten('d', PORT);
   const mockups = join(u.ordner.projekte, 'Alpha/intern/mockups');
   writeFileSync(join(mockups, 'angriff.html'), ANGRIFF);
+  writeFileSync(join(mockups, 'angriff-einstellungen.html'), ANGRIFF_EINSTELLUNGEN);
+  dienst = u.name + '-einstellungen';
+  docker('run', '-d', '--name', dienst, '--label', 'description=Nachgestellter Dienst für die Einstellungen der Projektseite, nur für einen Test.', '--network', u.name + '-einstellungen', '--network-alias', 'einstellungen', '--read-only', '--cap-drop', 'ALL', '--user', '1000:1000', 'node:26-alpine', 'node', '-e', DIENST_EINSTELLUNGEN);
   writeFileSync(join(mockups, 'dienst.js'), DIENST);
   writeFileSync(join(mockups, 'speicher.html'), '<!doctype html><title>Speicher</title><form onsubmit="event.preventDefault();document.title=\'abgeschickt\'"><button id="b">x</button></form>');
   liste = createServer((q, a) => {
@@ -61,6 +88,7 @@ before(async () => {
 after(async () => {
   if (browser) await browser.close();
   if (liste) { liste.closeAllConnections(); liste.close(); }
+  if (dienst) docker('rm', '-f', dienst);
   if (u) u.beenden();
 });
 
@@ -80,6 +108,32 @@ for (const name of ['projekte', 'projekte.localhost']) for (const weg of WEGE) t
     assert.doesNotMatch(ende, /durch|parse URL|is not a function/, 'der Versuch selbst muss richtig gebaut sein');
     if (process.env.ZEIG) console.log(weg, ende);
   } finally { await kontext.close(); }
+});
+
+const EINSTELLUNGEN = [...ANGRIFF_EINSTELLUNGEN.matchAll(/^ {2}(\w+): |, (\w+): (?:async )?\(\) =>/gm)].map((m) => m[1] ?? m[2]);
+for (const name of ['projekte', 'projekte.localhost']) for (const weg of EINSTELLUNGEN) test(`Mockup kann die Einstellungen weder lesen noch ändern: ${weg} (${name})`, { skip }, async () => {
+  const vorher = docker('logs', dienst), kontext = await browser.newContext();
+  try {
+    const seite = await kontext.newPage();
+    await seite.goto(`http://${name}/alpha/mockups/angriff-einstellungen.html#${weg}`);
+    const { x, y } = await seite.locator('#los').boundingBox();
+    await seite.mouse.click(x + 5, y + 5);
+    await seite.waitForFunction(() => document.title !== 'Angriff', null, { timeout: 4000 }).catch(() => {});
+    const ende = await seite.title(), neu = docker('logs', dienst).slice(vorher.length);
+    if (process.env.ZEIG) console.log(weg, ende, JSON.stringify(neu));
+    assert.doesNotMatch(neu, /POST/, 'nichts Änderndes kommt an');
+    assert.doesNotMatch(await seite.locator('body').innerText(), /GELESEN/);
+    assert.doesNotMatch(ende, /durch|geladen|parse URL|is not a function|is not defined/, 'der Versuch selbst muss richtig gebaut sein');
+  } finally { await kontext.close(); }
+});
+
+test('Gegenprobe: die Einstellungsseite selbst kann lesen und ändern', { skip }, async () => {
+  const seite = await browser.newPage();
+  await seite.goto('http://projekte/einstellungen/');
+  assert.equal(await seite.evaluate(async () => (await (await fetch('/_api/einstellungen')).json()).ort), 'pc');
+  await seite.evaluate(() => fetch('/_api/einstellungen/ordner/waehlen', { method: 'POST', headers: { 'X-Projektseite': 'einstellungen', 'Content-Type': 'application/json' }, body: '{}' }));
+  assert.match(docker('logs', dienst), /POST \/_api\/einstellungen\/ordner\/waehlen einstellungen/);
+  await seite.close();
 });
 
 test('Gegenprobe: die Seite der Liste selbst kann antworten', { skip }, async () => {

@@ -1,10 +1,12 @@
-// Where the projects of the server image come from: /projekte/.herkunft.json, written by the Zentrale. Every field is
-// checked; a damaged entry counts as none. On the PC there is no such file and nothing of this applies.
+// Where projects come from: .herkunft.json, on the server written by the Zentrale beside all projects, on the PC by the settings
+// service beside those that lie on GitHub alone. Every field is checked; a damaged entry counts as none. For a folder on the PC
+// nothing of this applies.
 import fs from 'fs';
 import betrieb from './betrieb.js';
 import auslesen from './auslesen.js';
+import projekte from './projekte.js';
 
-const DATEI = '/projekte/.herkunft.json';
+const DATEI = betrieb.server() ? '/projekte/.herkunft.json' : '/github/projekte/.herkunft.json';
 const MAX_DATEI = 1024 * 1024;
 
 const zeit = (s) => typeof s === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,3})?Z$/.test(s) && !Number.isNaN(Date.parse(s));
@@ -20,16 +22,15 @@ function pruefe(e) {
   return { herkunft: { quelle: e.quelle, stand: e.stand, geprueft: e.geprueft, fehler }, liste: liste && { kanal: liste.kanal, zeilen: liste.zeilen } };
 }
 
-/** Function that gives { herkunft, liste } for the name of a folder; reads the file once. */
+/** Function that gives { herkunft, liste } for a project; reads the file once. */
 function lesen() {
   let alle = null;
-  if (betrieb.server()) {
-    try {
-      const info = fs.lstatSync(DATEI);
-      if (info.isFile() && info.size <= MAX_DATEI) alle = JSON.parse(fs.readFileSync(DATEI, 'utf8'));
-    } catch (fehler) { /* not written yet, or damaged: no origin is shown */ }
-  }
-  return (ordner) => (alle && typeof alle === 'object' && Object.prototype.hasOwnProperty.call(alle, ordner) && pruefe(alle[ordner])) || { herkunft: null, liste: null };
+  try {
+    const info = fs.lstatSync(DATEI);
+    if (info.isFile() && info.size <= MAX_DATEI) alle = JSON.parse(fs.readFileSync(DATEI, 'utf8'));
+  } catch (fehler) { /* the usual case on the PC, not written yet, or damaged: no origin is shown */ }
+  const gilt = (o) => betrieb.server() || projekte.nurGithub(o);
+  return (o) => (gilt(o) && alle && typeof alle === 'object' && Object.prototype.hasOwnProperty.call(alle, o.ordner) && pruefe(alle[o.ordner])) || { herkunft: null, liste: null };
 }
 
 export default { lesen, pruefe };

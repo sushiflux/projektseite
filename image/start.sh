@@ -42,13 +42,6 @@ if [ "$PUID" -eq "$NGINX_UID" ] || [ "$PUID" -eq "$PRUEFER_UID" ]; then
   abbruch "PUID=$PUID ist schon für einen anderen Teil der Seite vergeben. Bitte eine andere Zahl nehmen (Unraid: 99)."
 fi
 
-# a secret in a file that everyone in the container may read is not kept from the other two programs
-f=${GITHUB_SCHLUESSEL_FILE-}
-if [ -n "$f" ]; then
-  rechte=$(stat -L -c %a "$f" 2>/dev/null || echo 0)
-  case $rechte in *0) ;; *) sag "Hinweis: Die Datei aus GITHUB_SCHLUESSEL_FILE ist für alle lesbar (Rechte $rechte). Besser: nur für PUID $PUID (chmod 600)." ;; esac
-fi
-
 # ---- the data folder
 grep -q " $DATEN " /proc/self/mountinfo || sag "Hinweis: Für $DATEN ist kein Ordner eingebunden. Konto und Projekte gehen beim nächsten Update verloren."
 
