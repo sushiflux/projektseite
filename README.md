@@ -148,6 +148,17 @@ Von selbst, sobald sein Ordner direkt im Projekte-Ordner eine Mockup-Seite oder 
 Gelesen werden `CHANGELOG.md`, `CHANGELOG.beta.md` und `CHANGELOG.nightly.md`, jeweils der Teil unter `# Deutsch` oder
 `## Deutsch`. Ordner, deren Name mit `.` oder `_` beginnt, und verlinkte Ordner zählen nicht.
 
+Wahlweise fasst `intern/CHANGELOG.kurz.md` jede Version für die Projektseite in ein, zwei Sätzen zusammen (höchstens 400
+Zeichen, die Datei selbst wird nie ausgeliefert):
+
+```text
+## v2026.1.3
+Gäste können die Seiten jetzt auf Englisch lesen.
+```
+
+Die Überschrift gilt für alle Kanäle dieser Version; bei fünfteiligen Nummern reichen die ersten drei Teile. Steht oben
+`## vNEXT`, gilt der Text für die neueste Version, solange die keinen eigenen Eintrag hat.
+
 ## Was die Seite zeigt
 
 Jedes Projekt hat vier Bereiche, alle gleich gebaut: ein Balken mit Zahlen. Offen ist grau, in Arbeit gelb, fertig
@@ -200,7 +211,8 @@ Unterphasen, also Zeilen mit Kästchen und Nummer:
 ```
 
 Die Roadmap-Seite zeigt genau diese Unterphasen: Name, Phase, Datum und den eingerückten Text darunter, bis 2.000 Zeichen
-je Punkt. Durchgestrichenes und Text in Code-Blöcken fehlt. Über 1 MB wird die Datei nicht gelesen.
+je Punkt. Hat eine Phase nur eine Unterphase, gehört ihr der ganze Text unter der Überschrift, auch nicht eingerückt. Sagt
+die Überschrift dasselbe wie der Name, wird sie nicht wiederholt. Durchgestrichenes und Text in Code-Blöcken fehlt.
 
 Die Zeile darf auch mit `*`, `+`, `#` oder `|` beginnen. Die Nummer braucht mindestens einen Punkt. Nicht gezählt werden
 Kästchen ohne Nummer, durchgestrichene Einträge und Zeilen in Code-Blöcken; eine doppelte Nummer zählt einmal.

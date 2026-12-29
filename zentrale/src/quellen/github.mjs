@@ -13,6 +13,8 @@ import { Quellenfehler } from './fehler.mjs';
 const MINUTE = 60_000, MB = 1024 * 1024;
 const TAKT = 10 * MINUTE, UEBRIG = 100, GLEICHZEITIG = 4, MAX_ANTWORT = 40 * MB, MAX_EINTRAEGE = 100_000, MAX_ZWEIGE = 1500;
 const PRIVAT = 'intern'; // the repository with the private folders of all projects, one folder each
+// taken from that repository only: what lies under these names in a project repository is ignored
+const NUR_PRIVAT = ['roadmap', 'kurz', 'mockup'];
 const MAX_REPOS = 500, REPO = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const SHA = /^[0-9a-f]{40}$/;
 class Pause extends Error { constructor(bis) { super('pause'); this.bis = bis; } }
@@ -165,8 +167,8 @@ export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {
     const marke = kopf.baum + (innen?.baum ?? '-') + ordner;
     let g = gemerkt.get(wahl.repo);
     if (g?.marke !== marke) {
-      const aussen = brauchbar(await baum(wahl.repo, kopf.baum), kopf.zeit, (a) => a !== 'roadmap' && a !== 'mockup');
-      const drin = innen ? brauchbar(await baum(privat, innen.baum, 'intern/'), innen.zeit, (a) => a === 'roadmap' || a === 'mockup') : [];
+      const aussen = brauchbar(await baum(wahl.repo, kopf.baum), kopf.zeit, (a) => !NUR_PRIVAT.includes(a));
+      const drin = innen ? brauchbar(await baum(privat, innen.baum, 'intern/'), innen.zeit, (a) => NUR_PRIVAT.includes(a)) : [];
       const plan = drin.find((x) => x[0] === 'intern/ROADMAP.md');
       if (plan) plan[2] = (await commit(privat, privatZweig, privatName + '/ROADMAP.md'))?.zeit ?? plan[2];
       const alle = ohneZusammenstoss([...aussen, ...drin]), teil = (t) => begrenzt(alle.filter((x) => teilVon(art(x[0])) === t), t);

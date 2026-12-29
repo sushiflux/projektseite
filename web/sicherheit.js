@@ -348,15 +348,29 @@ window.ProjektSicherheit = function (H) {
     part: 'Nicht alles konnte geprüft werden. Der Grund steht auf der Sicherheitsseite.', good: 'Nichts zu tun.',
   };
   const SECRET_TODO = { dringend: 'Schlüssel sperren und neu erzeugen', luecke: 'Nachsehen, ob es ein echter Schlüssel ist' };
-  /** Holes, keys in the code and ends of support, the most urgent first; updates are only counted. */
+  /** The version a finding has and the one it may move to, in one line; further places are only counted. */
+  function versionLine(finds) {
+    const lines = [...new Map(finds.map((f) => [f.version + '\u0000' + targetOf(f), [f.version, targetOf(f)]])).values()];
+    const [from, to] = lines[0];
+    if (!from && !to) return [];
+    return [el('span', { c: 'ver' }, [from ? el('span', {}, versionText(from)) : null, to ? H.icon('go') : null, to ? el('b', {}, versionText(to)) : null,
+      lines.length > 1 ? el('small', { t: 'und ' + (lines.length - 1) + ' weitere' }) : null])];
+  }
+  const NEWER = 'Neuere Version, keine Lücke, die zählt.';
+  /** Every finding for the tile, the most urgent first: keys in the code, holes, ends of support, updates. */
   function todo(e) {
-    const programs = [...groupBy(e.funde, programKey)].filter(([, finds]) => topGroup(finds) !== 'update').map(([key, finds]) => {
+    const programs = [...groupBy(e.funde, programKey)].map(([key, finds]) => {
       const top = topGroup(finds);
       const own = finds.filter((f) => (isHole(top) ? isHole(f.gruppe) : f.gruppe === top));
-      return { key, group: top, order: 1, name: finds[0].programm, todo: action(own, top) };
+      const is = top === 'update' ? NEWER : sentence(own, top, reportsOf(own), finds.filter((f) => f.gruppe === 'ende'), true);
+      const dev = devNote(finds);
+      return { key, group: top, order: 1, name: finds[0].programm, versions: versionLine(own),
+        text: [(KIND[own[0].art] || own[0].art) + '.', is, dev ? dev + '.' : ''].filter(Boolean).join(' '), todo: action(own, top) };
     });
-    const files = e.secrets.files.map((file) => ({ key: 'key|' + file.datei, group: file.gruppe, order: 0, name: file.datei, todo: SECRET + ': ' + SECRET_TODO[file.gruppe] }));
-    return [...files, ...programs].sort((a, b) => rank(a.group) - rank(b.group) || a.order - b.order || a.name.localeCompare(b.name, 'de'));
+    const files = e.secrets.files.map((file) => ({ key: 'key|' + file.datei, group: file.gruppe, order: 0, name: file.datei, versions: [],
+      text: [SECRET, lineText(file.hits)].filter(Boolean).join(', ') + '. ' + secretWords(file.gruppe).what, todo: SECRET_TODO[file.gruppe] }));
+    return [...files, ...programs].sort((a, b) => rank(a.group) - rank(b.group) || a.order - b.order || a.name.localeCompare(b.name, 'de'))
+      .map((x) => Object.assign(x, { label: many[x.group](1) }));
   }
   /** The security tile of one project; its numbers are those of the row. */
   function tile(p) {
@@ -364,7 +378,7 @@ window.ProjektSicherheit = function (H) {
     if (s.kind === 'none') return { kind: s.kind };
     const items = s.e && s.e.geprueft ? todo(s.e) : [];
     let line = SAYS[s.kind] || '';
-    if (s.kind === 'found') line = items.length ? (isPartial(s) ? SAYS.part : '') : 'Nichts Dringendes, nur Updates.';
+    if (s.kind === 'found') line = isPartial(s) ? SAYS.part : items.length && items.every((x) => x.group === 'update') ? 'Nichts Dringendes, nur Updates.' : '';
     return { kind: s.kind, note: noteOf(s), spoken: spoken(s), urgent: s.z.dringend, items, line, doubt: isStale(s.kind) };
   }
 
@@ -436,6 +450,14 @@ window.ProjektSicherheit = function (H) {
   const details = (id, label, content, cls) => el('details', { c: cls || '', k: 'd ' + id, a: { open: ui.open[id] ? '' : null, 'data-open': id } },
     [el('summary', {}, [H.icon('chev'), el('span', { t: label })]), content]);
 
+  /** A link from the tile names one finding; its card is marked and can be focused. */
+  const targetId = (key) => 'prog-' + key;
+  const aimedAt = (key) => {
+    let hash = location.hash.slice(1);
+    try { hash = decodeURIComponent(hash); } catch (e) { /* kept as it is */ }
+    return hash === targetId(key) ? ' aimed' : '';
+  };
+  const target = (key) => ({ id: targetId(key), tabindex: '-1' });
   const isHole = (g) => g === 'dringend' || g === 'luecke';
   const DEV = 'nur beim Entwickeln benutzt';
   const devNote = (finds) => (finds.every((f) => f.dev) ? 'Nur beim Entwickeln benutzt' : finds.some((f) => f.dev) ? 'Teils nur beim Entwickeln benutzt' : '');
@@ -461,7 +483,7 @@ window.ProjektSicherheit = function (H) {
    * A plain German sentence from the fields, nothing that the data does not say. finds are the findings the statement is
    * about, all of the same kind; ends are further findings of the same program whose end of support belongs to it.
    */
-  function sentence(finds, top, reports, ends) {
+  function sentence(finds, top, reports, ends, brief) {
     const out = [];
     const image = finds[0].art === 'image';
     const goals = unique(finds.map((f) => f.ziel).filter(Boolean));
@@ -475,6 +497,9 @@ window.ProjektSicherheit = function (H) {
       const where = image ? ' im Image' : '';
       out.push(reports.length > 1 ? reports.length + ' bekannte Lücken' + where + ', höchste Stufe ' + level + '.' : 'Bekannte Lücke' + where + ', Stufe ' + level + '.');
       if (exploited) out.push('Wird schon ausgenutzt.');
+      if (!brief) repair();
+    }
+    function repair() {
       const repaired = reports.filter((m) => m.behoben).length;
       // the reports of an image name versions of packages inside it, never of the image
       if (image) out.push(everywhere && goals.length === 1 ? 'Das Image ' + goals[0] + ' hat weniger Lücken.' : repaired ? 'Ein Image mit Reparatur ist noch nicht bekannt.' : 'Noch keine Reparatur bekannt.');
@@ -547,7 +572,7 @@ window.ProjektSicherheit = function (H) {
       return [line.join('\u0000'), line];
     }));
     const rest = reports.slice(1), image = main.art === 'image';
-    return el('li', { c: 'card t-' + top, k: key }, [
+    return el('li', { c: 'card t-' + top + aimedAt(key), k: key, a: target(key) }, [
       el('div', { c: 'ch' }, [tag(top), el('small', { t: KIND[main.art] || main.art })]),
       el('h2', {}, breakable(main.programm)),
       el('div', { c: 'vers' }, [...lines.values()].map((line) => version(...line))),
@@ -576,7 +601,7 @@ window.ProjektSicherheit = function (H) {
   function secretCard(name, file) {
     const words = secretWords(file.gruppe);
     const kinds = kindsOf(file.hits).map(([art, hits]) => el('p', { c: 'sk' }, [el('b', { t: art }), ' ', el('span', { t: lineText(hits) })]));
-    return el('li', { c: 'card secret t-' + file.gruppe, k: secretKey(name, file) }, [
+    return el('li', { c: 'card secret t-' + file.gruppe + aimedAt('key|' + file.datei), k: secretKey(name, file), a: target('key|' + file.datei) }, [
       el('div', { c: 'ch' }, [tag(file.gruppe), el('small', { t: SECRET })]),
       el('h2', {}, breakable(file.datei)),
       el('div', { c: 'vers' }, kinds.length > 4 ? [...kinds.slice(0, 3), details(name + ' ' + file.datei + ' arten', (kinds.length - 3) + ' weitere Arten', el('div', {}, kinds.slice(3)))] : kinds),
@@ -636,7 +661,7 @@ window.ProjektSicherheit = function (H) {
     el('div', { c: 'uptop', k: 'uptop' }, [icon('update'), el('h2', { t: count(rows.length, 'Update', 'Updates') }),
       el('p', { t: 'Für diese Programme gibt es Neueres, aber keine Lücke, die zählt.' })]),
     el('ul', { c: 'uplist', k: 'uplist' }, rows)]);
-  const updateRow = (key, name, versions, meta, rest) => el('li', { c: 'up', k: key }, [
+  const updateRow = (key, name, versions, meta, rest) => el('li', { c: 'up' + aimedAt(key), k: key, a: target(key) }, [
     el('div', { c: 'uh' }, [el('h3', {}, breakable(name)), el('div', { c: 'uv' }, versions)]),
     el('p', { c: 'um', t: meta.filter(Boolean).join(' · ') }), ...rest]);
 

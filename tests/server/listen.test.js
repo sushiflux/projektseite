@@ -158,6 +158,8 @@ test('Liste endet zwischen Laden und Antworten: verständliche Meldung', async (
   const a = await liste('alpha', 'a');
   melden('alpha', a.port, 'a');
   assert.equal((await hole(PORT, '/alpha/changelog/')).text, 'Liste alpha');
+  // an address with a version leads to the changelog itself, not to the waiting list
+  assert.match((await hole(PORT, '/alpha/changelog/?v=v1.0')).text, /Testseite/);
   a.s.closeAllConnections();
   await new Promise((ok) => a.s.close(ok));
   const r = await antworten('/alpha/changelog/done');

@@ -44,6 +44,7 @@ export const PROBE = {
   'nuget.config': '<configuration><packageSources><add key="privat" value="https://nuget.example.org"/></packageSources><packageSourceCredentials><privat><add key="ClearTextPassword" value="STRENG-GEHEIM"/></privat></packageSourceCredentials></configuration>',
   'branding/logo.svg': SVG, 'branding/wordmark.svg': SVG, 'branding/wordmark-dark.svg': SVG + ' ',
   'intern/ROADMAP.md': '# Fahrplan\n## Phase 1\n- [x] 1.1 Anfang\n- [~] 1.2 **Mitte** läuft\n- [ ] 1.3 Ende\n',
+  'intern/CHANGELOG.kurz.md': '## v2026.1.3\nWas neu ist.\n',
   'intern/mockups/index.html': '<!doctype html><title>Zentrale</title>', 'intern/mockups/_zentrale/daten.js': zentraleDaten(), 'intern/mockups/eins/hell.png': 'png-hell', 'intern/mockups/eins/index.html': 'Seite', 'intern/mockups/eins/ü b+c.css': 'a{}', 'intern/mockups/LICENSE': 'Text',
 };
 export const VERBOTEN = {

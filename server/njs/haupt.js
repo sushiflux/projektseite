@@ -76,7 +76,15 @@ function apiChangelog(r, slug) {
   let o;
   try { o = projekte.nachSlug(slug); } catch (fehler) { ordnerFehler(r, fehler); return; }
   if (!o || !projekte.hatChangelog(o)) { json(r, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keinen Changelog.' }); return; }
-  json(r, 200, { ordner: o.ordner, pfad: o.pfad, versionen: auslesen.versionen(projekte.changelogTexte(o)) });
+  json(r, 200, { ordner: o.ordner, pfad: o.pfad, versionen: projekte.versionen(o) });
+}
+
+function apiMockups(r, slug) {
+  let o;
+  try { o = projekte.nachSlug(slug); } catch (fehler) { ordnerFehler(r, fehler); return; }
+  const liste = o && projekte.mockupListe(o);
+  if (liste) json(r, 200, { ordner: o.ordner, pfad: o.pfad, zahlen: liste.zahlen, punkte: liste.punkte });
+  else json(r, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine Mockups.' });
 }
 
 function apiRoadmap(r, slug) {
@@ -111,6 +119,7 @@ async function api(r) {
   else if (weg === 'projekte') await apiProjekte(r);
   else if (weg === 'sicherheit') await apiSicherheit(r);
   else if (/^changelog\/[^/._][^/]*$/.test(weg)) apiChangelog(r, weg.slice('changelog/'.length));
+  else if (/^mockups\/[^/._][^/]*$/.test(weg)) apiMockups(r, weg.slice('mockups/'.length));
   else if (/^roadmap\/[^/._][^/]*$/.test(weg)) apiRoadmap(r, weg.slice('roadmap/'.length));
   else nichts(r);
 }
@@ -211,7 +220,8 @@ async function weg(r) {
   const kachel = !!liste || mockups || (!!o && !!herkunft.lesen()(o).liste) || (!!o && projekte.hatChangelog(o));
   if (!kachel && !(o && !rest.startsWith('/changelog') && sicherheit.kennt(o.ordner))) { seite(r, 404); return; }
   if (rest === '/mockups' && !mockups) nichts(r);
-  else if (rest === '/changelog/' && liste) weiterleiten(r, liste, 'GET', '');
+  // an address that names a version wants to read it, also while a list waits
+  else if (rest === '/changelog/' && liste && !r.args.v) weiterleiten(r, liste, 'GET', '');
   else if (rest.endsWith('/')) seite(r, 200);
   else umleitung(r, '/' + o.pfad + rest + '/');
 }

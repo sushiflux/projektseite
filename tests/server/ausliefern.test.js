@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GEHEIM, hole, starten } from './umgebung.js';
 import name from '../../server/njs/name.js';
@@ -25,8 +25,8 @@ test('Übersicht: nur Ordner mit Mockups oder Changelog, sortiert, Adressen nach
 
 test('Übersicht: Zahlen, Bild und neueste Version', async () => {
   const [alpha, beta, defekt] = JSON.parse((await get('/_api/projekte')).text).projekte;
-  assert.deepEqual(alpha.mockups, { zahlen: { alle: 3, offen: 1, bau: 1, fertig: 1, namen: ['Eins'], punkte: [{ nr: 1, thema: 'eins', name: 'Eins', stand: 'offen' }, { nr: 2, thema: 'zwei', name: 'Zwei', stand: 'bau' }] }, bild: { hell: '/alpha/mockups/bilder/hell.png', dunkel: '/alpha/mockups/bilder/hell.png', titel: 'Eins' } });
-  assert.deepEqual(alpha.changelog, { neueste: { v: 'v2026.1.3', kanal: 'nightly', datum: '2026-01-03', zeilen: ['Zeile <script>alert(1)</script>'] },
+  assert.deepEqual(alpha.mockups, { zahlen: { alle: 3, offen: 1, bau: 1, fertig: 1, namen: ['Eins'] }, bild: { hell: '/alpha/mockups/bilder/hell.png', dunkel: '/alpha/mockups/bilder/hell.png', titel: 'Eins' } });
+  assert.deepEqual(alpha.changelog, { neueste: { v: 'v2026.1.3', kanal: 'nightly', datum: '2026-01-03', zeilen: ['Zeile <script>alert(1)</script>'], kurz: 'Die <b>neueste</b> Fassung.' },
     davor: [{ v: 'v2026.1.2', kanal: 'release', datum: '' }], versionen: 2, kanaele: ['release', 'nightly'] });
   assert.equal(alpha.liste, null);
   assert.equal(beta.mockups, null);
@@ -56,6 +56,39 @@ test('Roadmap eines Projekts: dieselben Zahlen wie in der Kachel, nur die gezäh
   assert.equal(j.gekuerzt, false);
   assert.deepEqual(JSON.parse((await get('/_api/roadmap/%C3%BCbung')).text), { zahlen: null, punkte: [], gekuerzt: false });
   for (const p of ['beta', 'defekt', 'gibtsnicht']) assert.equal((await get('/_api/roadmap/' + p)).status, 404, p);
+});
+
+test('Mockups eines Projekts: dieselben Zahlen wie in der Kachel, die Themen als Text', async () => {
+  const a = await get('/_api/mockups/alpha'), j = JSON.parse(a.text);
+  assert.equal(a.status, 200);
+  assert.match(a.headers['content-type'], /^application\/json/);
+  assert.equal(a.headers['cache-control'], 'no-store');
+  assert.deepEqual([j.ordner, j.pfad], ['Alpha', 'alpha']);
+  assert.deepEqual(j.zahlen, JSON.parse((await get('/_api/projekte')).text).projekte[0].mockups.zahlen);
+  assert.deepEqual(j.punkte, [
+    { nr: 1, thema: 'eins', name: 'Eins', stand: 'offen', datum: '2026-01-01', text: 'Um was es geht.' },
+    { nr: 2, thema: 'zwei', name: 'Zwei', stand: 'bau', datum: '2026-01-02', text: null },
+    { nr: 3, thema: 'drei', name: 'Drei', stand: 'fertig', datum: '2026-01-03', text: null }]);
+  assert.deepEqual(JSON.parse((await get('/_api/mockups/defekt')).text), { ordner: 'Defekt', pfad: 'defekt', zahlen: null, punkte: [] });
+  assert.equal(JSON.parse((await get('/_api/mockups/%C3%BCbung')).text).zahlen, null);
+  for (const p of ['beta', 'leer', 'gibtsnicht']) assert.equal((await get('/_api/mockups/' + p)).status, 404, p);
+});
+
+test('Kurzfassung: je Version im Changelog, neue Fassung sofort, nie über einen Link oder zu groß', async () => {
+  const datei = join(u.ordner.projekte, 'Alpha/intern/CHANGELOG.kurz.md'), alt = readFileSync(datei);
+  const je = async (p) => JSON.parse((await get('/_api/changelog/' + p)).text).versionen.map((v) => v.kurz);
+  const neueste = async (n) => JSON.parse((await get('/_api/projekte')).text).projekte.find((x) => x.ordner === n).changelog.neueste.kurz;
+  assert.deepEqual(await je('alpha'), ['Die <b>neueste</b> Fassung.', null]);
+  assert.deepEqual([await je('beta'), await neueste('Beta')], [[null], null], 'a linked file is not read');
+  try {
+    writeFileSync(datei, '## vNEXT\nGanz neu.\n## v2026.1.2\nÄlter.\n');
+    assert.deepEqual(await je('alpha'), ['Ganz neu.', 'Älter.']);
+    assert.equal(await neueste('Alpha'), 'Ganz neu.');
+    writeFileSync(datei, '## v2026.1.3\nx\n' + 'viel\n'.repeat(250000));
+    assert.deepEqual([await je('alpha'), await neueste('Alpha')], [[null, null], null]);
+    writeFileSync(datei, '## v2026.1.3\n' + '<!--'.repeat(2e5));
+    assert.equal((await get('/_api/changelog/alpha')).status, 200);
+  } finally { writeFileSync(datei, alt); }
 });
 
 test('Roadmap-Seite: Adresse, Schrägstrich, ohne Roadmap 404', async () => {
@@ -169,6 +202,9 @@ test('Riesige Dateien eines Projekts reißen die Seite nicht mit', async () => {
     // the most text there can be, asked for several times at once
     writeFileSync(join(p, 'intern/ROADMAP.md'), Array.from({ length: 250 }, (_, i) => `- [ ] 1.${i} ` + 'ä**b** `c` '.repeat(300) + '\n').join('').slice(0, 900000));
     for (const x of await Promise.all(Array.from({ length: 8 }, liste))) assert.equal(x.punkte.length, x.zahlen.alle);
+    // headings with one sub-phase each: the text of every section is collected, on every level
+    writeFileSync(join(p, 'intern/ROADMAP.md'), Array.from({ length: 2000 }, (_, i) => `## P\n- [ ] 1.${i} x\n` + '> [!TIP] **viel** Text\n'.repeat(18)).join('').slice(0, 1000000));
+    for (const x of await Promise.all(Array.from({ length: 8 }, liste))) assert.equal(x.punkte.length, x.zahlen.alle);
     writeFileSync(join(p, 'intern/ROADMAP.md'), '\n'.repeat(1024 * 1024));
     assert.deepEqual(await roadmap(), { zahlen: null });
     writeFileSync(join(p, 'intern/ROADMAP.md'), '- [ ] 1.1 x\n'.repeat(600000));
@@ -185,6 +221,11 @@ test('Riesige Dateien eines Projekts reißen die Seite nicht mit', async () => {
     for (const d of dateien) rmSync(join(p, d));
     writeFileSync(join(p, 'intern/mockups/_zentrale/daten.js'), 'window.ZENTRALE_DATA = ' + JSON.stringify({ topics: [{ name: 'x', bild: 'A'.repeat(7e6) }] }) + ';');
     assert.ok((await uebersicht()).includes('Alpha'));
+    // the most topics and the longest explanations a data file can hold, asked for several times at once
+    for (const topics of [Array.from({ length: 60000 }, () => ({ name: 'x' })), Array.from({ length: 160 }, () => ({ name: 'x', about: 'ä**b** <!--'.repeat(540) }))]) {
+      writeFileSync(join(p, 'intern/mockups/_zentrale/daten.js'), 'window.ZENTRALE_DATA = ' + JSON.stringify({ topics }) + ';');
+      for (const x of await Promise.all(Array.from({ length: 8 }, () => get('/_api/mockups/riese')))) assert.equal(JSON.parse(x.text).punkte.length, Math.min(2000, topics.length));
+    }
   } finally { rmSync(p, { recursive: true, force: true }); }
 });
 

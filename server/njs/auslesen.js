@@ -51,23 +51,86 @@ function neuerZuerst(a, b) {
   return 0;
 }
 
+/** Cut at a word boundary, the ellipsis included in the length. */
+function kuerzen(t, hoechstens) {
+  if (t.length <= hoechstens) return t;
+  const g = t.lastIndexOf(' ', hoechstens - 1);
+  return t.slice(0, g > hoechstens / 2 ? g : hoechstens - 1) + '…';
+}
+
+const KURZ = 400, KURZ_ROH = 1200, KURZ_VERSIONEN = 2000;
+/** "2026.12.55" out of "v2026.12.55 (α)", or null. */
+const versionsNummer = (v) => { const m = /^v(\d{1,9}(?:\.\d{1,9}){0,9})/.exec(v); return m ? m[1] : null; };
+/** Year, month and commit name a version; what follows only tells the builds of it apart. */
+const dreiTeile = (nummer) => nummer.split('.').slice(0, 3).join('.');
+
+/**
+ * intern/CHANGELOG.kurz.md: a heading "## <version>" and a sentence or two below. { genau, drei, naechste }: by the whole
+ * number, by its first three parts, and the text of a "## vNEXT" that stands on top. The first entry of a version counts.
+ */
+function kurzLesen(text) {
+  const genau = Object.create(null), drei = Object.create(null), inhalt = String(text);
+  let naechste = null, version = null, teile = [], laenge = 0, anzahl = 0;
+  const ablegen = () => {
+    const s = version === null ? '' : kuerzen(reinerText(teile.join(' ')), KURZ);
+    if (!s) return;
+    if (version === 'vNEXT') { naechste = s; return; }
+    if (!(version in genau)) genau[version] = s;
+    const d = dreiTeile(version);
+    if (!(d in drei)) drei[d] = s;
+  };
+  // one line at a time, see roadmapLesen()
+  for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von < inhalt.length && anzahl <= KURZ_VERSIONEN; von = bis + 1) {
+    bis = inhalt.indexOf('\n', von);
+    if (bis < 0) bis = inhalt.length;
+    const zeile = inhalt.slice(von, Math.min(bis, von + KURZ_ROH)).trim();
+    if (/^#{1,6}[ \t]/.test(zeile)) {
+      ablegen();
+      const m = /^##[ \t]+(v[^ \t·]{1,60})/.exec(zeile);
+      // a "vNEXT" further down is one that somebody forgot to rename
+      version = m && /^vNEXT/i.test(m[1]) ? (anzahl ? null : 'vNEXT') : m ? versionsNummer(m[1]) : null;
+      if (m) anzahl++;
+      teile = [];
+      laenge = 0;
+      continue;
+    }
+    if (version === null || laenge >= KURZ_ROH || /^[-*_|: \t]*$/.test(zeile)) continue;
+    const s = zeile.replace(/^[-*+>][ \t]+/, '');
+    teile.push(s);
+    laenge += s.length + 1;
+  }
+  ablegen();
+  return { genau, drei, naechste };
+}
+
+/** Gives every version its `kurz`, the list being sorted with the newest first. */
+function mitKurz(alle, text) {
+  const k = kurzLesen(typeof text === 'string' ? text : '');
+  const eigener = (v) => { const n = versionsNummer(v); return n === null ? null : k.genau[n] || k.drei[dreiTeile(n)] || null; };
+  const schluessel = (v) => { const n = versionsNummer(v); return istNaechste(v) ? 'vNEXT' : n === null ? v : dreiTeile(n); };
+  // "vNEXT" is for the newest version as long as that has no entry of its own; never for an older one
+  const oben = alle.length && !eigener(alle[0].v) ? schluessel(alle[0].v) : null;
+  for (const v of alle) v.kurz = eigener(v.v) || (schluessel(v.v) === oben ? k.naechste : null);
+  return alle;
+}
+
 /** All versions of all channels, the highest number first. `texte` maps a channel to the text of its file. */
-function versionen(texte) {
+function versionen(texte, kurz) {
   const alle = [];
   for (const kanal of KANAELE) {
     if (typeof texte[kanal] !== 'string') continue;
     for (const v of changelog(texte[kanal])) alle.push({ v: v.v, kanal, datum: v.datum, ziel: v.ziel, blocks: v.blocks });
   }
-  return alle.sort((a, b) => neuerZuerst(a.v, b.v));
+  return mitKurz(alle.sort((a, b) => neuerZuerst(a.v, b.v)), kurz);
 }
 
 /** What the overview shows of the changelogs; "vNEXT" is no version yet, but counts in the total. */
-function uebersicht(texte) {
-  const alle = versionen(texte);
+function uebersicht(texte, kurz) {
+  const alle = versionen(texte, kurz);
   const fertige = alle.filter((v) => !istNaechste(v.v));
   const neueste = fertige[0];
   return {
-    neueste: neueste ? { v: neueste.v, kanal: neueste.kanal, datum: neueste.datum, zeilen: neueste.blocks.filter((b) => b.t === 'li').map((b) => b.s) } : null,
+    neueste: neueste ? { v: neueste.v, kanal: neueste.kanal, datum: neueste.datum, zeilen: neueste.blocks.filter((b) => b.t === 'li').map((b) => b.s), kurz: neueste.kurz } : null,
     davor: fertige.slice(1).map((v) => ({ v: v.v, kanal: v.kanal, datum: v.datum })),
     versionen: alle.length,
     kanaele: KANAELE.filter((k) => typeof texte[k] === 'string'),
@@ -87,22 +150,22 @@ function themen(text) {
   }
 }
 
+/** Open as the Zentrale counts it: what waits for an answer. */
+const wartetAuf = (t) => t.group === 'offen' && !!t.choice;
+// data files written before "Im Bau" existed have no "stand": then only the open ones are known
+const kenntStand = (liste) => liste.every((t) => STAENDE.includes(t.stand));
+
 /** Counts as the Zentrale does: open is what waits for an answer; an open topic without questions is still being built. */
 function zahlen(liste) {
-  const wartet = liste.filter((t) => t.group === 'offen' && !!t.choice);
-  // data files written before "Im Bau" existed have no "stand": then only the open ones are known
-  const kennt = liste.every((t) => STAENDE.includes(t.stand));
-  const fertig = kennt ? liste.filter((t) => !wartet.includes(t) && t.stand === 'fertig').length : null;
-  const punkt = (stand) => (t) => ({ nr: Number(t.n) || null, thema: String(t.topic || ''), name: String(t.name || ''), stand });
-  const imBau = kennt ? liste.filter((t) => !wartet.includes(t) && t.stand !== 'fertig') : [];
+  const wartet = liste.filter(wartetAuf);
+  const kennt = kenntStand(liste);
+  const fertig = kennt ? liste.filter((t) => !wartetAuf(t) && t.stand === 'fertig').length : null;
   return {
     alle: liste.length,
     offen: wartet.length,
     bau: kennt ? liste.length - wartet.length - fertig : null,
     fertig,
     namen: wartet.map((t) => String(t.name || '')),
-    // what is not done yet, by title: waiting for an answer first, then what is being built
-    punkte: wartet.map(punkt('offen')).concat(imBau.map(punkt('bau'))),
   };
 }
 
@@ -215,6 +278,55 @@ function kurzePhase(text) {
   return klammer >= 5 ? text.slice(0, klammer).trim() : text;
 }
 
+const THEMEN = 2000, ERKLAERUNG = 600, REIHE = { offen: 0, bau: 1, fertig: 2 };
+
+/**
+ * The topics one by one, for the page of the mockups: open, being built, done, the newest first in each. Where a data file
+ * knows no "stand", everything that is not open counts as done.
+ */
+function themenListe(liste) {
+  const kennt = kenntStand(liste), wort = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+  const erklaerung = (t) => {
+    for (const s of [t.about, t.note]) {
+      const r = typeof s === 'string' ? reinerText(s) : '';
+      if (r) return kuerzen(r, ERKLAERUNG);
+    }
+    return null;
+  };
+  return liste.map((t) => ({
+    t,
+    nr: typeof t.n === 'number' || typeof t.n === 'string' ? Number(t.n) || null : null,
+    stand: wartetAuf(t) ? 'offen' : kennt && t.stand !== 'fertig' ? 'bau' : 'fertig',
+    // "9999" stands for no date
+    datum: typeof t.date === 'string' && t.date.length === 10 ? tag(DATUM.exec(t.date)) : null,
+  })).sort((a, b) => REIHE[a.stand] - REIHE[b.stand] || ((a.datum || '') < (b.datum || '') ? 1 : (a.datum || '') > (b.datum || '') ? -1 : (b.nr || 0) - (a.nr || 0)))
+    .slice(0, THEMEN)
+    .map((x) => ({ nr: x.nr, thema: wort(x.t.topic, 200), name: wort(x.t.name, 200), stand: x.stand, datum: x.datum, text: erklaerung(x.t) }));
+}
+
+/** A line of the text below a sub-phase as plain text: without quote signs, callout markers and list signs; '' for nothing. */
+function textZeile(zeile) {
+  let t = zeile.slice(0, ZEILE).trim();
+  const zitat = /^[ \t]*>[ \t>]*/.exec(t);
+  if (zitat) t = t.slice(zitat[0].length).replace(/^\[![A-Za-z]{1,20}\][+-]?/, '').replace(/^[ \t]*#{1,6}[ \t]/, '');
+  if (/^[ \t|:-]*$/.test(t)) return ''; // empty, a rule or the line below the head of a table
+  const punkt = /^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(?:\[([ ~xX])\][ \t]+)?/.exec(t);
+  const inhalt = reinerText(punkt ? t.slice(punkt[0].length) : /^[ \t]*\|/.test(t) ? zellen(t).filter(Boolean).join(' · ') : t);
+  if (!inhalt || /^[-|:\s]+$/.test(inhalt)) return '';
+  return (punkt ? (punkt[1] === 'x' || punkt[1] === 'X' ? '✓ ' : punkt[1] ? '○ ' : '• ') : '') + inhalt;
+}
+
+/** A heading or title reduced to its words: no brackets, no numbering in front, no punctuation, lower case. */
+function woerter(t) {
+  return ' ' + t.toLowerCase().replace(/\([^()]{0,300}\)|\[[^[\]]{0,300}\]/g, ' ').replace(/^\s*(?:(?:phase|stufe|teil)\s*)?\d{1,4}(?:\.\d{1,4}[a-z]?){0,5}(?![a-z0-9])/, '')
+    .replace(/[\s!-\/:-@[-`{-~\u00a0-\u00bf\u2010-\u206f]+/g, ' ').trim() + ' ';
+}
+/** True when the phase says nothing, or hardly anything, beyond the title. "Body and timeline" does say more than "Timeline". */
+function sagtDasselbe(phase, titel) {
+  const a = woerter(phase), b = woerter(titel);
+  return a.length > 2 && b.length > 2 && (b.includes(a) || (a.includes(b) && b.length >= a.length * 0.6));
+}
+
 /**
  * Sub-phases of a roadmap: { zahlen, punkte, gekuerzt }. Tile and page both come from here, so their numbers cannot differ.
  * `zahlen` ({ alle, offen, arbeit, fertig }) is null when there is none, and also when a heading names a sub-phase that has no
@@ -225,16 +337,31 @@ function roadmapLesen(text, mitText) {
   const zahlen = { alle: 0, offen: 0, arbeit: 0, fertig: 0 };
   let punkte = [], gekuerzt = false, menge = 0, ueberschriften = [], ersteUeberschrift = true, kopf = [], vorige = '';
   let jetzt = null, zaun = ''; // jetzt: the sub-phase whose text is still being read
+  // struck through: lines indented deeper than this, or everything below a heading of this level, are left out
+  let wegEinzug = -1, wegEbene = 0;
+  const setzen = (punkt, zeilen) => {
+    const mehr = kuerzen(zeilen.join('\n').trim(), MEHR), bisher = punkt.mehr ? punkt.mehr.length : 0;
+    // what no longer fits keeps what it has
+    if (menge - bisher + mehr.length > MEHR_ALLE) { gekuerzt = gekuerzt || mehr !== ''; return; }
+    menge += mehr.length - bisher;
+    punkt.mehr = mehr || null;
+  };
   const fertigLesen = () => {
     if (!jetzt) return;
-    let mehr = jetzt.zeilen.join('\n').trim();
-    if (mehr.length > MEHR) { const g = mehr.lastIndexOf(' ', MEHR - 1); mehr = mehr.slice(0, g > MEHR / 2 ? g : MEHR - 1) + '…'; }
-    if (menge + mehr.length > MEHR_ALLE) { gekuerzt = gekuerzt || mehr !== ''; mehr = ''; }
-    menge += mehr.length;
-    jetzt.punkt.mehr = mehr || null;
+    setzen(jetzt.punkt, jetzt.zeilen);
     jetzt = null;
   };
-  const dazu = (zeile) => { if (zeile && jetzt.laenge <= MEHR) { jetzt.zeilen.push(zeile); jetzt.laenge += zeile.length + 1; } };
+  const dazu = (ziel, zeile) => { if (zeile && ziel.laenge <= MEHR) { ziel.zeilen.push(zeile); ziel.laenge += zeile.length + 1; } };
+  // Every open heading also collects the text of its whole section: where it holds one sub-phase only, that text is its own,
+  // indented or not. As soon as a second number shows up in it, the section belongs to nobody.
+  const sammelt = () => ueberschriften.some((u) => !u.mehrere && u.laenge <= MEHR);
+  const inAbschnitte = (zeile) => { for (const u of ueberschriften) if (!u.mehrere) dazu(u, zeile); };
+  const schliessen = (ebene) => {
+    while (ueberschriften.length && ueberschriften[ueberschriften.length - 1].ebene >= ebene) {
+      const u = ueberschriften.pop();
+      if (u.punkt && !u.mehrere) setzen(u.punkt, u.zeilen);
+    }
+  };
 
   // one line at a time: splitting a large file into an array costs too much of the 64 MB
   for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von < inhalt.length; von = bis + 1) {
@@ -257,11 +384,19 @@ function roadmapLesen(text, mitText) {
     if (!mitText) continue;
 
     const h = /^(#{1,6})[ \t]/.exec(zeile), ebene = h ? h[1].length : 0;
+    if (h) {
+      fertigLesen();
+      schliessen(ebene);
+      wegEinzug = -1;
+      if (ebene <= wegEbene) wegEbene = 0;
+    }
+    const nummer = m ? m[2] : ohneKasten ? ohneKasten[1] : null;
+    // the columns of a table row are its text already
+    if (nummer) for (const u of ueberschriften) { if ((u.nummer !== null && u.nummer !== nummer) || /^[ \t]*\|/.test(zeile)) u.mehrere = true; u.nummer = nummer; }
     if (neu) {
       fertigLesen();
       const tabelle = /^[ \t]*\|/.test(zeile);
-      if (h) ueberschriften = ueberschriften.filter((u) => u.ebene < ebene);
-      const phase = ueberschriften.length ? kurzePhase(ueberschriften[ueberschriften.length - 1].text) : null;
+      const oben = ueberschriften.length ? ueberschriften[ueberschriften.length - 1] : null;
       if (punkte.length >= PUNKTE) { gekuerzt = true; continue; }
       // "| [x] 1.1 | name | goal |" and "| [x] 1.1 name | goal |"
       const dahinter = zeile.slice(m[0].length), eigene = /^[\s*_]*\|/.test(dahinter) ? 1 : 0;
@@ -272,33 +407,44 @@ function roadmapLesen(text, mitText) {
         for (let i = 1; i < spalten.length; i++) { const w = reinerText(spalten[i]); if (w) zeilen.push((kopf[i + eigene] ? kopf[i + eigene] + ': ' : '') + w); }
         if (!t.datum && stand === 'fertig') t.datum = erledigt(spalten.slice(1).join(' | '));
       }
-      const punkt = { nummer: m[2], stand, phase, titel: t.titel || 'Unterphase ' + m[2], mehr: null, datum: t.datum };
+      const titel = t.titel || 'Unterphase ' + m[2];
+      const phase = oben && !sagtDasselbe(oben.text, titel) ? kurzePhase(oben.text) : null;
+      const punkt = { nummer: m[2], stand, phase, titel, mehr: null, datum: t.datum };
       punkte.push(punkt);
+      if (oben && !oben.punkt) oben.punkt = punkt;
+      for (const z of zeilen) inAbschnitte(z);
       jetzt = { punkt, zeilen, laenge: zeilen.join('\n').length, einzug: tabelle ? -1 : h ? 0 : /^[ \t]*/.exec(zeile)[0].length, ueberschrift: !!h };
       if (tabelle) fertigLesen();
       continue;
     }
     if (h) {
-      fertigLesen();
-      const name = reinerText(zeile.slice(ebene, ZEILE).trim().replace(/[ \t]#+[ \t]*$/, '')).replace(/^\[[ ~xX]\]\s*/, '').slice(0, 200);
-      ueberschriften = ueberschriften.filter((u) => u.ebene < ebene);
+      const roh = zeile.slice(ebene, ZEILE).trim().replace(/[ \t]#+[ \t]*$/, '');
+      const name = reinerText(roh).replace(/^\[[ ~xX]\]\s*/, '').slice(0, 200);
+      if (!wegEbene && /^(?:\[[ ~xX]\][ \t]*)?(?:\*\*|__)?~~/.test(roh)) wegEbene = ebene;
+      else if (!wegEbene) inAbschnitte(name);
       // the title of the file is no phase
-      if (!(ersteUeberschrift && ebene === 1) && name) ueberschriften.push({ ebene, text: name });
+      if (!(ersteUeberschrift && ebene === 1) && name) ueberschriften.push({ ebene, text: name, nummer: null, mehrere: false, punkt: null, zeilen: [], laenge: 0 });
       ersteUeberschrift = false;
       continue;
     }
     if (/^[ \t]*\|/.test(zeile) && /^[\s|:-]+$/.test(zeile.slice(0, ZEILE)) && zeile.includes('-')) kopf = zellen(vorige).map(reinerText);
     vorige = /^[ \t]*\|/.test(zeile) ? zeile : '';
-    if (!jetzt || !zeile.trim()) continue;
+    if (!zeile.trim()) continue;
+    const einzug = /^[ \t]*/.exec(zeile)[0].length;
     // struck through, or the same number once more: only the second belongs to this one
     const kasten = /^[ \t]*(?:[-*+]|\|)[ \t]*\[[ ~xX]\][ \t]*(?:\*\*|__)?~~/.test(zeile);
-    if (kasten || (m && m[2] !== jetzt.punkt.nummer) || (!jetzt.ueberschrift && /^[ \t]*/.exec(zeile)[0].length <= jetzt.einzug)) { fertigLesen(); continue; }
-    const punktzeile = /^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(?:\[([ ~xX])\][ \t]+)?/.exec(zeile);
-    if (!jetzt.punkt.datum && jetzt.punkt.stand === 'fertig' && m) jetzt.punkt.datum = erledigt(zeile.slice(0, ZEILE));
-    const inhaltDerZeile = reinerText(punktzeile ? zeile.slice(punktzeile[0].length) : zeile.replace(/^[ \t]*>?[ \t]*/, ''));
-    if (inhaltDerZeile && !/^[-|:\s]+$/.test(inhaltDerZeile)) dazu((punktzeile ? (punktzeile[1] === 'x' || punktzeile[1] === 'X' ? '✓ ' : punktzeile[1] ? '○ ' : '• ') : '') + inhaltDerZeile);
+    if (jetzt && (kasten || (m && m[2] !== jetzt.punkt.nummer) || (!jetzt.ueberschrift && einzug <= jetzt.einzug))) fertigLesen();
+    if (wegEinzug >= 0 && einzug <= wegEinzug) wegEinzug = -1;
+    if (kasten && wegEinzug < 0) wegEinzug = einzug;
+    const imAbschnitt = wegEinzug < 0 && !wegEbene && sammelt();
+    if (!jetzt && !imAbschnitt) continue;
+    if (jetzt && !jetzt.punkt.datum && jetzt.punkt.stand === 'fertig' && m) jetzt.punkt.datum = erledigt(zeile.slice(0, ZEILE));
+    const inhaltDerZeile = textZeile(zeile);
+    if (jetzt) dazu(jetzt, inhaltDerZeile);
+    if (imAbschnitt) inAbschnitte(inhaltDerZeile);
   }
   fertigLesen();
+  schliessen(1);
   if (!zahlen.alle || [...ohne].some((nummer) => !gezaehlt.has(nummer))) return { zahlen: null, punkte: [], gekuerzt: false };
   return { zahlen, punkte, gekuerzt };
 }
@@ -335,4 +481,4 @@ function teile(rest) {
   return namen;
 }
 
-export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile };
+export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, themenListe, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile };

@@ -20,7 +20,7 @@ const voll = () => new Quellenfehler('voll', 'Auf dem Server ist zu wenig Speich
 
 const gitSumme = (groesse) => createHash('sha1').update('blob ' + groesse + '\0');
 /** Pages come after what they show, the start page comes last: whoever loads in between finds no missing picture. */
-const rang = (pfad) => (pfad === 'intern/mockups/index.html' ? 5 : pfad.startsWith('intern/mockups/_zentrale/') ? 4 : /\.html?$/i.test(pfad) ? 3 : pfad.startsWith('CHANGELOG') ? 2 : pfad === 'intern/ROADMAP.md' ? 1 : 0);
+const rang = (pfad) => (pfad === 'intern/mockups/index.html' ? 5 : pfad.startsWith('intern/mockups/_zentrale/') ? 4 : /\.html?$/i.test(pfad) ? 3 : pfad.startsWith('CHANGELOG') || pfad === 'intern/CHANGELOG.kurz.md' ? 2 : pfad === 'intern/ROADMAP.md' ? 1 : 0);
 
 export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }) {
   const EINGANG = join(projekte, '.eingang'), HERKUNFT = join(projekte, '.herkunft.json'), ABLAGE = join(daten, 'quellen'), VORGANG = join(ABLAGE, 'vorgang.json');

@@ -125,8 +125,13 @@ function changelogTexte(projekt) {
   return texte;
 }
 
+// the summaries written for this page only; the file itself is never sent
+const KURZ = ['intern', 'CHANGELOG.kurz.md'];
+
 /** For the overview: the newest versions. */
-const changelog = (projekt) => gemerkt(projekt, 'changelog', auslesen.KANAELE.map((k) => [DATEIEN[k]]), () => auslesen.uebersicht(changelogTexte(projekt)));
+const changelog = (projekt) => gemerkt(projekt, 'changelog', auslesen.KANAELE.map((k) => [DATEIEN[k]]).concat([KURZ]), () => auslesen.uebersicht(changelogTexte(projekt), lesen(projekt, KURZ)));
+/** For the page of the changelogs: every version with its text. */
+const versionen = (projekt) => auslesen.versionen(changelogTexte(projekt), lesen(projekt, KURZ));
 
 /** Address of a file in the mockup folder; null when it is not one of the pictures that may be shown. */
 function bildAdresse(projekt, relativ) {
@@ -136,12 +141,25 @@ function bildAdresse(projekt, relativ) {
   return info && info.isFile() ? '/' + projekt.pfad + '/mockups/' + namen.map(encodeURIComponent).join('/') : null;
 }
 
+const DATEN = ['intern', 'mockups', '_zentrale', 'daten.js'];
+/** Topics of the data file, or null. */
+function themen(projekt) {
+  const text = lesen(projekt, DATEN);
+  return text === null ? null : auslesen.themen(text);
+}
+
+/** For the page of the mockups: numbers and topics as plain text, or null without a mockup page. */
+function mockupListe(projekt) {
+  if (!hatMockups(projekt)) return null;
+  const liste = themen(projekt);
+  return { zahlen: liste && auslesen.zahlen(liste), punkte: liste ? auslesen.themenListe(liste) : [] };
+}
+
 function mockups(projekt) {
   if (!hatMockups(projekt)) return null;
-  const daten = ['intern', 'mockups', '_zentrale', 'daten.js'];
-  const m = gemerkt(projekt, 'mockups', [daten], () => {
-    const text = lesen(projekt, daten), themen = text === null ? null : auslesen.themen(text);
-    return themen && { zahlen: auslesen.zahlen(themen), bilder: auslesen.bilder(themen) };
+  const m = gemerkt(projekt, 'mockups', [DATEN], () => {
+    const liste = themen(projekt);
+    return liste && { zahlen: auslesen.zahlen(liste), bilder: auslesen.bilder(liste) };
   });
   if (!m) return { zahlen: null, bild: null };
   let bild = null;
@@ -190,4 +208,4 @@ function zuletzt(projekt) {
 
 const nurGithub = (projekt) => projekt.wurzel === WEITERE;
 
-export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelogTexte, changelog, mockups, roadmap, zuletzt, roadmapListe, hatRoadmap };
+export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelog, versionen, mockups, mockupListe, roadmap, zuletzt, roadmapListe, hatRoadmap };

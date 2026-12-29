@@ -30,11 +30,19 @@ function project(ordner, extra) {
   return { ordner, pfad: pathOf(ordner), mockups: null, changelog: null, roadmap: null, liste: null, ...extra };
 }
 const plan = (alle, offen, arbeit, fertig) => ({ zahlen: { alle, offen, arbeit, fertig } });
-/** The titles of what is not done, as the server lists them: waiting ones first. */
-export const mockupPoints = (offen, bau, named = []) => Array.from({ length: offen + (bau || 0) }, (x, i) => ({
-  nr: i % 4 === 3 ? null : i + 1, thema: i % 4 === 3 ? '' : 'thema-' + (i + 1), name: named[i] || 'Ansicht ' + (i + 1), stand: i < offen ? 'offen' : 'bau',
+/** The entries of GET /_api/mockups/<p>: waiting ones first, then those being built, then the finished ones. */
+export const mockupPoints = (offen, bau, fertig = 0, named = []) => Array.from({ length: offen + bau + fertig }, (x, i) => ({
+  nr: i % 4 === 3 ? null : i + 1, thema: 'thema-' + (i + 1), name: named[i] || 'Ansicht ' + (i + 1),
+  stand: i < offen ? 'offen' : i < offen + bau ? 'bau' : 'fertig', datum: i % 2 ? '2026-12-20' : null,
+  text: i % 3 ? null : 'Worum es geht und was die Ansicht enthält.',
 }));
-const figures = (alle, offen, bau, fertig, namen = []) => ({ zahlen: { alle, offen, bau, fertig, namen, punkte: mockupPoints(offen, bau, namen) }, bild: null });
+const figures = (alle, offen, bau, fertig, namen = []) => ({ zahlen: { alle, offen, bau, fertig, namen }, bild: null });
+/** What the server answers for one project, made from its numbers; older data files know no state: not open is finished. */
+export function sampleMockups(p) {
+  const z = p.mockups && p.mockups.zahlen;
+  const punkte = !z ? [] : z.bau === null || z.bau === undefined ? mockupPoints(z.offen, 0, z.alle - z.offen, z.namen) : mockupPoints(z.offen, z.bau, z.fertig, z.namen);
+  return { ordner: p.ordner, pfad: p.pfad, zahlen: z || null, punkte };
+}
 function log(versionen, kanaele, newest = 'v2026.12.40.0.100') {
   return {
     neueste: versionen ? { v: newest, kanal: kanaele[kanaele.length - 1], datum: '2026-12-20', zeilen: ['✨ **Neu:** Eine erste Zeile mit `Code` und [Link](https://example.org).', '🔧 **Behoben:** Eine zweite Zeile.'] } : null,
@@ -69,6 +77,7 @@ export function sampleVersions(count = 40) {
     const kanal = i % 9 === 0 ? 'release' : 'nightly';
     out.push({
       v: `v2026.12.${i}.0.100`, kanal, datum: i % 3 ? '' : '2026-12-20', ziel: 'Docker',
+      kurz: i % 4 === 0 ? `Kurz gesagt: Version ${i} macht die Übersicht schneller und räumt zwei Fehler aus.` : null,
       blocks: [
         { t: 'h', s: '✨ Bereich eins' },
         { t: 'li', s: `✨ **Neu:** Version ${i}. ${LONG}` },
@@ -117,7 +126,7 @@ export function sampleRoadmap(done = 14) {
   const point = (nummer, stand, extra) => ({ nummer, stand, phase: 'Phase ' + nummer.split('.')[0] + ': Ein Abschnitt', titel: 'Schritt ' + nummer + ' mit einem kurzen Namen', mehr: null, datum: null, ...extra });
   const punkte = [
     ...Array.from({ length: done }, (x, i) => point('1.' + (i + 1), 'fertig', { datum: '2026-12-' + String((i % 27) + 1).padStart(2, '0'), mehr: i % 3 ? null : 'Was dabei entstanden ist.\nEine zweite Zeile.' })),
-    point('2.1', 'arbeit', { mehr: '<img src=x onerror="document.title=\'broken\'"> bleibt Text.', titel: 'Ein sehr langer Name, der in einem schmalen Fenster über mehrere Zeilen läuft und trotzdem nichts verschiebt oder abschneidet' }),
+    point('2.1', 'arbeit', { mehr: '<img src=x onerror="document.title=\'broken\'"> bleibt Text.\n• Ein erster Teil der Arbeit\n✓ Ein Teil, der schon steht\n○ Ein Teil, der noch fehlt\nSpalte: ein Wert aus einer Tabelle', titel: 'Ein sehr langer Name, der in einem schmalen Fenster über mehrere Zeilen läuft und trotzdem nichts verschiebt oder abschneidet' }),
     point('2.2', 'offen', { phase: null }), point('2.3', 'offen'),
   ];
   return { zahlen: { alle: punkte.length, offen: 2, arbeit: 1, fertig: done }, punkte, gekuerzt: false };
@@ -219,12 +228,13 @@ const ZENTRALE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><me
 .sbox{flex:0 1 340px;margin-left:auto}.sbox input{width:100%;height:46px}.mode{width:48px;height:48px;flex:none}.full{position:fixed;left:0;right:0;top:var(--top);bottom:0;padding:20px 48px}
 @media(max-width:700px){:root{--top:112px}.top{flex-wrap:wrap;align-content:center;gap:0 12px;padding:0 20px}.path{flex:1 1 60%}.p-dash .brand{display:none}.seg{flex:1}.seg a{flex:1;padding:0 2px}.sbox{order:9;flex:1 1 100%}.p-dash,.p-mockup{--top:124px}.p-frage{--top:64px}}
 </style></head><body><div id="app"></div><script>
-window.ZENTRALE_DATA={config:{name:'Sternwarte'}};
-document.documentElement.dataset.m=new URLSearchParams(location.search).get('m')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+window.ZENTRALE_DATA={config:{name:'Sternwarte'},topics:[{topic:'eins',about:'Worum es geht und was die Ansicht enthält.'},{topic:'zwei',about:'',note:'Eine Notiz steht dafür ein.'}]};
+document.documentElement.dataset.m=new URLSearchParams(location.search).get('m')||localStorage.getItem('sternwarte-mockup-m')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 const app=document.getElementById('app'),top_=document.createElement('header'),main=document.createElement('main');top_.className='top';main.className='full';app.append(top_,main);
 function draw(){const sub=location.hash.length>1;app.className=sub?'p-mockup':'p-dash';top_.textContent='';
-top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte</span></a>'+(sub?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a> / Eins</nav>':'<nav class="seg"><a href="#">Alle 3</a><a href="#">Offen 1</a><a href="#">Im Bau 1</a><a href="#">Fertig 1</a></nav>')+'<label class="sbox"><input aria-label="Suche"></label><button class="mode" type="button" aria-label="Dunkle Ansicht"></button>');
-main.innerHTML=sub?'<h1 id="stub">Ein Mockup</h1>':'<h1 id="stub">Mockups</h1><a id="open" href="#eins">Eins öffnen</a>';}
+top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte</span></a>'+(sub?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a> / Eins</nav>':'<nav class="seg" aria-label="Filter"><a href="#">Alle 3</a><a href="#">Offen 1</a><a class="bau" href="#" aria-label="Im Bau, 1 Mockup">Im Bau <b>1</b></a><a href="#">Fertig 1</a></nav>')+'<label class="sbox"><input aria-label="Suche"></label><button class="mode" type="button" aria-label="Dunkle Ansicht"></button>');
+top_.querySelector('.mode').onclick=()=>{const m=document.documentElement.dataset.m==='dark'?'light':'dark';document.documentElement.dataset.m=m;localStorage.setItem('sternwarte-mockup-m',m);draw();document.querySelector('.mode').focus()};
+main.innerHTML=sub?'<h1 id="stub">Ein Mockup</h1>':'<h1 id="stub">Mockups</h1><a id="open" href="#eins">Eins öffnen</a><section class="grp" aria-label="Im Bau"><h2>Im Bau</h2><ol class="tiles">'+['eins','zwei'].map(k=>'<li class="tile" data-topic="'+k+'"><a href="#'+k+'"><span class="tc"><span class="th">Ansicht '+k+'</span><span class="tx"><span>Gewählt</span></span><span class="tf"><span class="st b-bau"><svg></svg><span>Im Bau</span></span></span></span></a></li>').join('')+'</ol></section>';}
 addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});draw();
 </script><script src="/_seite/haus.js" defer></script></body></html>`;
 
@@ -238,7 +248,7 @@ addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e
  */
 export async function startMock(initial = {}) {
   const state = { projects: sampleProjects(), versions: sampleVersions(), open: {}, fail: null, failChangelog: false, down: false, version: 'v2026.12.1.0.1',
-    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, roadDelay: 0, files: {}, pictures: [],
+    security: sampleSecurity(), secFail: null, checkStatus: 202, posts: [], zentrale: false, zentraleFrom: null, road: sampleRoadmap(), failRoad: false, roadDelay: 0, files: {}, pictures: [], mocks: null, failMockups: false,
     konto: null, herkunft: null, asked: [],
     // the settings page: its state, every change seen, a refusal by path [status, body], and how the server is away
     settings: settingsOf(), settingsPosts: [], refuse: {}, away: null, ...initial };
@@ -304,6 +314,13 @@ export async function startMock(initial = {}) {
         if (state.failRoad) return send(res, 500, 'text/plain', 'kaputt');
         if (projects().some((x) => decodeURIComponent(x.pfad) === r[1] && x.roadmap)) return json(res, 200, state.road);
         return json(res, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine lesbare Roadmap.' });
+      }
+      const k = /^\/_api\/mockups\/([^/]+)$/.exec(path);
+      if (k) {
+        if (state.failMockups) return send(res, 500, 'text/plain', 'kaputt');
+        const own = projects().find((x) => decodeURIComponent(x.pfad) === k[1] && x.mockups && x.mockups.zahlen);
+        if (own) return json(res, 200, state.mocks || sampleMockups(own));
+        return json(res, 404, { fehler: 'projekt', text: 'Dieses Projekt hat keine lesbaren Mockups.' });
       }
       const m = /^\/_api\/changelog\/([^/]+)$/.exec(path);
       const p = m && projects().find((x) => decodeURIComponent(x.pfad) === m[1]);

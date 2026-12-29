@@ -10,13 +10,14 @@ const WORD = 'Zusammengesetzteswortohnejedetrennstellediezubreitwäre'.repeat(2)
 function filled(n) {
   const open = Math.ceil(n / 2), build = n - open;
   const points = mockupPoints(open, build).map((x, i) => (i % 3 ? x : { ...x, name: i ? LONG : WORD }));
-  const projects = sampleProjects().map((p) => (p.ordner !== 'Zeitwerk' ? p
-    : { ...p, mockups: { zahlen: { alle: n + 5, offen: open, bau: build, fertig: 5, namen: [], punkte: points }, bild: null } }));
+  const zahlen = { alle: n + 5, offen: open, bau: build, fertig: 5, namen: [] };
+  const projects = sampleProjects().map((p) => (p.ordner !== 'Zeitwerk' ? p : { ...p, mockups: { zahlen, bild: null } }));
+  const mocks = { ordner: 'Zeitwerk', pfad: 'zeitwerk', zahlen, punkte: points };
   const punkte = Array.from({ length: n }, (x, i) => ({ nummer: '3.' + (i + 1), stand: i % 2 ? 'arbeit' : 'offen', titel: i % 3 ? 'Schritt ' + (i + 1) : i ? LONG : WORD, phase: null, mehr: null, datum: null }));
   const road = { zahlen: { alle: n + 1, offen: Math.ceil(n / 2), arbeit: Math.floor(n / 2), fertig: 1 }, punkte: [...punkte, { nummer: '1.1', stand: 'fertig', titel: 'Erledigt', phase: null, mehr: null, datum: null }], gekuerzt: false };
   const security = sampleSecurity();
   security.projekte.Zeitwerk = checked(Array.from({ length: n }, (x, i) => finding(i % 2 ? 'luecke' : 'dringend', 'paket-' + String(i + 1).padStart(2, '0') + (i % 3 ? '' : '-mit-einem-sehr-langen-namen-der-umbricht'))));
-  return { projects, road, security };
+  return { projects, road, security, mocks };
 }
 
 function register({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot }) {
@@ -73,7 +74,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           assert.ok(pair[1][0] - (pair[0][0] + pair[0][2]) < 10, label + ': a gap between the changelog cards');
           assert.deepEqual(await numbers(page, 'roadmap'), ['1111 offen', '88 in Arbeit', '51 fertig']);
           assert.deepEqual(await numbers(page, 'sicherheit'), ['1 dringend', '0 Lücken', '0 Support', '1 Update']);
-          assert.equal(await tile(page, 'changelog').locator('.peek li').count(), 2);
+          assert.equal(await tile(page, 'changelog').locator('.tlist li').count(), 40, label + ': not every version');
           await inspect(page, label + ' tiles'); await shot(page, `tiles-${width}-${mode}`);
           await finish(mock, v);
         });
@@ -91,29 +92,86 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       }
     });
 
-    test('mockups and roadmap: titles with their state, the order and where they lead', async () => {
+    test('mockups and roadmap: every title with its state, open first, and each line leads to its entry', async () => {
       const road = sampleRoadmap(2);
       road.punkte = [...road.punkte].reverse();
       const { mock, v, page } = await start({ road }, '/sternwarte/');
       const mock_ = tile(page, 'mockups');
-      assert.deepEqual(await mock_.locator('.tlist .is').allTextContents(), ['offen', ...Array(6).fill('in Arbeit')]);
-      assert.deepEqual(await mock_.locator('.tlist a').evaluateAll((els) => els.slice(0, 4).map((e) => e.getAttribute('href'))),
-        ['/sternwarte/mockups/#thema-1', '/sternwarte/mockups/#thema-2', '/sternwarte/mockups/#thema-3', '/sternwarte/mockups/']);
-      assert.deepEqual(await mock_.locator('.tlist small').allTextContents(), ['Mockup 1', 'Mockup 2', 'Mockup 3', 'Mockup 5', 'Mockup 6', 'Mockup 7']);
-      // the steps in the works come first, whatever the order of the file
+      await mock_.locator('.tlist').waitFor();
+      assert.deepEqual(await mock_.locator('.tlist .is').allTextContents(), ['offen', ...Array(6).fill('in Arbeit'), ...Array(7).fill('fertig')]);
+      assert.deepEqual(await mock_.locator('.tlist a').evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute('href'))),
+        ['/sternwarte/mockups/#thema-1', '/sternwarte/mockups/#thema-2', '/sternwarte/mockups/#thema-3']);
+      assert.deepEqual((await mock_.locator('.tlist .tx.num').allTextContents()).slice(0, 4), ['1Die neue Startseite', '2Ansicht 2', '3Ansicht 3', 'Ansicht 4']);
+      // headings only: nothing of the longer text
+      assert.doesNotMatch(await mock_.textContent(), /Worum es geht/);
       const steps = tile(page, 'roadmap');
-      assert.deepEqual(await steps.locator('.tlist .tx b').allTextContents(), ['2.1', '2.3', '2.2']);
-      assert.deepEqual(await steps.locator('.tlist .is').allTextContents(), ['in Arbeit', 'offen', 'offen']);
-      // a free spot inside a list leads to the page of its tile, the heading does too
-      await steps.locator('.tlist .tx').first().click();
-      await ready(page);
-      assert.equal(new URL(page.url()).pathname, '/sternwarte/roadmap/');
+      assert.deepEqual(await steps.locator('.tlist .tx b').allTextContents(), ['2.3', '2.2', '2.1', '1.2', '1.1']);
+      assert.deepEqual(await steps.locator('.tlist .is').allTextContents(), ['offen', 'offen', 'in Arbeit', 'fertig', 'fertig']);
+      // the same chip with the same weight in every tile, finished entries are calmer
+      const looks = await page.$$eval('.quad .tlist .is', (els) => [...new Set(els.map((e) => getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).fontSize))]);
+      assert.deepEqual(looks, ['600 15px']);
+      const ink = (sel) => page.locator(sel).first().evaluate((e) => getComputedStyle(e).color);
+      assert.notEqual(await ink('.area-roadmap .tlist li.done .tx'), await ink('.area-roadmap .tlist li:not(.done) .tx'));
+      await steps.locator('.tlist a').nth(2).click();
+      await page.waitForSelector('#rg-arbeit .rl li.aimed');
+      assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, '/sternwarte/roadmap/#punkt-2.1');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'punkt-2.1');
       await page.goBack();
       await ready(page);
       await tile(page, 'mockups').locator('.tlist a').first().click();
       await page.waitForSelector('#stub');
       assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, '/sternwarte/mockups/#thema-1');
       await finish(mock, v);
+    });
+
+    test('changelog: every version newest first, with the written short text or one made from its entries', async () => {
+      const versions = [
+        { v: 'vNEXT', kanal: 'nightly', datum: '', blocks: [{ t: 'li', s: '✨ **Neu:** Am 3. Mai kommt z. B. die Suche. Mehr dazu unten.' }, { t: 'li', s: '✨ **Neu:** Noch etwas' },
+          { t: 'li', s: '🔧 **Fixed:** A third line' }] },
+        { v: 'v2026.12.2.0.1', kanal: 'release', datum: '2026-12-02', kurz: 'Alles läuft jetzt <b>ruhiger</b>.', blocks: [{ t: 'li', s: 'egal' }] },
+        { v: 'v2026.12.1.0.1', kanal: 'beta', datum: '2026-12-01', blocks: [{ t: 'li', s: '🗑️ **Entfernt:** Ein alter Schalter' }] },
+      ];
+      const { mock, v, page } = await start({ versions }, '/sternwarte/');
+      const log = tile(page, 'changelog');
+      await log.locator('.tlist').waitFor();
+      assert.deepEqual(await log.locator('.veh b').allTextContents(), ['Nächste Version', 'v2026.12.2.0.1', 'v2026.12.1.0.1']);
+      assert.deepEqual(await log.locator('.vek').allTextContents(), [
+        '2 neu, 1 behoben. Am 3. Mai kommt z. B. die Suche. Und 2 weitere Änderungen.', 'Alles läuft jetzt <b>ruhiger</b>.', '1 entfernt. Ein alter Schalter.']);
+      assert.match(await log.locator('.veh span').first().textContent(), /noch nicht veröffentlicht/);
+      assert.equal(await log.locator('.vek b').count(), 0);
+      await log.locator('a.ve').nth(2).click();
+      await page.waitForSelector('.rtext');
+      assert.equal(new URL(page.url()).search.includes('v=beta'), true);
+      assert.equal(await page.textContent('.vh h2'), 'v2026.12.1.0.1');
+      await finish(mock, v);
+    });
+
+    test('security: every finding, updates too, urgent first, with what it is and what to do', async () => {
+      const { mock, v, page } = await start({ security: urgentSecurity() }, '/apfelkiste/', { width: 1440 });
+      const card = tile(page, 'sicherheit');
+      assert.deepEqual(await card.locator('.tlist .tx .nam').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js', 'React', 'Tailwind CSS', 'TypeScript', 'Vite']);
+      assert.deepEqual(await card.locator('.tlist .is').allTextContents(), ['dringend', 'dringend', 'Lücke', 'Support endet', ...Array(4).fill('Update')]);
+      const react = card.locator('.tlist li', { hasText: 'React' });
+      assert.match((await react.textContent()).replace(/\s+/g, ' '), /2\.4\.13\.0\.0.*npm-Paket\. Neuere Version, keine Lücke, die zählt\..*Auf 3\.0\.0 aktualisieren/);
+      await react.locator('a').click();
+      await page.waitForSelector('.up.aimed');
+      assert.equal(await page.textContent('.up.aimed h3'), 'React');
+      assert.equal(await page.evaluate(() => document.activeElement.querySelector('h3')?.textContent), 'React');
+      await finish(mock, v);
+    });
+
+    test('a list that cannot be loaded is said in its tile, the others stay', async () => {
+      const mock = await startMock({ failMockups: true });
+      const v = await open(mock);
+      await v.go('/sternwarte/');
+      await v.page.waitForFunction(() => /konnten nicht geladen/.test(document.querySelector('.area-mockups')?.textContent || ''));
+      await v.page.locator('.area-changelog .tlist').waitFor();
+      await v.page.locator('.area-roadmap .tlist').waitFor();
+      mock.state.failMockups = false;
+      await refresh(v.page);
+      await v.page.locator('.area-mockups .tlist').waitFor();
+      await v.done();
+      await mock.close();
     });
 
     for (const [n, mode] of [[0, 'light'], [1, 'dark'], [40, 'light'], [40, 'dark']]) {
@@ -126,9 +184,10 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           if (width >= 1440) assert.ok(await tall(page) <= 0, label + ': the page scrolls');
           await inspect(page, label); await shot(page, `tiles-${n}-${width}-${mode}`);
           for (const kind of ['sicherheit', 'mockups', 'roadmap']) {
+            // the roadmap also lists its one finished step
             const rows = await tile(page, kind).locator('.tlist li').count();
-            assert.equal(rows, n, label + ' ' + kind);
-            if (!n) assert.equal(await tile(page, kind).locator('.tscroll').count(), 0, label);
+            assert.equal(rows, kind === 'roadmap' ? n + 1 : n, label + ' ' + kind);
+            if (!rows) assert.equal(await tile(page, kind).locator('.tscroll').count(), 0, label);
           }
           if (n === 0) {
             assert.equal(await tile(page, 'mockups').locator('.tline').textContent(), 'Nichts ist offen oder in Arbeit.');
@@ -174,11 +233,11 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       for (const [kind, limit, to] of [['sicherheit', 5, 'sicherheit'], ['mockups', 5, 'mockups'], ['roadmap', 6, 'roadmap']]) {
         assert.equal(await tile(page, kind).locator('.tlist li:visible').count(), limit, kind);
         const all = tile(page, kind).locator('a.alle');
-        assert.deepEqual([await all.textContent(), await all.getAttribute('href')], ['Alle 40 anzeigen', '/zeitwerk/' + to + '/']);
+        assert.deepEqual([await all.textContent(), await all.getAttribute('href')], ['Alle ' + (kind === 'roadmap' ? 41 : 40) + ' anzeigen', '/zeitwerk/' + to + '/']);
       }
       await inspect(page, 'phone 40'); await shot(page, 'tiles-40-390');
       await finish(mock, v);
-      const one = await start(filled(1), '/zeitwerk/', { width: 390, height: 844 });
+      const one = await start({ ...filled(1), versions: [] }, '/zeitwerk/', { width: 390, height: 844 });
       assert.equal(await one.page.locator('a.alle').count(), 0);
       await finish(one.mock, one.v);
     });

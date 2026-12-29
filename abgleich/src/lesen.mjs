@@ -151,6 +151,7 @@ export function leser({ wurzel, last = 0.25, jetzt = Date.now }) {
     let heiss = '';
     if (hat('intern')) {
       await dazu('intern/ROADMAP.md');
+      await dazu('intern/CHANGELOG.kurz.md');
       for (const p of ['intern/mockups/index.html', 'intern/mockups/_zentrale/daten.js']) { const i = await info(projekt, p); heiss += i ? i.mtimeMs + '/' + i.size + ' ' : '- '; }
     }
     for (const p of bekannt) await dazu(p);

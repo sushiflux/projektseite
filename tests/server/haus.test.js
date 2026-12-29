@@ -61,6 +61,12 @@ test('Ohne </body>, ohne Zentrale oder zu groß: die Datei kommt Byte für Byte'
   }
 });
 
+test('Zentrale mit Kopf: das Aussehen der Seite wird vor </head> vorab geholt, der Rest bleibt', async () => {
+  const kopf = '<!doctype html><head><title>Z</title>', rest = '</head><body><!-- </head> --><script src="_zentrale/app.js"></script>';
+  setze(kopf + rest + '</body></html>');
+  assert.equal((await get('/alpha/mockups/')).text, kopf + '<link rel="preload" as="style" href="/_seite/zentrale.css">\n' + rest + ZEILE + '</body></html>');
+});
+
 test('Ungültiges UTF-8 bleibt Byte für Byte erhalten', async () => {
   const roh = Buffer.concat([Buffer.from([0xff, 0xfe, 0xc3, 0x28, 0x00]), Buffer.from(SEITE)]);
   setze(roh);

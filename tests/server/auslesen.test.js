@@ -73,18 +73,16 @@ test('Zentrale: Offen, Im Bau und Fertig ergeben zusammen alle', () => {
     { name: 'gewählt', group: 'entschieden', stand: 'bau' },
     { name: 'gebaut', group: 'entschieden', stand: 'fertig' },
     { name: 'verworfen', group: 'entschieden', stand: 'fertig', build: 'dropped' }]);
-  assert.deepEqual(z, { alle: 6, offen: 1, bau: 3, fertig: 2, namen: ['wartet'], punkte: [
-    { nr: 7, thema: 'w', name: 'wartet', stand: 'offen' },
-    ...['ohne Fragen', 'als offen markiert, aber ohne Fragen', 'gewählt'].map((name) => ({ nr: null, thema: '', name, stand: 'bau' }))] });
+  assert.deepEqual(z, { alle: 6, offen: 1, bau: 3, fertig: 2, namen: ['wartet'] });
   assert.equal(z.offen + z.bau + z.fertig, z.alle);
 });
 
 test('Zentrale: alte Datendatei ohne Stand kennt weder Im Bau noch Fertig', () => {
-  assert.deepEqual(a.zahlen([{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }]), { alle: 2, offen: 1, bau: null, fertig: null, namen: ['a'], punkte: [{ nr: null, thema: '', name: 'a', stand: 'offen' }] });
+  assert.deepEqual(a.zahlen([{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }]), { alle: 2, offen: 1, bau: null, fertig: null, namen: ['a'] });
   assert.equal(a.zahlen([{ group: 'entschieden', stand: 'fertig' }, { group: 'entschieden' }]).fertig, null);
 });
 
-test('Zentrale: ohne Themen sind alle Zahlen null im Sinn von 0', () => assert.deepEqual(a.zahlen([]), { alle: 0, offen: 0, bau: 0, fertig: 0, namen: [], punkte: [] }));
+test('Zentrale: ohne Themen sind alle Zahlen null im Sinn von 0', () => assert.deepEqual(a.zahlen([]), { alle: 0, offen: 0, bau: 0, fertig: 0, namen: [] }));
 
 test('Bilder: neuestes Thema zuerst, kleines Bild vor dem eigenen', () => {
   const b = a.bilder([
@@ -232,4 +230,129 @@ test('Roadmap-Liste: Grenzen, und feindliche Texte dauern nicht', () => {
 test('Roadmap-Liste: eine lange Bemerkung hinter dem Namen der Phase entfällt', () => {
   const p = liste(['## Phase 1: Kurz (heute)', '- [ ] 1.1 Eins', '## Phase 2: Lang (' + 'Wort '.repeat(30) + ')', '- [ ] 2.1 Zwei'].join('\n'));
   assert.deepEqual(p.map((x) => x.phase), ['Phase 1: Kurz (heute)', 'Phase 2: Lang']);
+});
+
+test('Themenliste: offen, im Bau, fertig, je das Neueste zuerst, mit Datum und Text', () => {
+  const l = a.themenListe([
+    { n: 1, topic: 'alt', name: 'Alt fertig', date: '2026-01-01', group: 'entschieden', stand: 'fertig', note: 'Nur eine **Notiz**' },
+    { n: 2, topic: 'neu', name: 'Neu fertig', date: '2026-02-01', group: 'entschieden', stand: 'fertig', about: '', note: '' },
+    { n: 3, topic: 'bau', name: 'Im Bau', date: '9999', group: 'offen', stand: 'bau', choice: null, about: 'Worum es geht.\nZweite <b>Zeile</b>\u202e', note: 'nicht diese' },
+    { n: '4', topic: 'x', name: 'Wartet alt', date: '2026-01-01', group: 'offen', stand: 'offen', choice: {}, about: 7 },
+    { n: 5, topic: 'y', name: 'Wartet neu', date: '2026-01-01', group: 'offen', stand: 'offen', choice: {} }]);
+  assert.deepEqual(l.map((p) => [p.name, p.stand, p.nr, p.datum, p.text]), [
+    ['Wartet neu', 'offen', 5, '2026-01-01', null], ['Wartet alt', 'offen', 4, '2026-01-01', null],
+    ['Im Bau', 'bau', 3, null, 'Worum es geht. Zweite <b>Zeile</b>'],
+    ['Neu fertig', 'fertig', 2, '2026-02-01', null], ['Alt fertig', 'fertig', 1, '2026-01-01', 'Nur eine Notiz']]);
+  assert.deepEqual(Object.keys(l[0]), ['nr', 'thema', 'name', 'stand', 'datum', 'text']);
+});
+
+test('Themenliste: ohne Stand ist alles nicht Offene fertig, die Zahlen bleiben ohne', () => {
+  const themen = [{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }, { name: 'c', group: 'offen', stand: 'bau' }];
+  assert.deepEqual(a.themenListe(themen).map((p) => [p.name, p.stand]), [['a', 'offen'], ['b', 'fertig'], ['c', 'fertig']]);
+  assert.equal(a.zahlen(themen).fertig, null);
+});
+
+test('Themenliste: Grenzen und unerwartete Werte', () => {
+  const l = a.themenListe([{ n: {}, name: { toString: 1 }, topic: 5, date: 20260101, about: 'Wort '.repeat(500) }]);
+  assert.deepEqual([l[0].nr, l[0].name, l[0].thema, l[0].datum], [null, '', '', null]);
+  assert.ok(l[0].text.length <= 600 && /Wort…$/.test(l[0].text));
+  assert.equal(a.themenListe(Array.from({ length: 2100 }, () => ({}))).length, 2000);
+  const beginn = Date.now();
+  for (const s of ['<!--', '**', '![', '](', '~~', ' _a', ' ']) a.themenListe(Array.from({ length: 100 }, () => ({ about: s.repeat(3000) })));
+  assert.ok(Date.now() - beginn < 4000, String(Date.now() - beginn));
+});
+
+test('Roadmap-Liste: eine Phase mit nur einer Unterphase gibt ihr den Text des ganzen Abschnitts', () => {
+  const p = liste(['# Fahrplan', '## 13. Eigenes Aussehen (Kurzform & Fuß)', '', '- [ ] 13.1 Eigenes Aussehen & Kurzform', '', '> [!TIP]', '> **Für alle:**', '> Anpassen lässt sich viel.', '>', '> Stand 01.02.2026: offen.', '',
+    '### Umfang:', '1. **Kopf:**', '   - Zeichen', '- [ ] ohne Nummer', '', '```', 'geheim', '```', '| Was | Wie |', '|---|---|', '| Farbe | frei |', '---', '> - im Zitat', '', '## 14. Speicher', '- [~] 14.1 Ablage', 'Danach.', '# Ende', 'nicht mehr'].join('\r\n'));
+  assert.deepEqual(p.map((x) => [x.nummer, x.phase, x.mehr]), [
+    ['13.1', null, 'Für alle:\nAnpassen lässt sich viel.\nStand 01.02.2026: offen.\nUmfang:\n• Kopf:\n• Zeichen\n○ ohne Nummer\nWas · Wie\nFarbe · frei\n• im Zitat'],
+    ['14.1', '14. Speicher', 'Danach.']]);
+});
+
+test('Roadmap-Liste: Text über und unter dem Kästchen, Kästchen als Überschrift, Unterabschnitte', () => {
+  assert.equal(einer('## P\nDavor.\n- [ ] 1.1 Name. Rest.\n  eingerückt\n\nDanach.').mehr, 'Davor.\nRest.\neingerückt\nDanach.');
+  assert.equal(einer('## P\n### [~] 1.1 Name\nText\n#### Mehr dazu\nnoch mehr\n### Sonstiges\nauch').mehr, 'Text\nMehr dazu\nnoch mehr\nSonstiges\nauch');
+  // the box stands below a sub-heading: that one is its section, and ends at the next of the same level
+  assert.equal(einer('## P\nAllgemein\n### Teil\n- [ ] 1.1 x\nText\n### Anderes\nfremd').mehr, 'Text');
+  assert.equal(einer('- [ ] 1.1 x\nohne Überschrift').mehr, null);
+});
+
+test('Roadmap-Liste: nie der Text einer anderen Unterphase', () => {
+  const texte = (t) => liste(t).map((x) => x.mehr);
+  assert.deepEqual(texte('## P\n- [ ] 1.1 A\ndazwischen\n- [ ] 1.2 B\ndanach'), [null, null]);
+  assert.deepEqual(texte('## P\n- [ ] 1.1 A\ndarunter\n### U\n- [ ] 1.2 B\nText zu B'), [null, 'Text zu B']);
+  // a second box of an earlier number is that one's text
+  assert.deepEqual(texte('## P\n- [ ] 1.1 A\n## Q\n- [ ] 2.1 B\nfrei\n- [x] 1.1 nochmal\n  geheim'), [null, null]);
+  assert.deepEqual(texte('## P\n- [ ] 1.1 A\n## Q\n- [ ] 2.1 B\n## R\n### 1.1 A\nEinzelheiten'), [null, null]);
+  assert.equal(einer('## P\n- [ ] 1.1 A\n- [ ] ~~1.2 weg~~\n  von 1.2\n\n  auch\nwieder frei\n### ~~1.3 weg~~\nvon 1.3\n#### tiefer\nauch 1.3\n### Rest\nda').mehr, 'wieder frei\nRest\nda');
+  assert.deepEqual(texte('## P\n| [ ] 1.1 | Name | Ziel |\nfrei'), ['Ziel']);
+});
+
+test('Roadmap-Liste: die Phase entfällt, wenn sie dasselbe sagt wie der Titel', () => {
+  for (const [ueberschrift, titel, weg] of [
+    ['13. Eigenes Aussehen & Kopf (Zusatz)', 'Eigenes Aussehen & Kopf', true], ['Phase 8: Roadmap in der Kachel', 'Roadmap in der Kachel', true],
+    ['Ablage', '**Die ablage, neu!** Rest', true], ['5) „Ablage“ – neu', 'Ablage neu', true],
+    ['Phase 2', 'Zwei', false], ['Phase 1: A', 'Eins', false], ['Ablage', 'Ablagen ordnen', false], ['Kern', 'Anmeldung', false], ['4K Bilder', 'Bilder', true], ['Phase 3: Körper und Zeitleiste', 'Zeitleiste', false], ['', 'x', false],
+  ]) assert.equal(einer('## ' + ueberschrift + '\n- [ ] 1.1 ' + titel).phase === null, weg || !ueberschrift, ueberschrift + ' / ' + titel);
+});
+
+test('Roadmap-Liste: Abschnitte halten die Grenzen, und feindliche Texte dauern nicht', () => {
+  const lang = einer('## P\n- [ ] 1.1 x\n' + 'viel Text hier\n'.repeat(9000));
+  assert.ok(lang.mehr.length <= 2000 && lang.mehr.endsWith('…'));
+  const alle = a.roadmapListe(Array.from({ length: 400 }, (_, i) => '## P' + i + '\n- [ ] 1.' + i + ' x\n' + 'viel Text hier\n'.repeat(160)).join(''));
+  assert.equal(alle.gekuerzt, true);
+  assert.ok(alle.punkte.reduce((s, x) => s + (x.mehr || '').length, 0) <= 600000);
+  const beginn = Date.now(), n = 1024 * 1024;
+  for (const s of ['>', '> ', '[!', '[!TIP]', '#', '|', '~~', '<!--', '![', '**', ' ', '.', '1.', '(', '[', '-']) {
+    const viel = s.repeat(Math.floor(n / s.length));
+    for (const vor of ['## P\n- [ ] 1.1 x\n', '## P\n- [ ] 1.1 x\n> ', '## P\n- [ ] 1.1 x\n| ', '## ~~', '## ']) a.roadmapListe(vor + viel);
+    a.roadmapListe('# T\n## P\n- [ ] 1.1 x\n' + (s.repeat(200) + '\n').repeat(4000));
+    a.roadmapListe('## ' + s.repeat(200) + '\n- [ ] 1.1 ' + s.repeat(200));
+  }
+  a.roadmapListe('## P\n- [ ] 1.1 x\n' + '###### a\n'.repeat(1e5));
+  assert.ok(Date.now() - beginn < 8000, String(Date.now() - beginn));
+});
+
+const KOPF = '# Deutsch\n';
+const kurz = (log, datei) => Object.fromEntries(a.versionen({ nightly: KOPF + log }, datei).map((v) => [v.v, v.kurz]));
+
+test('Kurzfassung: Überschrift je Version, drei oder fünf Teile, mit oder ohne Datum', () => {
+  const log = '## v2026.12.55.5.2845 (α) · 2026-12-29\n- a\n## v2026.12.5 · x\n- b\n## v2026.12.54.2.5511\n- c\n## v2026.1.10\n- d\n## v2026.1.1\n- e';
+  assert.deepEqual(kurz(log, '\uFEFF# Kurz\n\nVorspann\n## v2026.12.55\nGäste lesen **Englisch**,\nund mehr.\n\n## v2026.12.54.2.5511 · 2026-12-28\n- Punkt eins\n## v2026.1.1 (β) - 2026-01-01\nEins.\n## v2026.12.55\nzweites Mal\n## Sonstiges\nfremd'), {
+    'v2026.12.55.5.2845': 'Gäste lesen Englisch, und mehr.', 'v2026.12.54.2.5511': 'Punkt eins', 'v2026.12.5': null, 'v2026.1.10': null, 'v2026.1.1': 'Eins.' });
+  // the exact build comes before another build of the same version, which would otherwise share the text
+  assert.deepEqual(kurz('## v1.2.3.4.5\n- a\n## v1.2.3.1.1\n- b\n## v1.2.3\n- c', '## v1.2.3.1.1\nB\n## v1.2.3.4.5\nA'), { 'v1.2.3.4.5': 'A', 'v1.2.3.1.1': 'B', 'v1.2.3': 'B' });
+  for (const nichts of [undefined, null, '', 'nur Text', '## v2026.12.55\n\n---\n', '### v2026.12.55\nx']) assert.deepEqual(kurz('## v2026.12.55\n- a', nichts), { 'v2026.12.55': null }, String(nichts));
+});
+
+test('Kurzfassung: eine Version gilt für alle Kanäle, und die Übersicht bekommt die der neuesten', () => {
+  const texte = { release: KOPF + '## v2026.2.7\n- r', nightly: KOPF + '## v2026.2.7.3.90 (α)\n- n\n## v2026.2.6.1.1\n- alt' }, datei = '## v2026.2.7\nSieben.';
+  assert.deepEqual(a.versionen(texte, datei).map((v) => v.kurz), ['Sieben.', 'Sieben.', null]);
+  assert.equal(a.uebersicht(texte, datei).neueste.kurz, 'Sieben.');
+  assert.equal(a.uebersicht(texte).neueste.kurz, null);
+});
+
+test('Kurzfassung: vNEXT gilt für die neueste Version ohne Eintrag, nie für eine ältere', () => {
+  const log = '## v2026.2.7.1.1\n- a\n## v2026.2.6\n- b', naechste = '## vNEXT\nNeu.\n';
+  assert.deepEqual(kurz(log, naechste), { 'v2026.2.7.1.1': 'Neu.', 'v2026.2.6': null });
+  assert.deepEqual(kurz(log, naechste + '## v2026.2.6\nSechs.'), { 'v2026.2.7.1.1': 'Neu.', 'v2026.2.6': 'Sechs.' });
+  assert.deepEqual(kurz(log, naechste + '## v2026.2.7\nSieben.'), { 'v2026.2.7.1.1': 'Sieben.', 'v2026.2.6': null });
+  assert.deepEqual(kurz('## vNEXT\n- kommt\n' + log, naechste + '## v2026.2.7\nSieben.'), { vNEXT: 'Neu.', 'v2026.2.7.1.1': 'Sieben.', 'v2026.2.6': null });
+  assert.deepEqual(kurz(log, '## v2026.2.6\nSechs.\n## vNEXT\nvergessen'), { 'v2026.2.7.1.1': null, 'v2026.2.6': 'Sechs.' });
+});
+
+test('Kurzfassung: reiner Text, höchstens 400 Zeichen, und feindliche Dateien dauern nicht', () => {
+  const eins = (datei) => kurz('## v1.0.0\n- a', datei)['v1.0.0'];
+  assert.equal(eins('## v1.0.0\n<script>x</script> [Text](https://a.example/b) <!-- weg --> `a_b`\u202e\n<!--\nauch weg\n-->'), '<script>x</script> Text a_b');
+  const lang = eins('## v1.0.0\n' + 'Wort '.repeat(300));
+  assert.ok(lang.length <= 400 && /Wort…$/.test(lang));
+  const beginn = Date.now(), n = 1024 * 1024;
+  for (const s of ['<!--', '**', '![', '](', '~~', ' _a', ' ', '\n', '#', '# ', '## v', '## v1.', '- ']) {
+    a.versionen({ nightly: KOPF + '## v1.0.0\n- a' }, s.repeat(n / s.length));
+    a.versionen({ nightly: KOPF + '## v1.0.0\n- a' }, '## v1.0.0\n' + s.repeat(n / s.length));
+  }
+  for (const s of ['<!--', '![']) a.versionen({}, Array.from({ length: 900 }, (_, i) => '## v1.' + i + '\n' + s.repeat(1100 / s.length) + '\n').join(''));
+  a.versionen({ nightly: KOPF + '## v1.0.0\n- a' }, Array.from({ length: 1e5 }, (_, i) => '## v' + i + '\nx\n').join(''));
+  assert.ok(Date.now() - beginn < 8000, String(Date.now() - beginn));
 });

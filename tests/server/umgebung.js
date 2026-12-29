@@ -31,9 +31,11 @@ function projekte(wurzel, aussen) {
   schreib('Alpha/intern/mockups/modul.mjs', 'export default 1;');
   schreib('Alpha/intern/mockups/bilder/hell.png', 'png');
   schreib('Alpha/intern/mockups/_zentrale/daten.js', '// Generated\nwindow.ZENTRALE_DATA = ' + JSON.stringify({ topics: [
-    { n: 1, topic: 'eins', name: 'Eins', date: '2026-01-01', group: 'offen', stand: 'offen', choice: {}, hero: { image: 'bilder/hell.png' } },
+    { n: 1, topic: 'eins', name: 'Eins', date: '2026-01-01', group: 'offen', stand: 'offen', choice: {}, about: 'Um was es geht.', hero: { image: 'bilder/hell.png' } },
     { n: 2, topic: 'zwei', name: 'Zwei', date: '2026-01-02', group: 'entschieden', stand: 'bau', hero: { image: '../Konzept.png' } },
     { n: 3, topic: 'drei', name: 'Drei', date: '2026-01-03', group: 'entschieden', stand: 'fertig', hero: { image: 'https://boese.example/x.png' } }] }) + ';\n');
+  // neither the file itself nor what is said about other versions may show up
+  schreib('Alpha/intern/CHANGELOG.kurz.md', '<!-- ' + GEHEIM + ' -->\n## v2026.1.3\nDie <b>neueste</b> Fassung.\n\n## v2026.0.9\n' + GEHEIM + '\n');
   schreib('Alpha/.git/logs/HEAD', logzeile(1700000000, 'commit (initial): ' + GEHEIM) + logzeile(1750000000, 'commit: ' + GEHEIM));
   // the titles carry the marker: the overview may name only the one that comes next
   schreib('Alpha/intern/ROADMAP.md', ['# Fahrplan', '## Phase 1: ' + GEHEIM, '- [x] 1.1 ' + GEHEIM, '- [~] 1.2 Naht prüfen. ' + GEHEIM, '- [ ] 1.3 ' + GEHEIM, '- [ ] ' + GEHEIM, ''].join('\r\n'));
@@ -63,10 +65,10 @@ function projekte(wurzel, aussen) {
 // links the container can really follow; Windows itself only makes them with special rights
 const LINKS = 'cd /f/Alpha && ln -s ../../../.git intern/mockups/verweis && ln -s ../../README.md intern/mockups/verweis.html && ln -s ../README.md intern/mockups/bilder/verweis.png'
   + ' && ln -s .. intern/mockups/hoch && mkdir /f/Verlinkt && ln -s ../Alpha/README.md /f/Verlinkt/CHANGELOG.md && ln -s Alpha /f/Zweitname'
-  + ' && mkdir -p /f/Beta/intern && ln -s ../../Alpha/intern/ROADMAP.md /f/Beta/intern/ROADMAP.md';
+  + ' && mkdir -p /f/Beta/intern && ln -s ../../Alpha/intern/ROADMAP.md /f/Beta/intern/ROADMAP.md && ln -s ../../Alpha/intern/CHANGELOG.kurz.md /f/Beta/intern/CHANGELOG.kurz.md';
 
 // Windows cannot delete such links itself
-const LINKS_WEG = 'cd /f && rm -f Alpha/intern/mockups/verweis Alpha/intern/mockups/verweis.html Alpha/intern/mockups/bilder/verweis.png Alpha/intern/mockups/hoch Verlinkt/CHANGELOG.md Zweitname Beta/intern/ROADMAP.md';
+const LINKS_WEG = 'cd /f && rm -f Alpha/intern/mockups/verweis Alpha/intern/mockups/verweis.html Alpha/intern/mockups/bilder/verweis.png Alpha/intern/mockups/hoch Verlinkt/CHANGELOG.md Zweitname Beta/intern/ROADMAP.md Beta/intern/CHANGELOG.kurz.md';
 
 export async function starten(teil, port) {
   const basis = mkdtempSync(join(tmpdir(), 'projektseite-test-'));

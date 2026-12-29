@@ -101,7 +101,16 @@
   }
 
   // ---------- data ----------
-  const data = { projects: null, projectsText: '', log: null, logText: '', road: null, roadFor: '', roadText: '', failure: null, stale: null, since: null, signOut: null };
+  // extra: what a page asks for on top of the list of projects, by kind (see EXTRA): { for: pfad, json, text }
+  const data = { projects: null, projectsText: '', extra: {}, failure: null, stale: null, since: null, signOut: null };
+  const EXTRA = {
+    road: { url: '/_api/roadmap/', list: 'punkte', has: (p) => !!p.roadmap },
+    log: { url: '/_api/changelog/', list: 'versionen', has: (p) => !!p.changelog },
+    mock: { url: '/_api/mockups/', list: 'punkte', has: (p) => !!(p.mockups && p.mockups.zahlen) },
+  };
+  const WANTS = { changelog: ['log'], roadmap: ['road'], project: ['road', 'log', 'mock'] };
+  /** What is known about one project, or null while it is on its way. */
+  const got = (kind, p) => (data.extra[kind] && data.extra[kind].for === p.pfad ? data.extra[kind].json : null);
   let version = null;
   const findProject = (slug) => list(data.projects).find((p) => norm(str(p.pfad)) === slug) || null;
   const bare = (name) => ({ ordner: name, pfad: encodeURIComponent(name.normalize('NFC').toLowerCase()), mockups: null, changelog: null, roadmap: null, liste: null });
@@ -146,36 +155,7 @@
       if (!Array.isArray(got.json.projekte)) throw new Failure('format', '/_api/projekte', 200, 'In der Antwort fehlt die Liste „projekte“.');
       data.projects = got.json.projekte;
       data.projectsText = got.text;
-      const at = route();
-      if (at.view === 'changelog') {
-        const p = findProject(at.slug);
-        if (p && p.changelog) {
-          const url = '/_api/changelog/' + p.pfad;
-          const log = await getJson(url);
-          if (!Array.isArray(log.json.versionen)) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „versionen“.');
-          data.log = log.json;
-          data.logText = log.text;
-        } else {
-          data.log = null;
-          data.logText = '';
-        }
-      }
-      if (at.view === 'roadmap' || at.view === 'project') {
-        const p = findProject(at.slug);
-        if (p && p.roadmap) {
-          const url = '/_api/roadmap/' + p.pfad;
-          // the page of a project is complete without its list, so it does not wait for it
-          if (at.view === 'project' && data.roadFor !== p.pfad) render();
-          const road = await getJson(url);
-          if (!Array.isArray(road.json.punkte)) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „punkte“.');
-          data.road = road.json;
-          data.roadFor = p.pfad;
-          data.roadText = road.text;
-        } else {
-          data.road = null;
-          data.roadFor = data.roadText = '';
-        }
-      }
+      await fetchExtra(route());
       data.failure = null;
       data.stale = null;
       data.since = new Date();
@@ -196,6 +176,25 @@
     if (again) { again = false; refresh(); }
   }
 
+  /** The further lists of a page, at once and each on its own, so that one that fails leaves the others. */
+  async function fetchExtra(at) {
+    const p = WANTS[at.view] && findProject(at.slug);
+    const kinds = p ? WANTS[at.view].filter((kind) => EXTRA[kind].has(p)) : [];
+    for (const kind of Object.keys(data.extra)) if (!kinds.includes(kind)) delete data.extra[kind];
+    // the page of a project is complete without its lists, so it does not wait for them
+    if (at.view === 'project' && kinds.some((kind) => !got(kind, p))) render();
+    const done = await Promise.allSettled(kinds.map(async (kind) => {
+      const spec = EXTRA[kind], url = spec.url + p.pfad;
+      const answer = await getJson(url);
+      if (!Array.isArray(answer.json[spec.list])) throw new Failure('format', url, 200, 'In der Antwort fehlt die Liste „' + spec.list + '“.');
+      data.extra[kind] = { for: p.pfad, json: answer.json, text: answer.text };
+      // each tile of a project fills as soon as its own list is there
+      if (at.view === 'project') render();
+    }));
+    const failed = done.find((x) => x.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+
   /** Is there something on screen for the current page that must stay when an update fails? */
   function hasContent() {
     const at = route();
@@ -205,8 +204,8 @@
   /** Is the second request of a page, for its changelog or roadmap, still missing? */
   function waitsFor(at, p) {
     if (!p) return false;
-    if (at.view === 'changelog') return !!p.changelog && !(data.log && norm(str(data.log.pfad)) === at.slug);
-    return at.view === 'roadmap' && !!p.roadmap && !(data.road && norm(str(data.roadFor)) === at.slug);
+    if (at.view === 'changelog') return !!p.changelog && !got('log', p);
+    return at.view === 'roadmap' && !!p.roadmap && !got('road', p);
   }
 
   function schedule() {
@@ -757,16 +756,22 @@
   }
   const stateChip = (s, word) => el('span', { c: 'is' }, [el('i', { c: 'chip s-' + s, a: { 'aria-hidden': 'true' } }), el('span', { t: word })]);
 
-  // ---- security: the numbers, then what is most urgent to do
-  const DUE = { dringend: 'dringend', luecke: 'Lücke', ende: 'Support endet' };
+  /** The page of an area, at the entry a line of a tile stands for. */
+  const entryHref = (p, area, hash) => hrefOf(p) + area + '/' + (hash ? '#' + hash : '');
+  /** A line of a list in a tile: its state, then what it is called. */
+  const line = (key, cls, href, chipNode, text) => el('li', { k: key, c: cls }, [el('a', { c: 'ti', a: { href } }, [chipNode, text])]);
+  /** Says why a list is not there yet: still on its way, or the last look failed. */
+  const pending = (what) => tline(data.stale ? what + ' konnten nicht geladen werden.' : what + ' werden gelesen.');
+
+  // ---- security: the numbers, then every finding, the most urgent first
   function securityTile(p) {
     const s = sec.tile(p);
     if (s.kind === 'none') {
       return tile('sicherheit', { cls: ' absent', kids: [lead('–', 'Nichts zu prüfen'), hint('In diesem Projekt gibt es keine Paketliste und kein Container-Image.')] });
     }
-    const items = s.items.map((x) => el('li', { k: x.key }, [el('div', { c: 'ti' }, [
-      el('span', { c: 'is g-' + x.group }, [sec.icon(x.group), el('span', { t: DUE[x.group] })]),
-      el('span', { c: 'tx' }, [el('b', { t: x.name }), el('span', { t: x.todo })])])]));
+    const items = s.items.map((x) => line(x.key, '', entryHref(p, 'sicherheit', 'prog-' + encodeURIComponent(x.key)),
+      el('span', { c: 'is g-' + x.group }, [sec.icon(x.group), el('span', { t: x.label })]),
+      el('span', { c: 'tx stack' }, [el('b', { c: 'nam', t: x.name }), ...x.versions, el('span', { c: 'say', t: x.text }), el('span', { c: 'way', t: x.todo })])));
     return tile('sicherheit', {
       go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '', act: action('Öffnen', !!s.urgent),
       kids: [num.plate('sicherheit', p, sec.row(p)), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
@@ -774,61 +779,121 @@
     });
   }
 
-  // ---- mockups: the numbers, then the titles of the open ones and of those in the works
-  const MOCK_STATE = { offen: ['o', 'offen'], bau: ['b', 'in Arbeit'] };
+  // ---- mockups: the numbers, then every title: open, in progress, done
+  const STATES = { offen: ['o', 'offen'], arbeit: ['b', 'in Arbeit'], fertig: ['f', 'fertig'] };
+  const chipOf = (state) => stateChip(STATES[state][0], STATES[state][1]);
+  /** Open before in progress before done; within a state the order of the server stays. */
+  const inOrder = (items, stateOf) => Object.keys(STATES).flatMap((s) => items.filter((x) => stateOf(x) === s));
+  /** A number column and the title, the same in both lists. */
+  const titled = (num_, title) => el('span', { c: 'tx num' }, [el('b', { t: num_ }), el('span', { t: title })]);
+  const nothingOpen = (items) => (items.some((li) => !li.classList.contains('done')) ? null : tline('Nichts ist offen oder in Arbeit.'));
+
   function mockupsTile(p) {
     if (!p.mockups) return absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
     const z = mockupNumbers(p), waits = !!(z && z.open > 0);
     const head = { go: goLink('mockups', p), note: z ? z.all + ' gesamt' : '', act: action('Öffnen', waits) };
     if (!z) return tile('mockups', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.')] }));
-    const items = list(p.mockups.zahlen.punkte).filter((x) => x && MOCK_STATE[x.stand]).map((x, i) => {
-      const [s, word] = MOCK_STATE[x.stand], topic = str(x.thema);
-      return el('li', { k: i + ' ' + topic }, [el('a', { c: 'ti', a: { href: hrefOf(p) + 'mockups/' + (topic ? '#' + encodeURIComponent(topic) : '') } }, [
-        stateChip(s, word), el('span', { c: 'tx' }, [el('span', { t: str(x.name) || topic })]), Number(x.nr) ? el('small', { t: 'Mockup ' + Number(x.nr) }) : null])]);
-    });
-    const idle = !waits && z.building === 0 && !items.length;
+    const json = got('mock', p);
+    let body = [pending('Die Mockups')];
+    if (json) {
+      const known = list(json.punkte).filter((x) => x && typeof x === 'object');
+      const stateOf = (x) => (x.stand === 'bau' ? 'arbeit' : x.stand);
+      const items = inOrder(known, stateOf).map((x, i) => {
+        const state = stateOf(x), topic = str(x.thema);
+        return line(i + ' ' + topic, state === 'fertig' ? 'done' : '', entryHref(p, 'mockups', topic ? encodeURIComponent(topic) : ''),
+          chipOf(state), titled(Number(x.nr) ? String(Number(x.nr)) : '', str(x.name) || topic));
+      });
+      body = [nothingOpen(items), items.length ? entries('Alle Mockups', items, 5, hrefOf(p) + 'mockups/') : null];
+    }
     return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p),
-      idle ? tline('Nichts ist offen oder in Arbeit.') : tline(waits ? count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich.' : 'Keins wartet auf dich.', waits ? 'waits' : ''),
-      items.length ? entries('Offene Mockups und Mockups in Arbeit', items, 5, hrefOf(p) + 'mockups/') : null] }));
+      waits ? tline(count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich.', 'waits') : null, ...body] }));
   }
 
-  // ---- changelog: the numbers, then the latest entry
+  // ---- changelog: the numbers, then every version with what it brought, in short
+  const KINDS = [['neu', 'neu'], ['geaendert', 'geändert'], ['behoben', 'behoben'], ['entfernt', 'entfernt']];
+  const KIND_WORDS = { neu: 'neu', new: 'neu', added: 'neu', geändert: 'geaendert', verbessert: 'geaendert', changed: 'geaendert', improved: 'geaendert',
+    behoben: 'behoben', korrigiert: 'behoben', fixed: 'behoben', entfernt: 'entfernt', removed: 'entfernt' };
+  const LEAD_WORD = /^\P{L}*\*\*([^*:]{1,24})(?::\*\*|\*\*:)\s*(.*)$/u;
+  /** The first sentence; abbreviations like "z. B." and numbers do not end it. */
+  function firstSentence(text) {
+    const s = str(text).trim();
+    const end = /[.!?]["“”)]*(?=\s+[A-ZÄÖÜ„(]|$)/g;
+    let m;
+    while ((m = end.exec(s))) {
+      // an abbreviation, or an ordinal number as in "am 3. Mai"
+      if (/(?:(?:^|[\s(])\p{L}|\bca|\bNr|\busw|\bbzw|\bvgl|\bevtl|\bggf|\binkl|\b(?:am|ab|bis|seit|vom|zum|zur|im|der|die|das|den|dem) \d{1,2})$/iu.test(s.slice(0, m.index))) continue;
+      return s.slice(0, m.index + m[0].length);
+    }
+    return s;
+  }
+  /** The short text of a version: the one written for this page, else counted and quoted from its entries. */
+  function summaryOf(v) {
+    if (str(v.kurz).trim()) return str(v.kurz).trim();
+    const blocks = list(v.blocks).filter(Boolean);
+    const all = blocks.filter((b) => b.t === 'li' && !b.tief);
+    if (!all.length) {
+      const text = blocks.find((b) => b.t === 'p');
+      return text ? firstSentence(plain(calm(text.s))) : 'Zu dieser Version steht noch nichts da.';
+    }
+    const seen = {};
+    for (const b of all) {
+      const m = LEAD_WORD.exec(str(b.s)), kind = m && KIND_WORDS[m[1].trim().toLowerCase()];
+      if (kind) seen[kind] = (seen[kind] || 0) + 1;
+    }
+    const counts = KINDS.filter(([key]) => seen[key]).map(([key, word]) => seen[key] + ' ' + word).join(', ');
+    const lead_ = LEAD_WORD.exec(str(all[0].s));
+    let first = firstSentence(plain(calm(lead_ ? lead_[2] : all[0].s)));
+    if (first && !/[.!?…]["“”)]*$/.test(first)) first += '.';
+    const rest = all.length - 1;
+    return [counts ? counts + '.' : '', first, rest ? 'Und ' + count(rest, 'weitere Änderung', 'weitere Änderungen') + '.' : ''].filter(Boolean).join(' ');
+  }
+  function versionLine(p, v) {
+    const next = /^vNEXT/i.test(str(v.v));
+    const meta = [channelShort(v.kanal), next ? 'noch nicht veröffentlicht' : v.datum ? niceDate(v.datum) : ''].filter(Boolean).join(' · ');
+    // with an open list the plain address leads to that list, so the version is shown without loading the page again
+    const push_ = p.liste && !atPc(p) ? 'version' : null;
+    return el('li', { k: idOf(v) }, [el('a', { c: 've', a: { href: logAddress(p, 'alle', idOf(v)), 'data-push': push_ } }, [
+      el('span', { c: 'veh' }, [el('b', { t: versionName(v.v) }), el('span', { t: meta })]), el('span', { c: 'vek', t: summaryOf(v) })])]);
+  }
+
   function changelogTile(p) {
     const open = !!p.liste && !atPc(p);
     if (atPc(p) && !p.changelog) return tile('changelog', { cls: ' absent', kids: [num.plate('changelog', p), lead('Noch keine Version', AT_PC)] });
     if (!p.changelog && !p.liste) return noChangelog();
-    const newest = newestOf(p);
-    const lines = newest ? list(newest.zeilen).slice(0, 3) : [];
+    const json = got('log', p);
+    let body = null;
+    if (p.changelog) {
+      if (!json) body = pending('Die Versionen');
+      else {
+        const items = list(json.versionen).filter(Boolean).map((v) => versionLine(p, v));
+        body = items.length ? entries('Alle Versionen mit kurzer Zusammenfassung', items, 3, hrefOf(p) + 'changelog/') : null;
+      }
+    }
+    const none = !newestOf(p) && !(json && list(json.versionen).length);
     return tile('changelog', {
       go: goLink('changelog', p),
       // both labels keep their room, so the button never changes its size
       act: el('span', { c: 'act swap' + (open ? ' done pri' : ''), k: 'act', a: { 'aria-hidden': 'true' } }, [el('span', { c: 'l1', t: 'Lesen' }), el('span', { c: 'l2', t: 'Liste prüfen' })]),
       note: open ? 'wartet auf dich' : '', noteClass: 'waits',
       kids: [num.plate('changelog', p),
-        newest ? lead(versionName(newest.v), channelName(newest.kanal) + (newest.datum ? ' · ' + niceDate(newest.datum) : '')) : lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.'),
         atPc(p) ? el('p', { c: 'atpc', k: 'atpc', t: 'Eine Liste ' + AT_PC + '.' }) : null,
-        lines.length ? scrolling('Letzter Eintrag im Changelog', el('ul', { c: 'peek', k: 'peek' }, lines.map((s) => el('li', { t: plain(calm(s)) }))))
-          : newest ? hint('Im Changelog steht noch kein Eintrag.') : null],
+        none ? lead('Noch keine Version', 'Die erste steht hier, sobald es sie gibt.') : body],
     });
   }
 
-  // ---- roadmap: the numbers, then what is not finished, the steps in the works first
+  // ---- roadmap: the numbers, then every step: open, in progress, done
   function roadmapTile(p) {
     if (!p.roadmap) return absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
     const z = p.roadmap.zahlen, head = { go: goLink('roadmap', p), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', act: action('Öffnen', false) };
     if (!z) return tile('roadmap', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.')] }));
-    let body;
-    if (!data.road || data.roadFor !== p.pfad) body = tline(data.stale ? 'Die Punkte konnten nicht geladen werden.' : 'Die Punkte werden gelesen.');
-    else {
-      const all = points();
-      const items = [...all.filter((x) => x.stand === 'arbeit'), ...all.filter((x) => x.stand === 'offen')].map((x, i) => {
-        const busy = x.stand === 'arbeit';
-        return el('li', { k: i + ' ' + str(x.nummer), c: busy ? 'busy' : '' }, [el('div', { c: 'ti' }, [
-          stateChip(busy ? 'b' : 'o', busy ? 'in Arbeit' : 'offen'), el('span', { c: 'tx num' }, [el('b', { t: str(x.nummer) }), el('span', { t: str(x.titel) })])])]);
-      });
-      body = items.length ? entries('Offene Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/') : tline('Nichts ist offen oder in Arbeit.');
+    const json = got('road', p);
+    let body = [pending('Die Punkte')];
+    if (json) {
+      const items = inOrder(points(json), (x) => x.stand).map((x, i) => line(i + ' ' + str(x.nummer), x.stand === 'fertig' ? 'done' : '',
+        entryHref(p, 'roadmap', 'punkt-' + encodeURIComponent(str(x.nummer))), chipOf(x.stand), titled(str(x.nummer), str(x.titel))));
+      body = [nothingOpen(items), items.length ? entries('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/') : null];
     }
-    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), body] }));
+    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), ...body] }));
   }
 
   function project(p) {
@@ -851,13 +916,19 @@
     ['fertig', 'Fertig', 'fertig', 'f', 'Noch ist nichts fertig.']];
   /** A longer list of finished steps starts folded. */
   const DONE_FOLD = 10;
-  const points = () => list(data.road && data.road.punkte).filter((x) => x && typeof x === 'object');
-  /** The unfolded groups: what the address says, else all but a long list of finished steps. */
+  const points = (json) => list(json && json.punkte).filter((x) => x && typeof x === 'object' && STATES[x.stand]);
+  const roadJson = () => (data.extra.road ? data.extra.road.json : null);
+  /** The step the address points at, from a line in the tile. */
+  const aimed = () => (location.hash.startsWith('#punkt-') ? safeDecode(location.hash.slice(7)) : '');
+  /** The unfolded groups: what the address says, else all but a long list of finished steps and the one pointed at. */
   function openGroups() {
     const asked = new URLSearchParams(location.search).get('auf');
     if (asked !== null) return new Set(asked.split(','));
-    const long = points().filter((x) => x.stand === 'fertig').length > DONE_FOLD;
-    return new Set(long ? ['offen', 'arbeit'] : ['offen', 'arbeit', 'fertig']);
+    const all = points(roadJson()), long = all.filter((x) => x.stand === 'fertig').length > DONE_FOLD;
+    const set = new Set(long ? ['offen', 'arbeit'] : ['offen', 'arbeit', 'fertig']);
+    const target = all.find((x) => str(x.nummer) === aimed());
+    if (target) set.add(target.stand);
+    return set;
   }
   function showGroup(key, open) {
     const set = openGroups();
@@ -867,22 +938,49 @@
   }
   const chip = () => el('i', { c: 'chip', a: { 'aria-hidden': 'true' } });
 
-  function step(p, x) {
-    const num = str(x.nummer), more = str(x.mehr), id = 'road ' + str(p.pfad) + ' ' + num;
-    const head = [el('span', { c: 'rnum', t: num }),
-      el('span', { c: 'rti' }, [el('span', { c: 'rtt', t: str(x.titel) }), x.phase ? el('span', { c: 'rph', t: str(x.phase) }) : null]),
-      el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' })];
-    return el('li', { k: 'p' + num }, [more
-      ? el('details', { k: 'd', a: { open: ui.open[id] ? '' : null, 'data-open': id } }, [el('summary', { c: 'rrow' }, [icon('chev'), ...head]), el('p', { c: 'rmore', t: more })])
-      : el('div', { c: 'rrow', k: 'r' }, [el('span', { c: 'rno' }), ...head])]);
+  /** Without "Phase 8:", numbers and marks: what a heading says. */
+  const gist = (text) => str(text).toLowerCase().replace(/^\s*(?:phase\s+)?\d+(?:\.\d+)*\s*[:.)–-]?\s*/, '').replace(/[^\p{L}\p{N}]+/gu, '');
+  const MARKS = { '✓': ['m-done', 'erledigt'], '○': ['m-open', 'offen'], '•': ['m-dot', ''], '-': ['m-dot', ''], '*': ['m-dot', ''] };
+  /** The whole text of a step: paragraphs and bullet lines, as plain text. A first line that only repeats the title is left out. */
+  function richStep(text, title) {
+    const lines = str(text).split('\n').map((l) => l.trim()).filter(Boolean);
+    if (lines.length && gist(lines[0]) === gist(title)) lines.shift();
+    const out = [];
+    let items = null;
+    for (const l of lines) {
+      const m = /^([✓○•*-])\s+(.*)$/.exec(l);
+      if (!m) { items = null; out.push(el('p', { t: l })); continue; }
+      if (!items) out.push(items = el('ul'));
+      const [cls, word] = MARKS[m[1]];
+      items.append(el('li', { c: cls }, [word ? el('span', { c: 'mk', t: m[1], a: { role: 'img', 'aria-label': word } }) : null, el('span', { t: m[2] })]));
+    }
+    return out;
+  }
+
+  function step(x, level) {
+    const num = str(x.nummer), body = x.mehr ? richStep(x.mehr, x.titel) : [];
+    return el('li', { k: 'p' + num, c: aimed() === num ? 'aimed' : '', a: { id: 'punkt-' + num, tabindex: '-1' } }, [
+      el('div', { c: 'rrow', k: 'r' }, [el('span', { c: 'rnum', t: num }), el(level, { c: 'rtt', t: str(x.titel) }), el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' })]),
+      body.length ? el('div', { c: 'rmore', k: 'm' }, body) : null]);
+  }
+  /** The steps of one state, each phase once above its own; a phase that says what the title says is left out. */
+  function phased(items) {
+    const by = new Map();
+    for (const x of items) {
+      const phase = x.phase && gist(x.phase) !== gist(x.titel) ? str(x.phase) : '';
+      if (!by.has(phase)) by.set(phase, []);
+      by.get(phase).push(x);
+    }
+    return [...by].map(([phase, own]) => el('li', { k: 'f ' + phase, c: 'rphase' }, [
+      phase ? el('h3', { c: 'rph', k: 'h', t: phase }) : null, el('ul', { c: 'rl', k: 'rl' }, own.map((x) => step(x, phase ? 'h4' : 'h3')))]));
   }
 
   function roadmap(p) {
     const card = (title, text) => [el('section', { c: 'surface state', k: 'noroad' }, [icon('folder', 'mood'), el('h2', { t: title }), el('p', { t: text })])];
     if (!p.roadmap) return card('Keine Roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
-    const z = data.road.zahlen;
+    const json = roadJson(), z = json.zahlen;
     if (!z) return card('Die Roadmap lässt sich noch nicht zählen', 'Deshalb gibt es hier keine Liste. Alles steht in intern\\ROADMAP.md.');
-    const all = points(), open = openGroups();
+    const all = points(json), open = openGroups();
     const groups = ROAD.map(([key, name, word, s, empty]) => ({ key, name, word, s, empty, items: all.filter((x) => x.stand === key) }));
     const shares = groups.filter((g) => g.items.length).map((g) => {
       const part = el('i', { c: 's-' + g.s });
@@ -895,11 +993,11 @@
         el('span', { c: 'shares', k: 'shares', a: { 'aria-hidden': 'true' } }, shares),
         el('div', { c: 'rjump', k: 'jump' }, groups.map((g) => el('button', { c: 'jump s-' + g.s + (g.items.length ? '' : ' null'), k: 'j' + g.key, a: { type: 'button', 'data-act': 'jump', 'data-group': g.key } },
           [chip(), el('b', { t: String(g.items.length) }), ' ', g.word]))),
-        data.road.gekuerzt ? el('p', { c: 'rcut', k: 'cut', t: 'Gekürzt: Die Roadmap ist länger, als hier gezeigt wird. Alles steht in intern\\ROADMAP.md.' }) : null]),
+        json.gekuerzt ? el('p', { c: 'rcut', k: 'cut', t: 'Gekürzt: Die Roadmap ist länger, als hier gezeigt wird. Alles steht in intern\\ROADMAP.md.' }) : null]),
       ...groups.map((g) => el('section', { c: 'rg s-' + g.s, k: 'rg-' + g.key, a: { id: 'rg-' + g.key } }, [
         el('h2', { k: 'h' }, [el('button', { c: 'rgh', a: { type: 'button', 'data-act': 'group', 'data-group': g.key, 'aria-expanded': String(open.has(g.key)) } },
           [icon('chev'), chip(), el('span', { t: g.name }), el('b', { t: String(g.items.length) })])]),
-        !open.has(g.key) ? null : g.items.length ? el('ul', { c: 'rl', k: 'rl' }, g.items.map((x) => step(p, x))) : el('p', { c: 'calm', k: 'calm', t: g.empty })]))];
+        !open.has(g.key) ? null : g.items.length ? el('ul', { c: 'rphases', k: 'rl' }, phased(g.items)) : el('p', { c: 'calm', k: 'calm', t: g.empty })]))];
   }
 
   // ---------- changelogs: versions left, text right ----------
@@ -942,7 +1040,7 @@
       el('p', { t: atPc(p) ? 'Für dieses Projekt wartet eine Liste auf dich, am PC bestätigen.' : 'Für dieses Projekt wartet eine Liste auf deine Bestätigung.' }),
       atPc(p) ? null : el('a', { c: 'btn pri', t: 'Liste prüfen', a: { href: hrefOf(p) + 'changelog/' } })]) : null;
     if (!p.changelog) return [noChangelog(), due].filter(Boolean);
-    const all = list(data.log && data.log.versionen).filter(Boolean);
+    const all = list(data.extra.log && data.extra.log.json.versionen).filter(Boolean);
     if (!all.length) {
       return [el('section', { c: 'area absent', k: 'absent-version' }, [el('h2', { t: 'Noch keine Version' }), hint('Sobald im Changelog die erste Version steht, erscheint sie hier.')]), due].filter(Boolean);
     }
@@ -1010,7 +1108,7 @@
     }
     // the choice of the overview completes the address before it is read
     if (at.view === 'overview' && ov) ov.state();
-    const signature = [location.pathname, location.search, data.projectsText, data.logText, data.roadText, pictureCount,
+    const signature = [location.pathname, location.search, data.projectsText, ...Object.values(data.extra).map((x) => x.for + x.text), data.stale && 1, pictureCount,
       data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature(), account.on,
       // "vor 2 Minuten" grows older by itself
       list(data.projects).some((x) => x.herkunft) && Math.floor(Date.now() / 60000)].join('\u0001');
@@ -1080,7 +1178,7 @@
       if (again) again.focus({ preventScroll: true });
     }
     fit();
-    if (ready && !ui.entered) { ui.entered = true; restoreScroll(); showCurrent(); }
+    if (ready && !ui.entered) { ui.entered = true; restoreScroll(); showCurrent(); jumpToTarget(); }
   }
   const focusId = (n) => [n.tagName, n.getAttribute('href'), n.getAttribute('data-act'), n.tagName === 'SUMMARY' ? n.parentElement.getAttribute('data-open') + n.textContent : ''].join(' ');
 
@@ -1136,6 +1234,15 @@
     ui.twoSecurity = false;
     ui.missRows = 0;
     fit();
+  }
+
+  /** A link from a tile names one entry of the page: after the first painting it is brought into view and marked. */
+  function jumpToTarget() {
+    const node = location.hash && doc.getElementById(safeDecode(location.hash.slice(1)));
+    // coming back keeps the place where the page was left
+    if (!node || typeof (history.state && history.state.y) === 'number') return;
+    node.scrollIntoView({ block: 'start' });
+    node.focus({ preventScroll: true });
   }
 
   function showCurrent() {

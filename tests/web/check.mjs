@@ -497,17 +497,20 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     const lefts = await page.$$eval('.rg', (els) => new Set(els.map((e) => e.getBoundingClientRect().left)).size);
     assert.equal(lefts, 1);
 
-    // more text folds out and stays text
-    await page.click('#rg-arbeit summary');
-    assert.equal(await page.textContent('#rg-arbeit .rmore'), '<img src=x onerror="document.title=\'broken\'"> bleibt Text.');
-    assert.equal(await page.locator('.rg img').count(), 0);
+    // the whole text stands there, as paragraphs and a list, and stays text
+    assert.deepEqual(await page.locator('#rg-arbeit .rmore > p').allTextContents(), ['<img src=x onerror="document.title=\'broken\'"> bleibt Text.', 'Spalte: ein Wert aus einer Tabelle']);
+    assert.deepEqual(await page.locator('#rg-arbeit .rmore li').evaluateAll((els) => els.map((e) => e.className + ' ' + e.lastChild.textContent)),
+      ['m-dot Ein erster Teil der Arbeit', 'm-done Ein Teil, der schon steht', 'm-open Ein Teil, der noch fehlt']);
+    assert.equal(await page.locator('.rg img, .rg details').count(), 0);
+    // a phase stands once above its steps and not where it only repeats the title
+    assert.deepEqual(await page.locator('#rg-offen .rph').allTextContents(), ['Phase 2: Ein Abschnitt']);
 
     await page.click('.jump >> nth=2');
     await page.waitForSelector('#rg-fertig .rl');
     assert.equal(new URL(page.url()).search, '?auf=offen,arbeit,fertig');
     assert.equal((await numbers(page, 'fertig')).length, 14);
     assert.equal(await page.evaluate(() => document.activeElement.closest('.rg')?.id), 'rg-fertig');
-    assert.equal(await page.textContent('#rg-fertig li >> nth=1 >> .rda'), '02.12.2026');
+    assert.equal(await page.textContent('#rg-fertig .rl > li >> nth=1 >> .rda'), '02.12.2026');
     await page.click('#rg-offen .rgh');
     assert.equal(new URL(page.url()).search, '?auf=arbeit,fertig');
     await page.reload();
@@ -565,7 +568,6 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
         const { page } = v;
         await v.go('/apfelkiste/roadmap/?auf=offen,arbeit,fertig');
         await page.waitForSelector('#rg-fertig .rl');
-        await page.click('#rg-arbeit summary');
         await inspect(page, `roadmap ${width} ${mode}`);
         await shot(page, `${width}-${mode}-roadmap`);
         assert.deepEqual(v.problems, []);

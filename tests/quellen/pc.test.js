@@ -151,6 +151,9 @@ test('Verknüpfungen, gleiche Adresse, offene Liste', async (t) => {
   schreib(a.pc, { '../draussen/geheim.png': 'STRENG-GEHEIM', '../draussen/intern/mockups/index.html': 'STRENG-GEHEIM' });
   symlinkSync(join(a.pc, '../draussen'), join(a.pc, 'Alpha/intern/mockups/verweis'), 'junction');
   symlinkSync(join(a.pc, '../draussen'), join(a.pc, 'Verweis'), 'junction');
+  // a link in the place of an allowed file
+  rmSync(join(a.pc, 'Alpha/intern/CHANGELOG.kurz.md'));
+  symlinkSync(join(a.pc, '../draussen'), join(a.pc, 'Alpha/intern/CHANGELOG.kurz.md'), 'junction');
   const token = 'ab'.repeat(24), liste = http.createServer((q, r) => { r.writeHead(q.url === `/${token}/status` ? 200 : 404); r.end(JSON.stringify({ ok: true, slug: 'alpha' })); });
   await new Promise((ok) => liste.listen(0, '127.0.0.1', ok));
   danach(t, () => { liste.closeAllConnections(); liste.close(); });
@@ -161,6 +164,7 @@ test('Verknüpfungen, gleiche Adresse, offene Liste', async (t) => {
   assert.deepEqual(herkunft(a.ziel).Alpha.liste, { kanal: 'beta', zeilen: 7 });
   const roh = JSON.stringify(alles(a.ordner('server')));
   assert.ok(!roh.includes('STRENG-GEHEIM') && !roh.includes(token), 'nichts hinter Verknüpfungen, nichts von der Liste');
+  assert.ok(!existsSync(join(a.ziel, 'Alpha/intern/CHANGELOG.kurz.md')));
   const n = Object.keys(herkunft(a.ziel)).sort();
   assert.equal(n.length, 2); await bis(() => /zweites Projekt mit derselben Adresse/.test(herkunft(a.ziel)[n.find((x) => x !== 'Alpha')].fehler));
   await bis(() => a.log.some((x) => /1 Projekte haben dieselbe Adresse/.test(x)));

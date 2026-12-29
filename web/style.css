@@ -239,7 +239,6 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,.go:hover svg{transf
 .lead b{font-size:30px;font-weight:700;line-height:1.12;overflow-wrap:anywhere}
 .lead small{color:var(--dim);font-size:15px}
 .hint{max-width:62ch;color:var(--dim);overflow-wrap:anywhere}
-.peek{display:grid;gap:10px}.peek li{padding-left:16px;border-left:2px solid var(--line);overflow-wrap:anywhere;text-wrap:pretty}
 .tile4{position:relative;gap:10px;min-height:0;overflow:hidden;padding:10px 16px 14px}
 .tile4>*{flex:none}
 .thead{display:flex;align-items:center;gap:12px;min-height:48px}
@@ -266,19 +265,30 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,.go:hover svg{transf
 .tbox.more-up::before,.tbox.more-down::after{opacity:1}
 .tscroll:focus-visible{outline-offset:-3px}
 .tbox .tlist li+li{margin-top:0;padding-top:0;border-top:1px solid var(--line)}
-.tbox .peek li+li{margin-top:0;padding-top:0;border-top:0}
-.ti{display:grid;grid-template-columns:128px minmax(0,1fr) auto;align-items:center;gap:2px 10px;min-height:44px;padding:4px 8px 4px 2px;color:inherit;text-decoration:none}
-a.ti:hover{background:var(--soft)}a.ti:focus-visible{outline-offset:-3px}
-a.ti:hover .tx{color:var(--accent-ink)}
-.ti small{color:var(--dim);font-size:15px;white-space:nowrap}
-.is{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:15px;line-height:19px}
-.tlist .busy .is{color:var(--ink);font-weight:700}
+/* one line of a list: its state in a narrow column, the text beside it; the same chip and weight in every tile */
+.ti{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:start;gap:2px 10px;min-height:44px;padding:11px 8px 11px 2px;color:inherit;text-decoration:none}
+a.ti:hover{background:var(--soft)}a.ti:focus-visible,a.ve:focus-visible{outline-offset:-3px}
+a.ti:hover .tx .nam,a.ti:hover .tx.num,a.ve:hover .veh b{color:var(--accent-ink)}
+.is{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink);font-size:15px;font-weight:600;line-height:20px}
 .is svg{flex:none;width:17px;height:17px}
-.is.g-dringend{color:var(--urgent-ink);font-weight:700}.is.g-luecke{color:var(--warn);font-weight:600}.is.g-ende{color:var(--accent-ink);font-weight:600}
+.is.g-dringend{color:var(--urgent-ink)}.is.g-luecke{color:var(--warn)}.is.g-ende{color:var(--accent-ink)}
 .tx{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;line-height:20px;overflow-wrap:anywhere}
 .tx>*{min-width:0}
 .tx b{font-weight:700;font-variant-numeric:tabular-nums}
-.tx.num{display:grid;grid-template-columns:auto minmax(0,1fr)}
+.tx.num{display:grid;grid-template-columns:minmax(30px,auto) minmax(0,1fr)}
+/* finished entries step back */
+.tlist .done .is,.tlist .done .tx,.tlist .done .tx b{color:var(--dim)}.tlist .done .tx b{font-weight:600}
+/* a finding: name, versions, what it is, what to do */
+.tx.stack{display:grid;gap:2px}
+.tx .ver{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:15px;font-variant-numeric:tabular-nums}
+.tx .ver svg{width:14px;height:14px;color:var(--dim)}.tx .ver small{color:var(--dim);font-size:15px}
+.tx .say{color:var(--dim);font-size:15px}.tx .way{font-size:15px;font-weight:600}
+/* a version of the changelog with its short text */
+.ve{display:grid;gap:4px;min-height:48px;padding:11px 8px 11px 2px;color:inherit;text-decoration:none;align-content:center}
+a.ve:hover{background:var(--soft)}
+.veh{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;line-height:20px;overflow-wrap:anywhere}
+.veh b{font-weight:700;font-variant-numeric:tabular-nums}.veh span{margin-left:auto;color:var(--dim);font-size:15px}
+.vek{font-size:15px;line-height:20px;overflow-wrap:anywhere;text-wrap:pretty}
 .alle{display:none;align-self:flex-start;align-items:center;gap:8px;min-height:48px;color:var(--accent-ink);font-weight:700}
 .alle svg{width:18px;height:18px}
 .quad .ph-block{min-height:0}
@@ -297,7 +307,6 @@ a.ti:hover .tx{color:var(--accent-ink)}
 /* on a phone the note has a line of its own, kept free, so the head never grows when it fills */
 .thead{flex-wrap:wrap;row-gap:0}.thead h2{margin-right:auto}
 .thead small{order:3;flex:1 0 100%;min-height:19px;text-align:left}
-.ti{grid-template-columns:minmax(0,1fr) auto}.ti .is{grid-column:1/-1}
 }
 
 /* ---- settings: one card below the other, its name left and its content right ---- */
@@ -403,15 +412,24 @@ a.ti:hover .tx{color:var(--accent-ink)}
 .rgh b{font-weight:700;color:var(--dim)}.rgh svg{width:18px;height:18px;transition:transform .16s}.rgh[aria-expanded=true] svg{transform:rotate(90deg)}
 .rgh:hover{color:var(--accent-ink)}.rgh:focus-visible{outline-offset:-4px}
 .calm{padding:0 18px 14px 46px;color:var(--dim)}
-.rl li{border-top:1px solid var(--line)}
+.rphases>li:first-child>.rph{border-top:1px solid var(--line)}
+.rph{padding:14px 18px 6px;border-top:1px solid var(--line);color:var(--accent-ink);font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.rl>li{border-top:1px solid var(--line);scroll-margin-top:12px}
+.rph+.rl>li:first-child{border-top:0}
+.rl>li.aimed{background:var(--soft);box-shadow:inset 0 0 0 2px var(--accent-ink)}
+.rl>li:focus-visible{outline-offset:-4px}
 /* the date stands right after the title column, also on a very wide screen */
-.rrow{display:grid;grid-template-columns:18px 56px minmax(0,96ch) 96px;align-items:center;gap:0 10px;min-height:52px;padding:6px 18px;font-weight:400}
-summary.rrow{padding-block:6px;font-weight:400}summary.rrow:hover{color:inherit;background:var(--soft)}summary.rrow:focus-visible{outline-offset:-4px}
+.rrow{display:grid;grid-template-columns:56px minmax(0,96ch) 96px;align-items:baseline;gap:0 10px;min-height:48px;padding:13px 18px 9px}
 .rnum{font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.rti{display:grid;min-width:0;line-height:1.3;overflow-wrap:anywhere}.rtt{font-weight:600}.rph{color:var(--dim);font-size:15px}
+.rtt{min-width:0;font-size:inherit;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
 .rda{color:var(--dim);font-size:15px;text-align:right;font-variant-numeric:tabular-nums}
-.rrow svg{width:18px;height:18px;color:var(--dim)}
-.rmore{max-width:100ch;margin:0 18px 0 112px;padding:2px 0 14px;color:var(--dim);white-space:pre-line;overflow-wrap:anywhere}
+.rmore{max-width:90ch;margin:-4px 18px 0 84px;padding:0 0 14px;line-height:1.5;overflow-wrap:anywhere}
+.rmore>*+*{margin-top:8px}
+.rmore p{text-wrap:pretty}
+.rmore li{position:relative;padding-left:20px}
+.rmore li+li{margin-top:2px}
+.rmore li.m-dot::before{content:'•';position:absolute;left:4px;color:var(--dim)}
+.rmore .mk{position:absolute;left:2px;color:var(--dim);font-weight:700}
 
 /* ---- security pages: how much the shown result is worth, then one card per program ---- */
 .sum,.allsum{margin-bottom:var(--gap);border:2px solid transparent;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
@@ -434,6 +452,8 @@ summary.rrow{padding-block:6px;font-weight:400}summary.rrow:hover{color:inherit;
 .card::before,.xr::before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--o)}
 .card.t-dringend::before,.xr.t-dringend::before{width:5px;background:var(--urgent)}
 .card.t-luecke::before,.xr.t-luecke::before{background:var(--warn)}.card.t-ende::before,.xr.t-ende::before{background:var(--accent-ink)}
+/* the finding a tile pointed at */
+.card,.up{scroll-margin-top:12px}.card.aimed{box-shadow:inset 0 0 0 2px var(--accent-ink),var(--lift)}.up.aimed{outline:2px solid var(--accent-ink);outline-offset:4px}
 /* all cards of a line share their rows, so version, action and reports stand at the same height */
 .card{display:grid;grid-row:span 7;grid-template-columns:minmax(0,1fr);grid-template-rows:subgrid;row-gap:8px;padding:14px 18px 8px 22px}
 .gtag{display:inline-flex;align-items:center;gap:6px;width:fit-content;padding:3px 10px 3px 8px;border-radius:var(--r);font-size:15px;font-weight:700;white-space:nowrap}
@@ -865,12 +885,12 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 }
 /* the four of the security column are narrower than the three of the others */
 @container cards (max-width:439px){
-.ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding-left:6px;padding-right:0}
+.ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0;padding-left:8px;padding-right:0}
 .ncs.n4 .nc:not(.say) b{min-width:0;font-size:18px;line-height:17px}.ncs.n4 .wd{max-width:100%;line-height:15px;letter-spacing:-.015em}
 .n4>.ng{column-gap:2px}
 }
 @container cards (max-width:219px){
-.nc:not(.say){padding-left:6px;padding-right:0}.nc .wd .long{display:none}.nc .wd .short{display:inline}
+.nc:not(.say){padding-left:8px;padding-right:0}.nc .wd .long{display:none}.nc .wd .short{display:inline}
 }
 @container cards (max-width:479px){.nc.wide .wd .long{display:none}.nc.wide .wd .short{display:inline}}
 @container cards (max-width:219px){.nc.wide:not(.say) b{font-size:15px;letter-spacing:-.02em}}
@@ -952,7 +972,7 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 
 /* view "Kacheln" */
 .v-kacheln .nc:not(.say) b{font-size:22px}.v-kacheln .nc.wide b{font-size:18px}
-@container cards (max-width:299px){.v-kacheln .nc:not(.say) b{font-size:18px}.v-kacheln .nc.wide{padding-left:6px;padding-right:0}.v-kacheln .nc.wide:not(.say) b{font-size:15px;letter-spacing:-.04em}}
+@container cards (max-width:299px){.v-kacheln .nc:not(.say) b{font-size:18px}.v-kacheln .nc.wide{padding-left:8px;padding-right:0}.v-kacheln .nc.wide:not(.say) b{font-size:15px;letter-spacing:-.04em}}
 /* narrow tiles: the four of the security column stand two and two */
 @container cards (max-width:249px){
 .v-kacheln .n4>.ng{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2px 4px}
@@ -1053,32 +1073,84 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .anz-ring .v-zeilen .ringview{left:88px}
 .v-zeilen .ring{left:-88px;width:72px;height:72px}
 .v-zeilen .says{font-size:22px;line-height:24px}.v-zeilen .rc{font-size:19px}.v-zeilen .rc svg{width:28px;height:28px}
-.v-kacheln .nc:not(.say) b{font-size:26px}.v-kacheln .ring{width:56px;height:56px}.v-kacheln .rc{font-size:17px}
+.v-kacheln .nc:not(.say) b{font-size:25px;line-height:1}.v-kacheln .ring{width:56px;height:56px}.v-kacheln .rc{font-size:17px}
 .v-big .nc:not(.say) b{font-size:22px;line-height:21px}.v-big .nc .wd{font-size:15px;line-height:16px}.v-big .ring{width:44px;height:44px}
 .v-big .nc.wide:not(.say) b{font-size:18px}
 @container big (min-width:521px){.v-big .ncs,.v-big .ringview{height:42px;right:150px}.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small:is(.waits,.warnt){max-width:140px;line-height:19px}}
-@container big (max-width:520px){.v-big .ncs{height:24px;margin-top:-12px}}
 @container cards (max-width:599px){
-.ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
-.ncs.n4 .nc:not(.say) b{min-width:0;font-size:24px;line-height:22px}.ncs.n4 .wd{line-height:19px}
+.v-kacheln .ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.v-kacheln .ncs.n4 .nc:not(.say) b{min-width:0;font-size:22px;line-height:21px}.v-kacheln .ncs.n4 .wd{line-height:17px}
 }
-/* rows: the numbers of all four areas alike. In cards with room the word stands beside them and they end at the same
-   place; in the others it stands below and they start at the same place */
-.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){padding-left:10px}
-.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:1.84em;font-size:28px;text-align:right}
-@container cards (max-width:599px){
-.v-zeilen .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
-.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:0;line-height:23px;text-align:left}
-.v-zeilen .nc .wd{font-size:16px;line-height:17px}.v-zeilen .ncs.n4 .wd,.v-zeilen .nc.wide .wd{font-size:15px}
-.v-zeilen .ncs.n4 .nc.wide:not(.say) b{font-size:22px}
+/* rows: number and word side by side, the numbers of all four areas at the same place */
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;padding-left:10px;padding-right:0}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:1.84em;font-size:28px;line-height:1;text-align:right}
+.v-zeilen .nc .wd,.v-zeilen .ncs.n4 .wd{font-size:16px;line-height:1.1}
+@container cards (max-width:519px){
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){gap:5px;padding-left:8px}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{font-size:23px}
+.v-zeilen .nc .wd,.v-zeilen .ncs.n4 .wd{font-size:15px}
+/* the four of "Sicherheit" are the narrowest: closer together, the number stays at its place */
+.v-zeilen .ncs.n4 .nc:not(.say){gap:2px}.v-zeilen .ncs.n4 .wd{letter-spacing:-.04em}
 }
-@container cards (max-width:399px){
+/* where four of "Sicherheit" do not fit side by side, the word stands below the number, in all four areas alike */
+@container cards (max-width:459px){
+.v-zeilen .nc:not(.say),.v-zeilen .ncs.n4 .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
+.v-zeilen .nc:not(.say) b,.v-zeilen .ncs.n4 .nc:not(.say) b{min-width:0;font-size:22px;text-align:left}
+.v-zeilen .nc .wd,.v-zeilen .ncs.n4 .wd{line-height:1;letter-spacing:-.02em}
+/* two lines in a card need a pixel more above and below */
+.v-zeilen .ncs .nc{margin-block:-1px}
+}
+@container cards (max-width:329px){
 .v-kacheln .nc:not(.say){flex-direction:column;align-items:flex-start;justify-content:center;gap:0}
-.v-kacheln .nc:not(.say) b{min-width:0;font-size:23px;line-height:22px}.v-kacheln .nc .wd{line-height:19px}
+.v-kacheln .nc:not(.say) b{min-width:0;font-size:22px;line-height:21px}.v-kacheln .nc .wd{line-height:17px}
 }
-.v-small .nc:not(.say) b,.v-small .says,.v-small .nc.say{font-size:18px}.v-small .ncs{height:28px}.v-small .ring{width:48px;height:48px}
+.v-small .nc:not(.say) b,.v-small .says,.v-small .nc.say{font-size:18px}.v-small .ring{width:48px;height:48px}
 .anz-ring .v-small .zl:not(:has(.nothing)){padding-left:60px}.v-small .says{left:60px}
 .key{font-size:18px;line-height:20px}
+}
+
+/* room inside the cards: number and word never stick to the edges. In the rows and in the wide tiles the card reaches a
+   little over its bar, so that nothing moves; where word stands below number, the line itself becomes higher */
+.v-kacheln .zl{gap:6px}
+.v-kacheln .ncs{inset:-3px 0}
+/* the rows of a desktop window have the room for it; where they are stacked, the line grows instead */
+@media(min-width:1100px){.v-zeilen .zl{gap:7px}.v-zeilen .ncs{inset:-3px 0}}
+@media(max-width:1099px){.anz-ziffern .v-zeilen .bars{min-height:40px}}
+.anz-ziffern .v-kacheln .bars{min-height:40px}
+.anz-ziffern .v-kacheln .zl .bars .ncs{inset:-3px 0}
+@container (max-width:809px){.anz-ziffern .v-kacheln .bars{min-height:42px}.anz-ziffern .v-kacheln .zl .bars .ncs{inset:-2px 0}}
+@media(min-width:2200px){.anz-ziffern .v-kacheln .bars{min-height:46px}}
+/* two narrow tiles side by side: the logo field and the margins give way, so no word in a card is cut */
+@media(min-width:1100px){
+@container (max-width:639px){
+.v-kacheln .tile{grid-template-columns:132px minmax(0,1fr)}.v-kacheln .name{font-size:17px}.v-kacheln .name .brand.word{--s:min(30px,calc(116px/var(--w)))}
+.v-kacheln .barea{gap:2px;padding-inline:2px}.v-kacheln .zl{padding-inline:5px}
+.v-kacheln .ncs .nc:not(.say){padding-left:8px;padding-right:0}.v-kacheln .ncs .nc .wd{letter-spacing:-.03em}
+}
+}
+/* narrow tiles with the four of "Sicherheit" two and two need two lines of cards */
+@container (max-width:689px){.anz-ziffern .v-kacheln [data-row=sicherheit] .bars{min-height:58px}}
+/* the large cards: the line of the bar grows to the height of the cards lying over it */
+@container big (max-width:520px){
+.anz-ziffern .v-big .shares{height:32px}.anz-ziffern .v-big :is(.minus,.nothing){height:32px;line-height:32px}
+.anz-ziffern .v-big .ncs{height:32px;margin-top:-16px}
+}
+.anz-ziffern .v-small .shares{height:30px}.anz-ziffern .v-small :is(.minus,.nothing){height:30px;line-height:30px}
+.anz-ziffern .v-small .ncs{height:30px;margin-top:0}
+@media(min-width:2200px){
+.anz-ziffern .v-small .shares,.anz-ziffern .v-small .ncs{height:32px}.anz-ziffern .v-small :is(.minus,.nothing){height:32px;line-height:32px}
+}
+/* in the large cards number and word stay side by side; where that gets too narrow the legend above names the number */
+.v-big .ncs .nc:not(.say),.v-big .ncs.n4 .nc:not(.say){flex-direction:row;align-items:center;justify-content:flex-start;gap:4px}
+@container cards (max-width:299px){.v-big .ncs .nc:not(.say) .wd{display:none}}
+/* and every number keeps its distance from the coloured line, also in the smallest cards */
+.v-small .ncs .nc:not(.say),.v-big .ncs .nc:not(.say),.v-kacheln .ncs.n4 .nc:not(.say){padding-left:8px}
+/* a changelog has no "in Arbeit": its two cards share the width. Where cards carry no words ("Wichtiges zuerst") their
+   place says what they count, so they stay where they are there */
+:is(.v-zeilen,.v-kacheln) .ng:has(.c1):has(.c3):not(:has(.c2,.s-r)){grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(.v-zeilen,.v-kacheln) .ng:has(.c1):has(.c3):not(:has(.c2,.s-r))>.c3{grid-column:2}
+@media(min-width:1100px) and (max-width:2199px){
+.cardkey:not(:has(.s-b,.k-luecke)){grid-template-columns:repeat(2,minmax(0,1fr))}.cardkey:not(:has(.s-b,.k-luecke))>.s-f{grid-column:2}
 }
 
 /* ---- the control line on a phone: view across, filter in one row with the sorting at its end ---- */
@@ -1108,9 +1180,10 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 }
 @media(max-width:759px){
 .rsum{grid-template-columns:minmax(0,1fr)}
-.rrow{grid-template-columns:18px 44px minmax(0,1fr);gap:0 8px;padding-inline:14px}
-.rda{grid-column:3;text-align:left}.rda:empty{display:none}
-.rmore{margin:0 14px 0 92px}
+.rrow{grid-template-columns:44px minmax(0,1fr);gap:0 8px;padding-inline:14px}
+.rda{grid-column:2;text-align:left}.rda:empty{display:none}
+.rmore{margin-inline:14px}
+.rph{padding-inline:14px}
 .calm{padding-left:14px}
 .jump{flex:1 1 auto;justify-content:center;padding:0 10px}.rsum{padding-inline:14px}
 }

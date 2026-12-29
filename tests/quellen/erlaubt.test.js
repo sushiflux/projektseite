@@ -9,7 +9,10 @@ import { PROBE, VERBOTEN } from './hilfen.js';
 test('Erlaubt: genau die Dateien, die Seite und Prüfer brauchen', () => {
   for (const p of Object.keys(PROBE)) assert.ok(x.art(p), p);
   for (const p of Object.keys(VERBOTEN)) assert.equal(x.art(p), null, p);
-  assert.deepEqual(['CHANGELOG.beta.md', 'intern/ROADMAP.md', 'intern/mockups/a/b.webp', 'branding/icons/icon-128.png', 'x/go.mod', 'intern/mockups/passwort-dialog.png', 'intern/mockups/OFL.txt'].map(x.art), ['changelog', 'roadmap', 'mockup', 'marke', 'paket', 'mockup', 'mockup']);
+  assert.deepEqual(['CHANGELOG.beta.md', 'intern/ROADMAP.md', 'intern/mockups/a/b.webp', 'branding/icons/icon-128.png', 'x/go.mod', 'intern/mockups/passwort-dialog.png', 'intern/mockups/OFL.txt', 'intern/CHANGELOG.kurz.md'].map(x.art), ['changelog', 'roadmap', 'mockup', 'marke', 'paket', 'mockup', 'mockup', 'kurz']);
+  // the short summaries are small and arrive with the other small files; no neighbour of them travels
+  assert.deepEqual([x.teilVon('kurz'), x.passt('kurz', 1024 * 1024), x.passt('kurz', 1024 * 1024 + 1)], ['klein', true, false]);
+  for (const p of ['intern/changelog.kurz.md', 'Intern/CHANGELOG.kurz.md', 'intern/CHANGELOG.md', 'intern/CHANGELOG.dev.md', 'intern/CHANGELOG.kurz.md.bak', 'intern/CHANGELOG.kurz.md/x', 'intern/x/CHANGELOG.kurz.md', 'intern/CHANGELOG.kurz', 'x/intern/CHANGELOG.kurz.md']) assert.equal(x.art(p), null, p);
 });
 
 test('Erlaubt: keine Tricks mit Namen', () => {

@@ -7,7 +7,7 @@ import name from '../../../server/njs/name.js';
 const MB = 1024 * 1024;
 export const GRENZEN = {
   // per file, by its kind
-  datei: { changelog: 5 * MB, roadmap: 5 * MB, marke: 2 * MB, paket: 20 * MB, mockup: 50 * MB },
+  datei: { changelog: 5 * MB, kurz: 1 * MB, roadmap: 5 * MB, marke: 2 * MB, paket: 20 * MB, mockup: 50 * MB },
   // per project and part
   menge: { klein: 200 * MB, mockups: 6 * 1024 * MB }, anzahl: { klein: 2000, mockups: 20_000 },
   tiefe: 12, pfad: 400, paketPfad: 250, projekte: 200,
@@ -41,6 +41,7 @@ export function art(pfad) {
   if (t.length === 1 && /^CHANGELOG.*\.md$/.test(datei)) return 'changelog';
   if (t[0].toLowerCase() === 'intern') {
     if (pfad === 'intern/ROADMAP.md') return 'roadmap';
+    if (pfad === 'intern/CHANGELOG.kurz.md') return 'kurz';
     return t[0] === 'intern' && t[1] === 'mockups' && t.length > 2 && !t.some((x) => x[0] === '.') && !SCHLUESSEL.test(datei) && (MOCKUP.test(datei) || LIZENZ.test(datei)) ? 'mockup' : null;
   }
   if (t[0] === 'branding' && t.length >= 2 && t.length <= MARKE_EBENEN + 1 && !t.some((x) => x[0] === '.' || MARKE_NIE.test(x.toLowerCase()))) {

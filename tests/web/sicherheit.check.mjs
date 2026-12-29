@@ -844,9 +844,9 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const row = page.locator('main .area-sicherheit');
       assert.equal(await row.locator('a.go').getAttribute('href'), '/apfelkiste/sicherheit/');
       assert.deepEqual((await row.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
-      // holes and ends of support by urgency, updates are only counted
-      assert.deepEqual(await row.locator('.tlist .tx b').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
-      assert.deepEqual(await row.locator('.tlist .is').allTextContents(), ['dringend', 'dringend', 'Lücke', 'Support endet']);
+      // everything by urgency, the updates at the end
+      assert.deepEqual((await row.locator('.tlist .tx .nam').allTextContents()).slice(0, 5), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js', 'React']);
+      assert.deepEqual((await row.locator('.tlist .is').allTextContents()).slice(0, 5), ['dringend', 'dringend', 'Lücke', 'Support endet', 'Update']);
       // it is the first of the four tiles
       assert.equal(await page.locator('.quad > *').first().getAttribute('data-k'), 'sicherheit');
       await row.locator('a.go').click();

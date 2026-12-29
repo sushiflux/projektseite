@@ -297,7 +297,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       await finish(mock, v);
     });
 
-    test('nothing moves when the display changes, in any view and width', async () => {
+    test('nothing moves when the display changes; only the cards may make a tile a little higher', async () => {
       const mock = await startMock({ security: urgentSecurity() });
       const v = await start(mock);
       const { page } = v;
@@ -309,9 +309,60 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
           await choose(page, 'views', ansicht);
           await choose(page, 'anzeige', 'balken');
           const kept = await boxes(page, STILL);
-          for (const anzeige of ['ziffern', 'ring', 'balken']) {
+          for (const anzeige of ['ring', 'balken']) {
             await choose(page, 'anzeige', anzeige);
             assert.deepEqual(await boxes(page, STILL), kept, `${width} ${ansicht} ${anzeige}`);
+          }
+          // the cards need room around their numbers: in the rows of a desktop window they fit, elsewhere lines grow
+          const roomy = ansicht === 'zeilen' && width >= 1100;
+          const places = () => (roomy ? boxes(page, STILL) : boxes(page, '.top, .controls, .controls .seg, .sortbtn'));
+          await choose(page, 'anzeige', 'balken');
+          const before = await places();
+          await choose(page, 'anzeige', 'ziffern');
+          assert.deepEqual(await places(), before, `${width} ${ansicht} ziffern`);
+          const grown = await boxes(page, '.tiles .tile');
+          await choose(page, 'anzeige', 'balken');
+          const plain = await boxes(page, '.tiles .tile');
+          const size = (b) => b.split(',').map(Number); // x, y, width, height
+          grown.forEach((b, i) => {
+            const [x, , w, h] = size(b), [px, , pw, ph] = size(plain[i]);
+            assert.deepEqual([x, w], [px, pw], `${width} ${ansicht}: a tile moved sideways`);
+            assert.ok(h - ph >= 0 && h - ph <= 100, `${width} ${ansicht}: tile ${i} grows by ${h - ph}`);
+          });
+        }
+      }
+      await finish(mock, v);
+    });
+
+    test('every card gives number and word room: above, below, beside the coloured line, nothing cut', async () => {
+      const mock = await startMock({ security: urgentSecurity() });
+      const v = await start(mock, '/?anzeige=ziffern');
+      const { page } = v;
+      for (const [width, height] of [[390, 844], [1100, 800], [1440, 900], [1920, 1080], [2560, 1300], [3840, 1700]]) {
+        await page.setViewportSize({ width, height });
+        await page.waitForTimeout(300);
+        for (const ansicht of VIEWS) {
+          await choose(page, 'views', ansicht);
+          for (const mode of ['light', 'dark']) {
+            await page.evaluate((m) => { document.documentElement.dataset.m = m; }, mode);
+            const tight = await page.$$eval('.tiles .ncs .nc:not(.say)', (cards) => cards.flatMap((nc) => {
+              const box = nc.getBoundingClientRect();
+              if (!box.width) return [];
+              const out = [];
+              for (const part of nc.querySelectorAll('b, .wd')) {
+                const r = part.getBoundingClientRect();
+                if (r.width <= 2) continue;
+                const range = document.createRange();
+                range.selectNodeContents(part);
+                const ink = range.getBoundingClientRect();
+                // the line of text: as high as its letters, around the middle of its box
+                const size = parseFloat(getComputedStyle(part).fontSize), mid = (r.top + r.bottom) / 2;
+                const room = [mid - size / 2 - box.top, box.bottom - mid - size / 2, ink.left - box.left, box.right - ink.right];
+                if (room[0] < 5.5 || room[1] < 5.5 || room[2] < 7 || room[3] < -0.5) out.push(nc.textContent + ' ' + room.map((x) => x.toFixed(1)).join(' '));
+              }
+              return out;
+            }));
+            assert.deepEqual([...new Set(tight)].slice(0, 8), [], `${width} ${ansicht} ${mode}`);
           }
         }
       }

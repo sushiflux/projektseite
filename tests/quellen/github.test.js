@@ -58,14 +58,14 @@ test('Ein zu großer Baum wird Zweig für Zweig gelesen, nur wo Erlaubtes liegen
 
 test('Verknüpfungen, Untermodule und böse Pfade im Baum werden nie zu Dateien', async (t) => {
   const repos = alsRepos(PROBE, 'alpha'), sha = blob('png-hell'), x = (path, mode = '100644', type = 'blob', mehr = {}) => ({ path, mode, type, sha, size: 8, ...mehr });
-  repos.alpha.mehr = [x('CHANGELOG.beta.md', '120000'), x('modul/package.json', '160000', 'commit'), x('../package.json'), x('a/../../package.json'), x('/package.json'), x('.git/config'), x('.git/hooks/package.json'), x('con/package.json'), x('a\\b\\package.json'), x('intern/ROADMAP.md'), x('intern/mockups/fremd.html'), x('changelog.MD'), x('gross/package.json', '100644', 'blob', { size: 1e12 }), x('minus/package.json', '100644', 'blob', { size: -1 }), x('schein/package.json', '100644', 'blob', { sha: '../../../../x' }), x('PACKAGE-LOCK.json'), { path: 5 }, x('ok/package.json')];
+  repos.alpha.mehr = [x('CHANGELOG.beta.md', '120000'), x('modul/package.json', '160000', 'commit'), x('../package.json'), x('a/../../package.json'), x('/package.json'), x('.git/config'), x('.git/hooks/package.json'), x('con/package.json'), x('a\\b\\package.json'), x('intern/ROADMAP.md'), x('intern/CHANGELOG.kurz.md'), x('intern/mockups/fremd.html'), x('changelog.MD'), x('gross/package.json', '100644', 'blob', { size: 1e12 }), x('minus/package.json', '100644', 'blob', { size: -1 }), x('schein/package.json', '100644', 'blob', { sha: '../../../../x' }), x('PACKAGE-LOCK.json'), { path: 5 }, x('ok/package.json')];
   repos.intern.mehr = [{ path: 'alpha', mode: '120000', type: 'blob', sha, size: 3 }];
   const a = await aufbau(t, repos);
   await fertig(a);
   const n = Object.keys(sichtbar(a.ziel)).map((p) => p.replace(/^alpha\//, '')).filter((p) => !p.startsWith('.git/'));
   assert.deepEqual(n.filter((p) => !(p in PROBE)).sort(), ['PACKAGE-LOCK.json', 'ok/package.json'].filter((p) => n.includes(p)).sort());
   assert.ok(n.includes('ok/package.json') && n.filter((p) => p.toLowerCase() === 'package-lock.json').length === 1, 'nur eine von zwei gleichen Schreibweisen');
-  assert.equal(da(a, 'alpha/intern/ROADMAP.md'), PROBE['intern/ROADMAP.md'], 'Privates nur aus dem privaten Repo');
+  for (const p of ['intern/ROADMAP.md', 'intern/CHANGELOG.kurz.md']) assert.equal(da(a, 'alpha/' + p), PROBE[p], 'Privates nur aus dem privaten Repo');
 });
 
 test('401, 403, 404, leeres Repo, Ausfall: ein klarer Satz, der letzte Stand bleibt', async (t) => {

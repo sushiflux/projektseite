@@ -1,14 +1,19 @@
 // Adds the house (the way back to the overview) to the start page of a Mockup-Zentrale while it is served. The file itself
 // belongs to another project and is never changed.
 const ZEILE = '<script src="/_seite/haus.js" defer></script>\n';
+// fetched early, so that haus.js finds the look of the site ready; on its own this line changes nothing
+const VORAB = '<link rel="preload" as="style" href="/_seite/zentrale.css">\n';
 const KENNZEICHEN = '_zentrale/app.js'; // only a generated Zentrale loads this
-const FASSUNG = 'haus1'; // goes into the ETag: change it together with ZEILE
+const FASSUNG = 'haus2'; // goes into the ETag: change it together with ZEILE and VORAB
 
-/** The page with the line before its last </body>, or null when it is no Zentrale or has none. Works on bytes: nothing else changes. */
+/** The page with one line before its </head> and one before its last </body>, or null when it is no Zentrale or has none. Works on bytes: nothing else changes. */
 function einfuegen(inhalt) {
   if (inhalt.indexOf(KENNZEICHEN) < 0) return null;
   const stelle = Math.max(inhalt.lastIndexOf('</body>'), inhalt.lastIndexOf('</BODY>'));
-  return stelle < 0 ? null : Buffer.concat([inhalt.subarray(0, stelle), Buffer.from(ZEILE), inhalt.subarray(stelle)]);
+  if (stelle < 0) return null;
+  const kopf = inhalt.indexOf('</head>'), vorn = kopf > 0 && kopf < stelle ? kopf : -1;
+  return Buffer.concat((vorn < 0 ? [inhalt.subarray(0, stelle)] : [inhalt.subarray(0, vorn), Buffer.from(VORAB), inhalt.subarray(vorn, stelle)])
+    .concat([Buffer.from(ZEILE), inhalt.subarray(stelle)]));
 }
 
 /** ETag of the changed page: other than the one nginx gives the plain file, so no browser keeps a copy without the line. */

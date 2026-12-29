@@ -182,15 +182,18 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       links: [...bar.querySelectorAll('.ps-haus a')].map((e) => [e.getAttribute('href'), e.getAttribute('aria-label') || e.textContent, e.getAttribute('data-tip')]) };
   });
 
+  // a project without a logo answers 404 for it, the bar then does without
+  const NO_LOGO = /404/;
   describe('the house in the Mockup-Zentrale', { concurrency: 8 }, () => {
-    for (const [width, mode] of [[390, 'light'], [390, 'dark'], [1080, 'light'], [1440, 'dark']]) {
+    for (const [width, mode] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1080, 'light'], [1440, 'dark'], [1920, 'light']]) {
       test(`first in the top bar, through every step, ${width} px ${mode}`, async () => {
         const mock = await startMock({ zentrale: true });
         const v = await open(mock, { width, mode });
         const { page } = v;
         await v.go('/sternwarte/mockups/');
         await page.waitForSelector('.ps-haus');
-        const want = { first: 'ps-haus', count: 1, size: [48, 48], x: width < 760 ? 16 : 20,
+        // the house stands where it does on every page of the site
+        const want = { first: 'ps-haus', count: 1, size: [48, 48], x: width < 760 ? 12 : 16,
           links: [['/', 'Alle Projekte', 'Alle Projekte'], ['/sternwarte/', 'Sternwarte', null]] };
         assert.deepEqual(await house(page), want);
         await barFits(page, 'overview of the Zentrale ' + width);
@@ -203,7 +206,13 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         await page.keyboard.press('Escape');
         await page.waitForSelector('#app.p-dash .top .ps-haus:first-child');
         const colours = await page.$eval('.ps-home', (e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
-        assert.deepEqual(colours, mode === 'dark' ? ['rgb(21, 44, 58)', 'rgb(120, 189, 232)'] : ['rgb(234, 242, 248)', 'rgb(31, 95, 143)']);
+        assert.deepEqual(colours, ['rgb(26, 82, 98)', 'rgb(243, 249, 251)']);
+        // the slim petrol bar of the site, with its font
+        const bar = await page.$eval('#app > .top', (e) => [getComputedStyle(e).backgroundImage.includes('rgb(14, 62, 75)'), getComputedStyle(document.body).fontFamily.includes('Sofia Sans')]);
+        assert.deepEqual(bar, [true, true]);
+        assert.deepEqual(await page.$$eval('.ps-tools a', (els) => els.map((e) => [e.getAttribute('href'), e.getAttribute('aria-label')])),
+          [['/einstellungen/', 'Einstellungen'], ['/_seite/ueber.html', 'Über Projektseite']]);
+        await inspect(page, `Zentrale ${width} ${mode}`);
         await page.click('.ps-home');
         await ready(page);
         assert.equal(path(page), '/');
@@ -212,9 +221,43 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         await page.click('.ps-project');
         await ready(page);
         assert.equal(path(page), '/sternwarte/');
-        await finish(mock, v);
+        await finish(mock, v, NO_LOGO);
       });
     }
+
+    test('one theme for the whole site, the words of the site and what a mockup is about', async () => {
+      const mock = await startMock({ zentrale: true });
+      const v = await open(mock, { mode: 'dark' });
+      const { page } = v;
+      // the site was dark; the Zentrale remembers light for itself and follows the site
+      await v.go('/');
+      await ready(page);
+      await page.evaluate(() => localStorage.setItem('sternwarte-mockup-m', 'light'));
+      await v.go('/sternwarte/mockups/');
+      await page.waitForSelector('.ps-haus');
+      const mode = () => page.evaluate(() => [document.documentElement.dataset.m, /clr-mode=(\w+)/.exec(document.cookie)[1]]);
+      assert.deepEqual(await mode(), ['dark', 'dark']);
+      // switching there is remembered for the site
+      await page.click('#app > .top > .mode');
+      await page.waitForFunction(() => /clr-mode=light/.test(document.cookie));
+      assert.deepEqual(await mode(), ['light', 'light']);
+      await v.go('/sternwarte/');
+      await ready(page);
+      assert.equal(await page.evaluate(() => document.documentElement.dataset.m), 'light');
+      await v.go('/sternwarte/mockups/');
+      await page.waitForSelector('.ps-about');
+      assert.deepEqual(await page.locator('.ps-about').allTextContents(), ['Worum es geht und was die Ansicht enthält.', 'Eine Notiz steht dafür ein.']);
+      assert.equal(await page.textContent('.seg .bau'), 'In Arbeit 1');
+      assert.equal(await page.getAttribute('.seg .bau', 'aria-label'), 'In Arbeit, 1 Mockup');
+      assert.equal(await page.textContent('.grp h2'), 'In Arbeit');
+      assert.deepEqual(await page.locator('.st > span').allTextContents(), ['in Arbeit', 'in Arbeit']);
+      // every step draws anew, the words and texts come back once
+      await page.click('#open');
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.ps-about');
+      assert.equal(await page.locator('.ps-about').count(), 2);
+      await finish(mock, v, NO_LOGO);
+    });
 
     test('nothing inside a frame or with zentrale=1, and never twice', async () => {
       const mock = await startMock({ zentrale: true });
@@ -234,7 +277,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         document.body.appendChild(frame);
       }));
       assert.equal(await page.frames()[1].locator('.ps-haus').count(), 0);
-      await finish(mock, v);
+      await finish(mock, v, NO_LOGO);
     });
 
     test('the policy of mockup pages allows it', () => {
