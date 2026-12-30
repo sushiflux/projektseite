@@ -342,7 +342,7 @@ function Starte-Abgleich([switch]$Neu) {
 # Asks for the PC code; '' when nobody is there to type it, so that a script never waits
 function Frage-Code {
     if ([Console]::IsInputRedirected -or -not [Environment]::UserInteractive) { return '' }
-    Sag 'Der PC-Code steht im Log des Containers auf Unraid (Docker-Tab, Projektseite anklicken, Logs).'
+    Sag 'Der PC-Code steht im Log des Containers auf Unraid (Docker-Tab, Projuvo anklicken, Logs).'
     try { return [string](Read-Host '[Projuvo] PC-Code') } catch { return '' }
 }
 

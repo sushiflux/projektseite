@@ -353,6 +353,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await page.click('.dlg button.fill');
       await page.waitForSelector('.veil', { state: 'detached' });
       assert.deepEqual(posts(mock).at(-1), ['github/trennen', {}]);
+      // the card is drawn anew only after the answer of the server, a moment after the dialog is gone
+      await page.waitForFunction(() => /es fehlt nur noch der Code/.test(document.body.innerText));
       assert.match(await words(page), /Noch nicht verbunden.*es fehlt nur noch der Code/s);
       await finish(mock, v, /outside request: https:\/\/github\.com/);
     });

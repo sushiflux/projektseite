@@ -678,7 +678,7 @@
   /** The head of a tile. With pictures the folder name stays the accessible name and the tooltip. */
   function nameLink(p) {
     const parts = look(p, false), name = str(p.ordner), own = branded(parts) ? name : null;
-    return el('a', { c: 'name', a: { href: hrefOf(p), 'aria-label': own, title: own } }, [...emblem(p, parts, true), ...naming(parts, name)]);
+    return el('a', { c: 'name' + (/[^\s-]{14}/.test(name) ? ' longword' : ''), a: { href: hrefOf(p), 'aria-label': own, title: own } }, [...emblem(p, parts, true), ...naming(parts, name)]);
   }
   /** One area of a project inside its row or tile. */
   function row(kind, p) {
@@ -1195,10 +1195,14 @@
     if (ui.waitRows === null) ui.waitRows = Math.min(!narrow() && matchMedia('(max-width: 1099px)').matches ? 2 : 1, Math.max(1, linesOf(all)));
     bar.classList.remove('rows1', 'rows2', 'rows3', 'rows4');
     bar.classList.add('rows' + ui.waitRows);
-    let shown = entries.length;
-    if (morebox && linesOf(all) > ui.waitRows) {
+    // on a desktop an entry keeps its width: from the first one that is wider than its room on, they go behind "weitere"
+    const room = bar.querySelector('.todos').clientWidth;
+    const wide = entries.findIndex((li) => li.offsetWidth > room + 1);
+    let shown = wide < 0 ? entries.length : wide;
+    for (const li of entries.slice(shown)) li.hidden = true;
+    if (morebox && (shown < entries.length || linesOf(all) > ui.waitRows)) {
       const button = morebox.firstChild;
-      const name = () => { button.textContent = shown ? '+' + (entries.length - shown) + ' weitere' : 'Alle ' + entries.length + ' ansehen'; };
+      const name = () => { button.textContent = shown ? '+' + (entries.length - shown) + ' weitere' : entries.length === 1 ? 'Eintrag ansehen' : 'Alle ' + entries.length + ' ansehen'; };
       morebox.hidden = false;
       name();
       while (shown > 0 && linesOf(all) > ui.waitRows) { entries[--shown].hidden = true; name(); }
