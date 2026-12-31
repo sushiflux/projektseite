@@ -246,6 +246,13 @@ test('Themenliste: offen, im Bau, fertig, je das Neueste zuerst, mit Datum und T
   assert.deepEqual(Object.keys(l[0]), ['nr', 'thema', 'name', 'stand', 'datum', 'text']);
 });
 
+test('Themenliste: der Tag der Entscheidung zählt, sonst der des Mockups', () => {
+  const l = a.themenListe([
+    { n: 1, name: 'Spät entschieden', date: '2026-01-01', chosenDate: '2026-03-01', group: 'entschieden', stand: 'fertig' },
+    { n: 2, name: 'Ohne Tag der Wahl', date: '2026-02-01', chosenDate: '', group: 'entschieden', stand: 'fertig' }]);
+  assert.deepEqual(l.map((p) => [p.name, p.datum]), [['Spät entschieden', '2026-03-01'], ['Ohne Tag der Wahl', '2026-02-01']]);
+});
+
 test('Themenliste: ohne Stand ist alles nicht Offene fertig, die Zahlen bleiben ohne', () => {
   const themen = [{ name: 'a', group: 'offen', choice: {} }, { name: 'b', group: 'entschieden' }, { name: 'c', group: 'offen', stand: 'bau' }];
   assert.deepEqual(a.themenListe(themen).map((p) => [p.name, p.stand]), [['a', 'offen'], ['b', 'fertig'], ['c', 'fertig']]);

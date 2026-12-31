@@ -38,6 +38,7 @@
     gear: svg('<path d="M10.3 4.3c.4-1.8 3-1.8 3.4 0a1.7 1.7 0 0 0 2.5 1.1c1.6-.9 3.3.8 2.4 2.4a1.7 1.7 0 0 0 1.1 2.5c1.8.4 1.8 3 0 3.4a1.7 1.7 0 0 0-1.1 2.5c.9 1.6-.8 3.3-2.4 2.4a1.7 1.7 0 0 0-2.5 1.1c-.4 1.8-3 1.8-3.4 0a1.7 1.7 0 0 0-2.5-1.1c-1.6.9-3.3-.8-2.4-2.4a1.7 1.7 0 0 0-1.1-2.5c-1.8-.4-1.8-3 0-3.4a1.7 1.7 0 0 0 1.1-2.5c-.9-1.6.8-3.3 2.4-2.4 1 .6 2.3.1 2.5-1.1z" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3"/>'),
     up: svg('<path d="M12 19V5M6.5 10.500L12 5l5.5 5.500"/>'),
     down: svg('<path d="M12 5v14M6.5 13.500L12 19l5.5-5.500"/>'),
+    done: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.500l2.800 2.800L16.500 9.500"/>'),
   };
 
   /**
@@ -795,27 +796,65 @@
   const inOrder = (items, stateOf) => Object.keys(STATES).flatMap((s) => items.filter((x) => stateOf(x) === s));
   /** A number column and the title, the same in both lists. */
   const titled = (num_, title) => el('span', { c: 'tx num' }, [el('b', { t: num_ }), el('span', { t: title })]);
-  const nothingOpen = (items) => (items.some((li) => !li.classList.contains('done')) ? null : tline('Nichts ist offen oder in Arbeit.'));
+  /** "11.9" before "11.14": compared part by part. */
+  function byNumber(a, b) {
+    const x = str(a).split('.'), y = str(b).split('.');
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const d = (Number(x[i]) || 0) - (Number(y[i]) || 0);
+      if (d) return d;
+    }
+    return 0;
+  }
+  const dated = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(str(d)) ? str(d) : '');
+  /** Finished entries, newest first: by the date in the entry, then by number; what has no date comes last. */
+  const newestFirst = (a, b) => dated(b.date).localeCompare(dated(a.date)) || byNumber(b.num, a.num);
+  const shortDate = (d) => (dated(d) ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' : '');
+
+  const allDone = (key) => el('div', { c: 'alldone', k: key }, [icon('done'), el('div', {}, [
+    el('p', { c: 'agh', t: 'Alles fertig' }), el('p', { c: 'agt', t: 'Nichts ist offen oder in Arbeit.' })])]);
+
+  /**
+   * The list of a tile: what is open or in progress as large lines, then what is finished as small ones below.
+   * items: { key, state, num, title, date, href }. limit: how many lines of both lists together a narrow screen shows.
+   */
+  function staged(label, items, limit, href, waits) {
+    const big = items.filter((x) => x.state !== 'fertig');
+    const done = items.filter((x) => x.state === 'fertig').sort(newestFirst);
+    const top = big.length ? el('ul', { c: 'tlist big', k: 'big' }, big.map((x, i) => {
+      const s = STATES[x.state][0];
+      return line(x.key, 's-' + s + (waits && x.state === 'offen' ? ' waits' : '') + (i >= limit ? ' extra' : ''), x.href, chipOf(x.state), titled(x.num, x.title));
+    })) : allDone('calm');
+    if (!done.length) return big.length ? scrolling(label, el('div', { c: 'lists', k: 'lists' }, [top]), more(big.length > limit, items.length, href)) : top;
+    // on a narrow screen the finished lines get what the large ones leave, four at most
+    const room = Math.max(0, Math.min(4, limit - big.length));
+    const small = el('ul', { c: 'tlist small' + (room ? '' : ' none'), k: 'small' }, done.map((x, i) => el('li', { k: x.key, c: 'done' + (i >= room ? ' extra' : '') }, [
+      // the heading above says it to the eye, this word says it line by line to a screen reader
+      el('a', { c: 'ti', a: { href: x.href } }, [el('span', { c: 'is sr', t: 'fertig' }), titled(x.num, x.title), el('small', { t: shortDate(x.date) })])])));
+    const head = el('p', { c: 'finh', k: 'finh' }, [el('i', { c: 'chip s-f', a: { 'aria-hidden': 'true' } }), el('span', { t: done.length + ' fertig' })]);
+    return scrolling(label, el('div', { c: 'lists', k: 'lists' }, [top, head, small]), more(big.length > limit || done.length > room, items.length, href));
+  }
+  /** On a narrow screen a long list ends in this link. */
+  const more = (long, total, href) => (long ? el('a', { c: 'alle', k: 'alle', a: { href } }, [el('span', { t: 'Alle ' + total + ' anzeigen' }), icon('go')]) : null);
 
   function mockupsTile(p) {
     if (!p.mockups) return absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
     const z = mockupNumbers(p), waits = !!(z && z.open > 0);
-    const head = { go: goLink('mockups', p), note: z ? z.all + ' gesamt' : '', act: action('Öffnen', waits) };
+    const head = { go: goLink('mockups', p), act: action('Öffnen', waits), noteClass: waits ? 'waits' : '',
+      note: z ? (waits ? count(z.open, 'wartet', 'warten') + ' auf dich · ' : '') + z.all + ' gesamt' : '' };
     if (!z) return tile('mockups', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.')] }));
     const json = got('mock', p);
-    let body = [pending('Die Mockups')];
+    let body = pending('Die Mockups');
     if (json) {
       const known = list(json.punkte).filter((x) => x && typeof x === 'object');
       const stateOf = (x) => (x.stand === 'bau' ? 'arbeit' : x.stand);
       const items = inOrder(known, stateOf).map((x, i) => {
-        const state = stateOf(x), topic = str(x.thema);
-        return line(i + ' ' + topic, state === 'fertig' ? 'done' : '', entryHref(p, 'mockups', topic ? encodeURIComponent(topic) : ''),
-          chipOf(state), titled(Number(x.nr) ? String(Number(x.nr)) : '', str(x.name) || topic));
+        const topic = str(x.thema);
+        return { key: i + ' ' + topic, state: stateOf(x), num: Number(x.nr) ? String(Number(x.nr)) : '', title: str(x.name) || topic,
+          date: x.datum, href: entryHref(p, 'mockups', topic ? encodeURIComponent(topic) : '') };
       });
-      body = [nothingOpen(items), items.length ? entries('Alle Mockups', items, 5, hrefOf(p) + 'mockups/') : null];
+      body = items.length || z.all ? staged('Alle Mockups', items, 5, hrefOf(p) + 'mockups/', waits) : tline('Noch kein Mockup.');
     }
-    return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p),
-      waits ? tline(count(z.open, 'Mockup wartet', 'Mockups warten') + ' auf dich.', 'waits') : null, ...body] }));
+    return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p), body] }));
   }
 
   // ---- changelog: the numbers, then every version with what it brought, in short
@@ -902,13 +941,13 @@
     const z = p.roadmap.zahlen, head = { go: goLink('roadmap', p), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', act: action('Öffnen', false) };
     if (!z) return tile('roadmap', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.')] }));
     const json = got('road', p);
-    let body = [pending('Die Punkte')];
+    let body = pending('Die Punkte');
     if (json) {
-      const items = inOrder(points(json), (x) => x.stand).map((x, i) => line(i + ' ' + str(x.nummer), x.stand === 'fertig' ? 'done' : '',
-        entryHref(p, 'roadmap', 'punkt-' + encodeURIComponent(str(x.nummer))), chipOf(x.stand), titled(str(x.nummer), str(x.titel))));
-      body = [nothingOpen(items), items.length ? entries('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/') : null];
+      const items = inOrder(points(json), (x) => x.stand).map((x, i) => ({ key: i + ' ' + str(x.nummer), state: x.stand, num: str(x.nummer), title: str(x.titel),
+        date: x.datum, href: entryHref(p, 'roadmap', 'punkt-' + encodeURIComponent(str(x.nummer))) }));
+      body = items.length || Number(z.alle) ? staged('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/', false) : tline('Noch kein Punkt.');
     }
-    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), ...body] }));
+    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), body] }));
   }
 
   function project(p) {
@@ -927,29 +966,39 @@
   main.addEventListener('scroll', fades, true);
 
   // ---------- the roadmap of a project: open first, then in progress, then done ----------
-  const ROAD = [['offen', 'Offen', 'offen', 'o', 'Nichts ist offen.'], ['arbeit', 'In Arbeit', 'in Arbeit', 'b', 'Gerade ist nichts in Arbeit.'],
-    ['fertig', 'Fertig', 'fertig', 'f', 'Noch ist nichts fertig.']];
-  /** A longer list of finished steps starts folded. */
-  const DONE_FOLD = 10;
+  const ROAD = [['offen', 'Offen', 'offen', 'o'], ['arbeit', 'In Arbeit', 'in Arbeit', 'b'], ['fertig', 'Fertig', 'fertig', 'f']];
   const points = (json) => list(json && json.punkte).filter((x) => x && typeof x === 'object' && STATES[x.stand]);
   const roadJson = () => (data.extra.road ? data.extra.road.json : null);
   /** The step the address points at, from a line in the tile. */
   const aimed = () => (location.hash.startsWith('#punkt-') ? safeDecode(location.hash.slice(7)) : '');
-  /** The unfolded groups: what the address says, else all but a long list of finished steps and the one pointed at. */
+  const asked = (name) => new URLSearchParams(location.search).get(name);
+  /** The unfolded groups of what is open and in progress: what the address says, else both. */
   function openGroups() {
-    const asked = new URLSearchParams(location.search).get('auf');
-    if (asked !== null) return new Set(asked.split(','));
-    const all = points(roadJson()), long = all.filter((x) => x.stand === 'fertig').length > DONE_FOLD;
-    const set = new Set(long ? ['offen', 'arbeit'] : ['offen', 'arbeit', 'fertig']);
-    const target = all.find((x) => str(x.nummer) === aimed());
-    if (target) set.add(target.stand);
-    return set;
+    const set = asked('auf');
+    return new Set(set !== null ? set.split(',') : ['offen', 'arbeit']);
+  }
+  /** The finished steps whose text is shown: what the address says, else the one a line of a tile pointed at. */
+  function openLines() {
+    const set = asked('zeile');
+    return new Set(set !== null ? set.split(',').filter(Boolean) : aimed() ? [aimed()] : []);
+  }
+  /** What is unfolded stands in the address, so it survives reload and back. */
+  function keepView(groups, lines) {
+    const q = [];
+    if (groups !== null) q.push('auf=' + ['offen', 'arbeit'].filter((k) => groups.has(k)).join(','));
+    if (lines !== null) q.push('zeile=' + [...lines].map(encodeURIComponent).join(','));
+    history.replaceState(Object.assign({}, history.state), '', location.pathname + (q.length ? '?' + q.join('&') : ''));
+    render();
   }
   function showGroup(key, open) {
-    const set = openGroups();
-    if (open) set.add(key); else set.delete(key);
-    history.replaceState(Object.assign({}, history.state), '', location.pathname + '?auf=' + ROAD.map((g) => g[0]).filter((k) => set.has(k)).join(','));
-    render();
+    const groups = openGroups();
+    if (open) groups.add(key); else groups.delete(key);
+    keepView(groups, asked('zeile') !== null || aimed() ? openLines() : null);
+  }
+  function showLine(num, open) {
+    const lines = openLines();
+    if (open) lines.add(num); else lines.delete(num);
+    keepView(asked('auf') !== null ? openGroups() : null, lines);
   }
   const chip = () => el('i', { c: 'chip', a: { 'aria-hidden': 'true' } });
 
@@ -990,29 +1039,59 @@
       phase ? el('h3', { c: 'rph', k: 'h', t: phase }) : null, el('ul', { c: 'rl', k: 'rl' }, own.map((x) => step(x, phase ? 'h4' : 'h3')))]));
   }
 
+  /** Small columns for the finished steps: as many as fit, none narrower than this. */
+  const FIN_WIDTH = 440;
+  function columnsFor(n) {
+    const s = getComputedStyle(main), room = main.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    return Math.max(1, Math.min(n || 1, Math.floor((room + 12) / (FIN_WIDTH + 12))));
+  }
+  /** A finished step: one small line; a click shows its whole text below. */
+  function foldLine(x, open) {
+    const num = str(x.nummer), shown = open.has(num), phase = x.phase && gist(x.phase) !== gist(x.titel) ? str(x.phase) : '';
+    return el('li', { k: 'p' + num, c: 'fli' + (aimed() === num ? ' aimed' : ''), a: { id: 'punkt-' + num, tabindex: '-1' } }, [
+      el('h3', { c: 'flh', k: 'h' }, [el('button', { c: 'fl', a: { type: 'button', 'data-act': 'line', 'data-line': num, 'aria-expanded': String(shown) } },
+        [el('b', { c: 'rnum', t: num }), el('span', { c: 'ft', t: str(x.titel) }), el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' }), icon('chev')])]),
+      shown ? el('div', { c: 'fm', k: 'm' }, [phase ? el('p', { c: 'fphase', t: phase }) : null, ...richStep(x.mehr, x.titel)]) : null]);
+  }
+  /** Columns of their own: an unfolded text only pushes down its own column. */
+  function finished(items) {
+    const sorted_ = [...items].sort((a, b) => newestFirst({ date: a.datum, num: a.nummer }, { date: b.datum, num: b.nummer }));
+    const open = openLines(), n = columnsFor(sorted_.length), per = Math.ceil(sorted_.length / n);
+    return el('section', { c: 'fin', k: 'rg-fertig', a: { id: 'rg-fertig', tabindex: '-1' } }, [
+      el('h2', { c: 'sec', k: 'h' }, [el('i', { c: 'chip s-f', a: { 'aria-hidden': 'true' } }), el('span', { t: 'Fertig' }), el('b', { t: String(items.length) })]),
+      items.length ? el('div', { c: 'cols', k: 'cols' }, Array.from({ length: n }, (_, i) =>
+        el('ul', { c: 'fcol', k: 'c' + i }, sorted_.slice(i * per, (i + 1) * per).map((x) => foldLine(x, open)))))
+        : el('p', { c: 'calm', k: 'calm', t: 'Noch ist nichts fertig.' })]);
+  }
+
   function roadmap(p) {
     const card = (title, text) => [el('section', { c: 'surface state', k: 'noroad' }, [icon('folder', 'mood'), el('h2', { t: title }), el('p', { t: text })])];
     if (!p.roadmap) return card('Keine Roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
     const json = roadJson(), z = json.zahlen;
     if (!z) return card('Die Roadmap lässt sich noch nicht zählen', 'Deshalb gibt es hier keine Liste. Alles steht in intern\\ROADMAP.md.');
     const all = points(json), open = openGroups();
-    const groups = ROAD.map(([key, name, word, s, empty]) => ({ key, name, word, s, empty, items: all.filter((x) => x.stand === key) }));
+    const groups = ROAD.map(([key, name, word, s]) => ({ key, name, word, s, items: all.filter((x) => x.stand === key) }));
     const shares = groups.filter((g) => g.items.length).map((g) => {
       const part = el('i', { c: 's-' + g.s });
       part.style.flexGrow = String(g.items.length);
       return part;
     });
+    const large = groups.filter((g) => g.key !== 'fertig' && g.items.length);
     return [
       el('section', { c: 'rsum', k: 'rsum', a: { 'aria-label': 'Zahlen' } }, [
         el('p', { c: 'rtotal', k: 'total' }, [el('b', { t: String(Number(z.alle) || 0) + ' gesamt' })]),
         el('span', { c: 'shares', k: 'shares', a: { 'aria-hidden': 'true' } }, shares),
-        el('div', { c: 'rjump', k: 'jump' }, groups.map((g) => el('button', { c: 'jump s-' + g.s + (g.items.length ? '' : ' null'), k: 'j' + g.key, a: { type: 'button', 'data-act': 'jump', 'data-group': g.key } },
+        el('div', { c: 'rjump', k: 'jump' }, groups.map((g) => el('button', { c: 'jump s-' + g.s + (g.items.length ? '' : ' null'), k: 'j' + g.key,
+          a: { type: 'button', 'data-act': 'jump', 'data-group': g.key, disabled: g.items.length ? null : '' } },
           [chip(), el('b', { t: String(g.items.length) }), ' ', g.word]))),
         json.gekuerzt ? el('p', { c: 'rcut', k: 'cut', t: 'Gekürzt: Die Roadmap ist länger, als hier gezeigt wird. Alles steht in intern\\ROADMAP.md.' }) : null]),
-      ...groups.map((g) => el('section', { c: 'rg s-' + g.s, k: 'rg-' + g.key, a: { id: 'rg-' + g.key } }, [
+      // only the states that have entries; with neither open nor in progress one calm card stands for both
+      ...large.map((g) => el('section', { c: 'rg s-' + g.s, k: 'rg-' + g.key, a: { id: 'rg-' + g.key } }, [
         el('h2', { k: 'h' }, [el('button', { c: 'rgh', a: { type: 'button', 'data-act': 'group', 'data-group': g.key, 'aria-expanded': String(open.has(g.key)) } },
           [icon('chev'), chip(), el('span', { t: g.name }), el('b', { t: String(g.items.length) })])]),
-        !open.has(g.key) ? null : g.items.length ? el('ul', { c: 'rphases', k: 'rl' }, phased(g.items)) : el('p', { c: 'calm', k: 'calm', t: g.empty })]))];
+        open.has(g.key) ? el('ul', { c: 'rphases', k: 'rl' }, phased(g.items)) : null])),
+      large.length ? null : el('section', { c: 'allcalm', k: 'calm' }, [allDone('done')]),
+      finished(groups[2].items)];
   }
 
   // ---------- changelogs: versions left, text right ----------
@@ -1123,7 +1202,7 @@
     }
     // the choice of the overview completes the address before it is read
     if (at.view === 'overview' && ov) ov.state();
-    const signature = [location.pathname, location.search, data.projectsText, ...Object.values(data.extra).map((x) => x.for + x.text), data.stale && 1, pictureCount,
+    const signature = [location.pathname, location.search, at.view === 'roadmap' && main.clientWidth, data.projectsText, ...Object.values(data.extra).map((x) => x.for + x.text), data.stale && 1, pictureCount,
       data.failure && data.failure.kind + data.failure.status + data.failure.detail, PAGE === 'shell' && sec.signature(), account.on,
       // "vor 2 Minuten" grows older by itself
       list(data.projects).some((x) => x.herkunft) && Math.floor(Date.now() / 60000)].join('\u0001');
@@ -1195,7 +1274,7 @@
     fit();
     if (ready && !ui.entered) { ui.entered = true; restoreScroll(); showCurrent(); jumpToTarget(); }
   }
-  const focusId = (n) => [n.tagName, n.getAttribute('href'), n.getAttribute('data-act'), n.tagName === 'SUMMARY' ? n.parentElement.getAttribute('data-open') + n.textContent : ''].join(' ');
+  const focusId = (n) => [n.tagName, n.getAttribute('href'), n.getAttribute('data-act'), n.getAttribute('data-line'), n.tagName === 'SUMMARY' ? n.parentElement.getAttribute('data-open') + n.textContent : ''].join(' ');
 
   // ---------- room that is fixed once ----------
   const narrow = () => matchMedia('(max-width: 759px)').matches;
@@ -1452,11 +1531,12 @@
       else if (act === 'check') sec.check();
       else if (act === 'signout') signOut();
       else if (act === 'group') showGroup(button.dataset.group, button.getAttribute('aria-expanded') !== 'true');
+      else if (act === 'line') showLine(button.dataset.line, button.getAttribute('aria-expanded') !== 'true');
       else if (act === 'jump') {
         const key = button.dataset.group;
-        showGroup(key, true);
+        if (key !== 'fertig') showGroup(key, true);
         const section = doc.getElementById('rg-' + key);
-        section.querySelector('.rgh').focus({ preventScroll: true });
+        (section.querySelector('.rgh, .fl') || section).focus({ preventScroll: true });
         section.scrollIntoView({ block: 'start' });
       } else if (act === 'missing') {
         ui.missOpen = !ui.missOpen;
@@ -1502,6 +1582,7 @@
     sizeTimer = setTimeout(() => {
       if (innerWidth === width) return;
       width = innerWidth;
+      if (route().view === 'roadmap') render();
       refit();
     }, 150);
   });

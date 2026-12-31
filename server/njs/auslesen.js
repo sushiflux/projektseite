@@ -367,12 +367,13 @@ function themenListe(liste) {
     }
     return null;
   };
+  const tagDes = (d) => (typeof d === 'string' && d.length === 10 ? tag(DATUM.exec(d)) : null);
   return liste.map((t) => ({
     t,
     nr: nummerVon(t),
     stand: wartetAuf(t) ? 'offen' : kennt && t.stand !== 'fertig' ? 'bau' : 'fertig',
-    // "9999" stands for no date
-    datum: typeof t.date === 'string' && t.date.length === 10 ? tag(DATUM.exec(t.date)) : null,
+    // the day it was decided, else the day of the mockup, as the Zentrale shows it; "9999" stands for no date
+    datum: tagDes(t.chosenDate) || tagDes(t.date),
   })).sort((a, b) => REIHE[a.stand] - REIHE[b.stand] || ((a.datum || '') < (b.datum || '') ? 1 : (a.datum || '') > (b.datum || '') ? -1 : (b.nr || 0) - (a.nr || 0)))
     .slice(0, THEMEN)
     // "thema" is the address of the topic: taken out without a replacement, so that every real folder name stays as it is

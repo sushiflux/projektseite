@@ -27,6 +27,11 @@ radial-gradient(48% 70% at 100% 108%,rgba(24,120,128,.09) 0,rgba(24,120,128,.05)
 radial-gradient(48% 70% at 0 108%,rgba(24,100,128,.26) 0,rgba(24,100,128,.15) 40%,rgba(24,100,128,.045) 72%,transparent 100%),
 radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12) 40%,rgba(26,108,112,.04) 72%,transparent 100%)}
 .s-o{--s:var(--o);--sl:var(--o)}.s-b{--s:var(--b);--sl:var(--b-edge)}.s-f{--s:var(--f);--sl:var(--f)}
+/* the tint behind what is open or in progress */
+:root{--tint-o:color-mix(in srgb,var(--o) 20%,var(--panel));--tint-b:color-mix(in srgb,var(--b) 30%,var(--panel))}
+:root[data-m=dark]{--tint-o:color-mix(in srgb,var(--o) 18%,var(--panel));--tint-b:color-mix(in srgb,var(--b) 9%,var(--panel))}
+.s-o{--tint:var(--tint-o)}.s-b{--tint:var(--tint-b)}
+.sr{position:absolute;width:1px;height:1px;contain:strict;clip-path:inset(50%);white-space:nowrap}
 /* a total that is not told apart by state: only an outline */
 .s-r{--s:transparent;--sl:var(--o)}
 .k-dringend{--s:var(--urgent);--sl:var(--urgent)}.k-luecke{--s:var(--hole);--sl:var(--warn)}.k-ende{--s:var(--end);--sl:var(--accent-ink)}.k-update{--s:var(--o);--sl:var(--o)}
@@ -298,6 +303,65 @@ a.ve:hover{background:var(--soft)}
 .alle{display:none;align-self:flex-start;align-items:center;gap:8px;min-height:48px;color:var(--accent-ink);font-weight:700}
 .alle svg{width:18px;height:18px}
 .quad .ph-block{min-height:0}
+/* ---- Mockups and Roadmap on the page of a project: open and in progress large, finished small ---- */
+.quad :is(.area-mockups,.area-roadmap) .tnum{height:64px}
+.quad :is(.area-mockups,.area-roadmap) .ng{grid-template-columns:minmax(0,1.45fr) minmax(0,1.45fr) minmax(0,.85fr);gap:6px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b){gap:9px;padding-left:16px;background:var(--tint)}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b)::before{width:7px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b) b{font-size:34px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).tri b{font-size:30px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).wide b{font-size:24px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b) .wd{color:var(--ink);font-size:19px;font-weight:700;line-height:20px;letter-spacing:0}
+:root[data-m=dark] .quad :is(.area-mockups,.area-roadmap) .nc.s-b .wd{color:var(--b)}
+.quad :is(.area-mockups,.area-roadmap) .nc.c3 b{min-width:0;font-size:19px}
+/* nothing there: the large place stays, without colour */
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).null{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).null::before{width:1px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).null .wd{color:var(--dim);font-weight:500}
+@container cards (max-width:479px){
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b){gap:6px;padding-left:13px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b) b{font-size:28px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).wide b{font-size:19px}
+.quad :is(.area-mockups,.area-roadmap) .nc.c3{flex-direction:column;align-items:flex-start;justify-content:center;gap:3px}
+}
+@container cards (max-width:339px){
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b){flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b) b{font-size:24px;line-height:24px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b).wide b{font-size:18px}
+.quad :is(.area-mockups,.area-roadmap) .nc:is(.s-o,.s-b) .wd{font-size:17px}
+}
+
+/* the lines of those two tiles */
+.tile4>.tbox{container:list/inline-size}
+.tbox .tlist.big .ti{grid-template-columns:118px minmax(0,1fr);align-items:center;gap:4px 10px;min-height:52px;padding:6px 8px 6px 0}
+.tlist.big .is{justify-self:start;min-height:30px;gap:7px;padding:0 10px;border-radius:4px;background:var(--tint);font-size:17px;font-weight:700;white-space:nowrap}
+:root[data-m=dark] .tlist.big .s-b .is{color:var(--b)}
+.tlist.big .is .chip{width:13px;height:13px;margin:0}
+.tlist.big .tx.num{grid-template-columns:minmax(42px,auto) minmax(0,1fr);align-items:baseline;gap:0 10px}
+.tlist.big .tx.num b{font-size:19px}
+.tlist.big .tx.num span{font-size:20px;font-weight:600;line-height:1.2}
+/* an open mockup waits for the user: a petrol line at the left edge */
+.tlist.big li.waits{background:linear-gradient(var(--accent-ink),var(--accent-ink)) left/4px 100% no-repeat,color-mix(in srgb,var(--accent-ink) 8%,transparent)}
+.tbox .tlist.big li.waits .ti{grid-template-columns:108px minmax(0,1fr);padding-left:10px}
+@container list (max-width:429px){
+.tbox .tlist.big .ti,.tbox .tlist.big li.waits .ti{grid-template-columns:minmax(0,1fr);padding-block:10px}
+.tlist.big .tx.num span{font-size:19px}
+}
+.finh{display:flex;align-items:center;gap:8px;min-height:36px;padding-top:4px;border-bottom:1px solid var(--line);font-size:16px;font-weight:700}
+.finh .chip{width:13px;height:13px;margin:0}
+.tlist.big+.finh{border-top:2px solid var(--line)}
+.tlist.small{display:grid;grid-template-columns:minmax(0,1fr);column-gap:16px;align-content:start}
+.tbox .tlist.small li{min-width:0;border-top:0;border-bottom:1px solid var(--line)}
+.tbox .tlist.small .ti{display:flex;align-items:center;gap:8px;height:100%;min-height:44px;padding:4px 6px 4px 0;font-size:15px}
+.tlist.small .tx.num{flex:1;grid-template-columns:minmax(38px,auto) minmax(0,1fr);gap:0 8px;line-height:19px}
+.tlist.small .tx.num span{color:var(--ink)}
+.tlist.small .ti>small{flex:none;color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
+@container list (min-width:720px){.tlist.small{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container list (min-width:1120px){.tlist.small{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* nothing open or in progress: said calmly and with some room */
+.alldone{display:flex;align-items:center;gap:16px;min-height:96px;padding:14px 4px}
+.alldone svg{flex:none;width:44px;height:44px;color:var(--f)}
+.agh{font-size:24px;font-weight:700;line-height:1.2}.agt{color:var(--dim)}
 /* one column: nothing scrolls inside a tile, lists grow and a long one ends in a link to its page */
 @media(max-width:899px){
 .quad{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}
@@ -305,7 +369,7 @@ a.ve:hover{background:var(--soft)}
 .tile4>.tbox{flex:none}
 .tbox .tscroll{flex:none;overflow:visible}
 .tbox::before,.tbox::after{content:none}
-.tlist li.extra{display:none}
+.tlist li.extra,.tlist.none{display:none}
 .alle{display:flex}
 }
 @media(max-width:479px){
@@ -455,6 +519,52 @@ a.ve:hover{background:var(--soft)}
 .rmore li+li{margin-top:2px}
 .rmore li.m-dot::before{content:'•';position:absolute;left:4px;color:var(--dim)}
 .rmore .mk{position:absolute;left:2px;color:var(--dim);font-weight:700}
+
+/* open and in progress: large heads in the colour of their state and bigger headings */
+.rjump{align-items:stretch}
+.jump:is(.s-o,.s-b){flex:1 1 0;justify-content:flex-start;gap:12px;min-height:68px;padding:0 18px;border:0;border-bottom:4px solid var(--sl);background:var(--tint);font-size:21px;font-weight:700}
+.jump:is(.s-o,.s-b):hover{border-color:var(--ink)}
+.jump:is(.s-o,.s-b) b{font-size:34px}
+.jump:is(.s-o,.s-b) .chip{width:14px;height:14px}
+.jump:is(.s-o,.s-b).null{border-bottom-color:var(--edge);background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--dim);font-weight:500}
+.jump.s-f{align-self:flex-end;font-size:16px}
+.jump:disabled{cursor:default}.jump:disabled:hover{border-color:var(--edge)}
+.rg::before{width:5px}
+.rgh{min-height:64px;padding:0 22px;background:var(--tint);font-size:27px}
+.rgh .chip{width:16px;height:16px;margin:0}
+.rgh b{color:var(--ink)}
+:root[data-m=dark] .rg.s-b .rgh span{color:var(--b)}
+.rph{font-size:17px}
+.rg .rtt{font-size:22px}
+.rg .rnum{font-size:21px}
+.rg .rrow{grid-template-columns:64px minmax(0,96ch) 96px;padding-inline:22px}
+.rg .rmore{margin-left:96px}
+.allcalm{margin-top:var(--gap);padding:12px 22px;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
+/* finished steps: small lines in columns, each unfolds to its whole text */
+.fin{margin-top:20px;scroll-margin-top:12px}
+.sec{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;min-height:44px;font-size:19px;font-weight:700}
+.sec .chip{width:13px;height:13px;margin:0}.sec b{color:var(--dim);font-weight:700}
+.fin .calm{padding-left:0}
+.cols{display:flex;align-items:flex-start;gap:var(--gap)}
+.fcol{flex:1 1 0;min-width:0;overflow:hidden;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
+.fli{min-width:0;scroll-margin-top:12px}.fli+.fli{border-top:1px solid var(--line)}
+.fli.aimed{background:var(--soft);box-shadow:inset 0 0 0 2px var(--accent-ink)}
+.fli:focus-visible{outline-offset:-4px}
+.flh{font-size:inherit;font-weight:400}
+.fl{display:grid;grid-template-columns:44px minmax(0,1fr) auto 18px;align-items:center;gap:0 10px;width:100%;min-height:48px;padding:6px 12px 6px 14px;border:0;background:none;font-size:16px;line-height:20px;text-align:left}
+.fl:hover{background:var(--soft)}
+.fl:focus-visible{outline-offset:-3px}
+.fl .rnum{color:var(--dim)}
+.ft{min-width:0;overflow-wrap:anywhere}
+.fl svg{width:14px;height:14px;color:var(--dim);transition:transform .16s}
+.fl[aria-expanded=true]{background:var(--soft)}.fl[aria-expanded=true] svg{transform:rotate(90deg)}
+.fl[aria-expanded=true] .ft{font-weight:700}
+.fm{display:grid;gap:8px;max-width:90ch;padding:10px 14px 16px 68px;line-height:1.5;overflow-wrap:anywhere}
+.fm p{text-wrap:pretty}
+.fphase{color:var(--accent-ink);font-weight:700}
+.fm ul{display:grid;gap:2px}.fm li{position:relative;padding-left:20px}
+.fm li.m-dot::before{content:'•';position:absolute;left:4px;color:var(--dim)}
+.fm .mk{position:absolute;left:2px;color:var(--dim);font-weight:700}
 
 /* ---- security pages: how much the shown result is worth, then one card per program ---- */
 .sum,.allsum{margin-bottom:var(--gap);border:2px solid transparent;border-radius:8px;background:var(--panel);box-shadow:var(--lift)}
@@ -1254,6 +1364,16 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .rph{padding-inline:14px}
 .calm{padding-left:14px}
 .jump{flex:1 1 auto;justify-content:center;padding:0 10px}.rsum{padding-inline:14px}
+.jump:is(.s-o,.s-b){flex:1 1 40%;gap:8px;padding:0 12px;font-size:19px}
+.jump.s-f{flex:1 1 100%;justify-content:flex-start}
+.rgh{padding:0 14px;font-size:24px}
+.rg .rrow{grid-template-columns:52px minmax(0,1fr);padding-inline:14px}
+.rg .rmore{margin-left:14px}
+.rg .rtt{font-size:20px}
+.fl{grid-template-columns:44px minmax(0,1fr) 18px}
+.fl .rnum{grid-column:1;grid-row:1/3}.fl .ft{grid-column:2;grid-row:1}.fl .rda{grid-column:2;grid-row:2}.fl svg{grid-column:3;grid-row:1/3}
+.fm{padding-left:14px}
+.cols{display:block}.fcol+.fcol{margin-top:var(--gap)}
 }
 /* the check state gets a line of its own below the title; house, title and the way to all findings stay on top */
 @media(max-width:959px){

@@ -180,6 +180,9 @@ grün; eine Null tritt zurück.
 - Ältere Mockup-Seiten nennen nur offen und gesamt.
 - Wartet etwas auf dich, steht „wartet auf dich“ statt der Zahl oder Version.
 - Jeder Bereich führt auf seine Seite, die Roadmap auf `/<projekt>/roadmap/`: erst offen, dann in Arbeit, dann fertig.
+- Bei Mockups und Roadmap steht Offenes und in Arbeit groß, Fertiges darunter in kleinen Zeilen, das Neueste zuerst. Auf der
+  Roadmap-Seite und der Mockup-Seite klappt ein Klick auf eine fertige Zeile ihren Text auf.
+- Die Mockup-Seite zeigt ihre Karten ohne Vorschaubild. Ältere Mockup-Seiten behalten ihr eigenes Aussehen.
 
 ### Ansichten, Filter, Sortieren
 

@@ -97,7 +97,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       road.punkte = [...road.punkte].reverse();
       const { mock, v, page } = await start({ road }, '/sternwarte/');
       const mock_ = tile(page, 'mockups');
-      await mock_.locator('.tlist').waitFor();
+      await mock_.locator('.tlist.small').waitFor();
       assert.deepEqual(await mock_.locator('.tlist .is').allTextContents(), ['offen', ...Array(6).fill('in Arbeit'), ...Array(7).fill('fertig')]);
       assert.deepEqual(await mock_.locator('.tlist a').evaluateAll((els) => els.slice(0, 3).map((e) => e.getAttribute('href'))),
         ['/sternwarte/mockups/#thema-1', '/sternwarte/mockups/#thema-2', '/sternwarte/mockups/#thema-3']);
@@ -107,9 +107,9 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const steps = tile(page, 'roadmap');
       assert.deepEqual(await steps.locator('.tlist .tx b').allTextContents(), ['2.3', '2.2', '2.1', '1.2', '1.1']);
       assert.deepEqual(await steps.locator('.tlist .is').allTextContents(), ['offen', 'offen', 'in Arbeit', 'fertig', 'fertig']);
-      // the same chip with the same weight in every tile, finished entries are calmer
-      const looks = await page.$$eval('.quad .tlist .is', (els) => [...new Set(els.map((e) => getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).fontSize))]);
-      assert.deepEqual(looks, ['600 15px']);
+      // what is open or in progress is said large, the same in both tiles; finished entries are calmer
+      const looks = await page.$$eval('.quad .tlist.big .is', (els) => [...new Set(els.map((e) => getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).fontSize))]);
+      assert.deepEqual(looks, ['700 17px']);
       const ink = (sel) => page.locator(sel).first().evaluate((e) => getComputedStyle(e).color);
       assert.notEqual(await ink('.area-roadmap .tlist li.done .tx'), await ink('.area-roadmap .tlist li:not(.done) .tx'));
       await steps.locator('.tlist a').nth(2).click();
@@ -217,10 +217,10 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.go('/sternwarte/');
       await v.page.waitForFunction(() => /konnten nicht geladen/.test(document.querySelector('.area-mockups')?.textContent || ''));
       await v.page.locator('.area-changelog .tlist').waitFor();
-      await v.page.locator('.area-roadmap .tlist').waitFor();
+      await v.page.locator('.area-roadmap .tlist >> nth=0').waitFor();
       mock.state.failMockups = false;
       await refresh(v.page);
-      await v.page.locator('.area-mockups .tlist').waitFor();
+      await v.page.locator('.area-mockups .tlist >> nth=0').waitFor();
       await v.done();
       await mock.close();
     });
@@ -241,8 +241,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
             if (!rows) assert.equal(await tile(page, kind).locator('.tscroll').count(), 0, label);
           }
           if (n === 0) {
-            assert.equal(await tile(page, 'mockups').locator('.tline').textContent(), 'Nichts ist offen oder in Arbeit.');
-            assert.equal(await tile(page, 'roadmap').locator('.tline').textContent(), 'Nichts ist offen oder in Arbeit.');
+            for (const kind of ['mockups', 'roadmap']) assert.equal(await tile(page, kind).locator('.alldone').textContent(), 'Alles fertigNichts ist offen oder in Arbeit.', kind);
           }
           if (n === 40) {
             const head = () => boxes(page, '.quad .thead, .quad .tnum, .quad .area');

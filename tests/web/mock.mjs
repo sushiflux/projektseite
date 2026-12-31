@@ -237,10 +237,57 @@ addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e
 </script><script src="/_seite/haus.js" defer></script></body></html>`;
 
 /**
+ * A stand-in with the structure of a current Zentrale: tiles with their pictures, grouped by state, one mockup with the
+ * picture in its head, and a question with its variants. ?lage=fertig: nothing is open or in progress.
+ */
+const ZENTRALE_STAGES = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;font:15px/1.5 sans-serif;background:var(--surf);color:var(--tx)}h1,h2,p,ol{margin:0;padding:0}ol{list-style:none}a{color:var(--acc);text-decoration:none}svg{width:20px;height:20px}
+.top{position:fixed;z-index:2;left:0;right:0;top:0;height:var(--top,64px);display:flex;align-items:center;gap:24px;padding:0 48px}.seg{display:flex}.sg{position:relative;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px}
+.mode{width:48px;height:48px}.full{position:fixed;left:0;right:0;top:var(--top,64px);bottom:0;overflow:auto;padding:0 20px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:24px}.tile{min-width:0;min-height:var(--th,0)}
+.tile a{display:flex;flex-direction:column;height:100%;background:var(--surf);color:var(--tx)}.pic{display:block;aspect-ratio:16/9;overflow:hidden}.pic img{display:block;width:100%;height:100%}
+.tc{display:flex;flex-direction:column;flex:1;padding:14px 20px}.tn{display:flex;justify-content:space-between}.tf{display:flex;flex-wrap:wrap;justify-content:space-between;margin-top:auto}.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 14px;border:1px solid var(--line2)}
+.mhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:48px}.mpic{display:block;width:320px}.see{display:flex;align-items:center}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.cell img{display:block;width:100%}
+@media(max-width:700px){.top{flex-wrap:wrap;gap:0 12px;padding:0 20px}}
+</style></head><body><div id="app"></div><script>
+const PIC='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><rect width="160" height="90" fill="#58758a"/></svg>');
+const all=new URLSearchParams(location.search).get('lage')==='fertig';
+const topics=[
+ {topic:'eins',n:6,name:'Die neue Startseite',area:'Aussehen',about:'Worum es bei der Startseite geht.',date:'2026-12-30',stand:'offen'},
+ {topic:'zwei',n:5,name:'Die Einstellungen',area:'Seiten',about:'Zwei Wege zu den Einstellungen.',chosen:'Karten untereinander',date:'2026-12-28',chosenDate:'2026-12-29',stand:'bau'},
+ {topic:'drei',n:4,name:'Der Name',area:'Name',about:'Wie das Programm heißen soll.',chosen:'Der zweite Vorschlag, so wie er ist.',date:'2026-12-20',chosenDate:'2026-12-27',stand:'fertig'},
+ {topic:'vier',n:3,name:'Das Zeichen',area:'Aussehen',about:'Welches Zeichen oben steht.',chosen:'Das schlichte',date:'2026-12-20',stand:'fertig'},
+ {topic:'fuenf',n:2,name:'Eine alte Idee mit einem Titel, der über mehrere Zeilen läuft und trotzdem nicht abgeschnitten wird',area:'Alt',about:'Sie wurde nicht gebaut.',date:'2026-12-10',stand:'fertig',dropped:true},
+ {topic:'sechs',n:1,name:'Die erste Seite',area:'Aussehen',about:'Womit alles anfing.',date:'2026-12-01',stand:'fertig'}];
+if(all)topics.forEach(t=>t.stand='fertig');
+window.ZENTRALE_DATA={config:{name:'Sternwarte'},topics};
+document.documentElement.dataset.m=(/clr-mode=(\\w+)/.exec(document.cookie)||[])[1]||'light';
+const app=document.getElementById('app'),top_=document.createElement('header'),main=document.createElement('main');top_.className='top';main.className='full';app.append(top_,main);
+const WORD={offen:'Offen',bau:'Im Bau',fertig:'Fertig'};
+const tile=t=>'<li class="tile s-'+t.stand+'" data-topic="'+t.topic+'"><a href="#'+t.topic+'"><span class="pic"><img alt="" src="'+PIC+'"></span><span class="tc"><span class="tn"><b>Mockup '+t.n+'</b><span>'+t.area+'</span></span><span class="th">'+t.name+'</span><span class="tx"><b>'+(t.stand==='offen'?'Das entscheidest du':'Gewählt')+'</b><span>'+(t.stand==='offen'?'Welche Startseite soll es sein?':(t.chosen||'Entschieden'))+'</span></span><span class="tf">'+
+ (t.stand==='offen'?'<span class="tw"><span class="st b-offen"><span>Offen</span></span><span class="wq">0 von 1 beantwortet</span></span><span class="btn pri go">Öffnen</span>':'<span class="st b-'+t.stand+'"><span>'+WORD[t.stand]+(t.dropped?', verworfen':'')+'</span></span><span class="td">'+(t.chosenDate||t.date)+'</span>')+'</span></span></a></li>';
+function draw(){
+ const at=location.hash.replace(/^#\\/?/,''),[name,frage]=at.split('&'),t=topics.find(x=>x.topic===name),f=name.startsWith('stand')?/s=(\\w+)/.exec(at)[1]:'';
+ app.className=t?(frage?'p-frage':'p-mockup'):'p-dash';
+ const n=k=>topics.filter(x=>!k||x.stand===k).length;
+ top_.innerHTML=(t?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a></nav>':'<nav class="seg" aria-label="Filter">'+[['','Alle'],['offen','Offen'],['bau','Im Bau'],['fertig','Fertig']].map(([k,w])=>'<a class="sg'+(f===k?' on':'')+(k?' f-'+k:'')+'" href="#'+(k?'/stand&s='+k:'/')+'">'+w+' <b>'+n(k)+'</b></a>').join('')+'</nav>')+'<button class="mode" type="button" aria-label="Darstellung wechseln"></button>';
+ top_.querySelector('.mode').onclick=()=>{const m=document.documentElement.dataset.m==='dark'?'light':'dark';document.documentElement.dataset.m=m;draw();document.querySelector('.mode').focus()};
+ if(t&&frage){main.innerHTML='<div class="grid">'+['A','B'].map(k=>'<a class="cell" href="#'+name+'"><span class="cp"><img alt="Variante '+k+'" src="'+PIC+'"></span><span>Variante '+k+'</span></a>').join('')+'</div>';return;}
+ if(t){main.innerHTML='<div class="db mock"><div class="mhead"><div class="mh"><h1>'+t.name+'</h1><p class="meta"><span class="st"><span>offen</span></span><span>Mockup '+t.n+' · '+t.area+'</span></p><p>'+t.about+'</p></div><a class="mpic" href="#'+name+'&frage=r" aria-label="Ganzes Mockup groß ansehen"><span class="pic"><img alt="" src="'+PIC+'"></span><span class="see">Groß ansehen</span></a></div></div>';return;}
+ const open=topics.filter(x=>x.stand==='offen').length;
+ main.innerHTML='<div class="db">'+(!open&&(!f||f==='offen')?'<p class="calm"><span>Gerade ist nichts offen.</span></p>':'')+Object.keys(WORD).map(k=>{const l=topics.filter(x=>x.stand===k&&(!f||f===k));return l.length?'<section class="grp g-'+k+'" aria-label="'+WORD[k]+'"><div class="lh"><h2>'+WORD[k]+'</h2></div><ol class="tiles">'+l.map(tile).join('')+'</ol></section>':''}).join('')+'</div>';}
+addEventListener('hashchange',draw);draw();
+</script><script src="/_seite/haus.js" defer></script></body></html>`;
+
+/** A stand-in of an older Zentrale: one list of its own, no tiles. */
+const ZENTRALE_OLD = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title></head><body><div id="app"><header class="top"><b>Sternwarte</b><span class="sp"></span></header><main><ol class="list" id="list"><li class="row"><a href="#eins">Mockup 1</a> <h2>Die neue Startseite</h2></li></ol></main></div><script src="/_seite/haus.js" defer></script></body></html>`;
+
+/**
  * Starts the mock. state (all optional, may be changed at any time):
  * projects, versions, open { slug: {kanal, zeilen} }, fail 'folder' | 'http' | null, failChangelog, down, version,
  * security (answer of /_api/sicherheit), secFail (a status, 'text' or 'hang'), checkStatus (of the start of a check),
- * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale), zentraleFrom (a generated one),
+ * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale: true, 'stages' or 'old'),
+ * zentraleFrom (a generated one),
  * konto (null: as on the PC, without any account; else see sampleAccount), herkunft { slug: {quelle, stand, …} },
  * asked (every request below /_api/konto/).
  */
@@ -360,7 +407,10 @@ export async function startMock(initial = {}) {
       const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/haus.js" defer></script></body>') : readFileSync(file);
       return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
     }
-    if (state.zentrale && rest === '/mockups/') return send(res, 200, TYPES['.html'], ZENTRALE, { 'Content-Security-Policy': MOCKUP_CSP });
+    if (state.zentrale && rest === '/mockups/') {
+      const page = { stages: ZENTRALE_STAGES, old: ZENTRALE_OLD }[state.zentrale] || ZENTRALE;
+      return send(res, 200, TYPES['.html'], page, { 'Content-Security-Policy': MOCKUP_CSP });
+    }
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
     // a server collects the projects: it has no list to open, only the versions
     if (rest === '/changelog/' && p && p.liste && !p.herkunft) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Changelog prüfen</title><h1 id="stub">Changelog prüfen</h1>');

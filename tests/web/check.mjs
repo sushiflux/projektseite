@@ -20,6 +20,7 @@ import settingsPage from './einstellungen.check.mjs';
 import backdrop from './grund.check.mjs';
 import logo from './logo.check.mjs';
 import widths from './breite.check.mjs';
+import stages from './staende.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -461,7 +462,8 @@ describe('numbers', { concurrency: 8 }, () => {
     assert.deepEqual(await words('mockups'), ['1 offen', '6 in Arbeit', '7 fertig']);
     assert.deepEqual(await words('changelog'), ['0 offen', '3 fertig']);
     assert.deepEqual(await words('roadmap'), ['1 offen', '0 in Arbeit', '16 fertig']);
-    assert.match(await page.textContent('.area-mockups'), /14 gesamt.*1 Mockup wartet auf dich/s);
+    // the note on what waits stands in the head, beside the total
+    assert.equal(await page.textContent('.area-mockups .thead small'), '1 wartet auf dich · 14 gesamt');
     assert.match(await page.textContent('.area-roadmap'), /17 gesamt/);
     assert.equal(await page.getAttribute('.area-roadmap a.go', 'href'), '/sternwarte/roadmap/');
     assert.doesNotMatch(await page.textContent('main'), /im Bau/);
@@ -480,7 +482,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
   const numbers = (page, key) => page.locator(`#rg-${key} .rnum`).allTextContents();
   const unfolded = (page) => page.$$eval('.rgh', (els) => els.map((e) => e.getAttribute('aria-expanded')));
 
-  test('open first, then in progress, then done; a long done list starts folded and the address keeps the choice', async () => {
+  test('open first, then in progress, then done as small lines; the address keeps what is folded and unfolded', async () => {
     const mock = await startMock();
     const v = await open(mock);
     const { page } = v;
@@ -490,12 +492,15 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     await page.waitForSelector('.rsum');
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/roadmap/');
     assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projuvo');
-    assert.deepEqual(await page.locator('.rgh span').allTextContents(), ['Offen', 'In Arbeit', 'Fertig']);
-    assert.deepEqual(await page.locator('.rgh b').allTextContents(), ['2', '1', '14']);
+    assert.deepEqual(await page.locator('.rgh span, .sec span').allTextContents(), ['Offen', 'In Arbeit', 'Fertig']);
+    assert.deepEqual(await page.locator('.rgh b, .sec b').allTextContents(), ['2', '1', '14']);
     assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Arbeit', '14 fertig']);
-    assert.deepEqual(await unfolded(page), ['true', 'true', 'false']);
+    assert.deepEqual(await unfolded(page), ['true', 'true']);
     assert.deepEqual(await numbers(page, 'offen'), ['2.2', '2.3']);
-    assert.deepEqual(await numbers(page, 'fertig'), []);
+    // every finished step is there as a line, none shows its text
+    assert.equal((await numbers(page, 'fertig')).length, 14);
+    assert.equal(await page.locator('.fl[aria-expanded="false"]').count(), 14);
+    assert.equal(await page.locator('.fm').count(), 0);
     // one below the other, never side by side
     const lefts = await page.$$eval('.rg', (els) => new Set(els.map((e) => e.getBoundingClientRect().left)).size);
     assert.equal(lefts, 1);
@@ -504,25 +509,24 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     assert.deepEqual(await page.locator('#rg-arbeit .rmore > p').allTextContents(), ['<img src=x onerror="document.title=\'broken\'"> bleibt Text.', 'Spalte: ein Wert aus einer Tabelle']);
     assert.deepEqual(await page.locator('#rg-arbeit .rmore li').evaluateAll((els) => els.map((e) => e.className + ' ' + e.lastChild.textContent)),
       ['m-dot Ein erster Teil der Arbeit', 'm-done Ein Teil, der schon steht', 'm-open Ein Teil, der noch fehlt']);
-    assert.equal(await page.locator('.rg img, .rg details').count(), 0);
+    assert.equal(await page.locator('.rg img, .rg details, .fin img, .fin details').count(), 0);
     // a phase stands once above its steps and not where it only repeats the title
     assert.deepEqual(await page.locator('#rg-offen .rph').allTextContents(), ['Phase 2: Ein Abschnitt']);
 
     await page.click('.jump >> nth=2');
-    await page.waitForSelector('#rg-fertig .rl');
-    assert.equal(new URL(page.url()).search, '?auf=offen,arbeit,fertig');
-    assert.equal((await numbers(page, 'fertig')).length, 14);
-    assert.equal(await page.evaluate(() => document.activeElement.closest('.rg')?.id), 'rg-fertig');
-    assert.equal(await page.textContent('#rg-fertig .rl > li >> nth=1 >> .rda'), '02.12.2026');
+    assert.equal(await page.evaluate(() => document.activeElement.closest('section')?.id), 'rg-fertig');
+    // newest first: by the date in the entry, then by number
+    assert.deepEqual((await numbers(page, 'fertig')).slice(0, 3), ['1.14', '1.13', '1.12']);
+    assert.equal(await page.textContent('#rg-fertig .fli >> nth=1 >> .rda'), '13.12.2026');
     await page.click('#rg-offen .rgh');
-    assert.equal(new URL(page.url()).search, '?auf=arbeit,fertig');
+    assert.equal(new URL(page.url()).search, '?auf=arbeit');
     await page.reload();
     await page.waitForSelector('.rsum');
-    assert.deepEqual(await unfolded(page), ['false', 'true', 'true']);
+    assert.deepEqual(await unfolded(page), ['false', 'true']);
     // the keyboard folds too and keeps its place
     await page.focus('#rg-offen .rgh');
     await page.keyboard.press('Enter');
-    assert.deepEqual(await unfolded(page), ['true', 'true', 'true']);
+    assert.deepEqual(await unfolded(page), ['true', 'true']);
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Offen2');
     await page.click('.crumbs a');
     await ready(page);
@@ -535,6 +539,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
 
   test('empty groups, a shortened list, no numbers, no roadmap and a failed answer are said honestly', async () => {
     const short = sampleRoadmap(3);
+    const all = short.punkte;
     short.punkte = short.punkte.filter((x) => x.stand === 'fertig');
     const mock = await startMock({ road: { zahlen: { alle: 3, offen: 0, arbeit: 0, fertig: 3 }, punkte: short.punkte, gekuerzt: true }, failRoad: true });
     const v = await open(mock);
@@ -545,12 +550,19 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     mock.state.failRoad = false;
     await refresh(page);
     await page.waitForSelector('.rsum');
-    // a short done list is open from the start
-    assert.deepEqual(await unfolded(page), ['true', 'true', 'true']);
-    assert.equal(await page.textContent('#rg-offen .calm'), 'Nichts ist offen.');
-    assert.equal(await page.textContent('#rg-arbeit .calm'), 'Gerade ist nichts in Arbeit.');
+    // nothing open and nothing in progress: one calm card instead of two empty ones
+    assert.equal(await page.locator('.rg').count(), 0);
+    assert.equal(await page.textContent('.allcalm'), 'Alles fertigNichts ist offen oder in Arbeit.');
+    assert.equal(await page.locator('.fli').count(), 3);
+    assert.deepEqual(await page.locator('.jump').evaluateAll((els) => els.map((e) => e.disabled)), [true, true, false]);
     assert.match(await page.textContent('.rcut'), /^Gekürzt:/);
     await inspect(page, 'roadmap shortened');
+    // only what is in progress is missing: its head is not there, the open one is; nothing finished is said as such
+    mock.state.road = { zahlen: { alle: 2, offen: 2, arbeit: 0, fertig: 0 }, punkte: all.filter((x) => x.stand === 'offen'), gekuerzt: false };
+    await refresh(page);
+    await page.waitForSelector('#rg-offen');
+    assert.equal(await page.locator('#rg-arbeit, .allcalm').count(), 0);
+    assert.equal(await page.textContent('#rg-fertig .calm'), 'Noch ist nichts fertig.');
     mock.state.road = { zahlen: null, punkte: [], gekuerzt: false };
     await refresh(page);
     await page.waitForFunction(() => /noch nicht zählen/.test(document.querySelector('main').textContent));
@@ -569,8 +581,8 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
         const mock = await startMock();
         const v = await open(mock, { width, height, mode });
         const { page } = v;
-        await v.go('/apfelkiste/roadmap/?auf=offen,arbeit,fertig');
-        await page.waitForSelector('#rg-fertig .rl');
+        await v.go('/apfelkiste/roadmap/?auf=offen,arbeit&zeile=1.1');
+        await page.waitForSelector('#rg-fertig .fm');
         await inspect(page, `roadmap ${width} ${mode}`);
         await shot(page, `${width}-${mode}-roadmap`);
         assert.deepEqual(v.problems, []);
@@ -1074,6 +1086,7 @@ settingsPage.register(tools);
 backdrop.register(tools);
 logo.register(tools);
 widths.register(tools);
+stages.register(tools);
 
 describe('sign', { concurrency: 8 }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];
