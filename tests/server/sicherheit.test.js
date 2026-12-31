@@ -48,13 +48,41 @@ test('Ergebnis: ohne erreichbaren Prüfer „weg“, die Funde bleiben sichtbar;
   await u.ergebnis({ 'ergebnis.json': datei({ Alpha: projekt() }), schluessel: SCHLUESSEL });
   let s = await lies();
   assert.equal(s.pruefer, 'weg');
-  assert.deepEqual(s.projekte.Alpha, { ...projekt({ geprueft: s.projekte.Alpha.geprueft, funde: [{ ...FUND, meldungen: [{ ...MELDUNG, bsi: null }] }] }), alt: false, geheimnisse: null, lizenzen: null }, 'ein Ergebnis von früher bleibt gültig');
+  assert.deepEqual(s.projekte.Alpha, { ...projekt({ geprueft: s.projekte.Alpha.geprueft, zahlen: { dringend: 1, luecke: 0, update: 0, ende: 0, hersteller: 0 }, funde: [{ ...FUND, machbar: true, meldungen: [{ ...MELDUNG, bsi: null }] }] }), alt: false, geheimnisse: null, lizenzen: null }, 'ein Ergebnis von früher bleibt gültig');
   assert.equal(s.kopf['cache-control'], 'no-store');
   assert.ok(!s.roh.includes(SCHLUESSEL) && !s.roh.includes(GEHEIM));
   pruefdienst(false, 202);
   assert.equal((await lies()).pruefer, 'bereit');
   pruefdienst(true, 409);
   assert.equal((await lies()).pruefer, 'laeuft');
+});
+
+test('Machbar oder beim Hersteller: jeder Fall, die Zahlen passen dazu', async () => {
+  const offen = { ...MELDUNG, behoben: null, ausgenutzt: false, stufe: 'hoch' }, zu = { ...offen, behoben: '1.0.1' };
+  const f = (programm, mehr) => ({ ...FUND, gruppe: 'luecke', programm, meldungen: [zu], ...mehr });
+  const faelle = [
+    [f('dringend-offen', { gruppe: 'dringend', ziel: null, meldungen: [{ ...offen, ausgenutzt: true }] }), false],
+    [f('schadpaket', { gruppe: 'dringend', ziel: null, schad: true, meldungen: [offen] }), true],
+    [f('ganz'), true],
+    [f('teilweise', { meldungen: [zu, offen] }), true],
+    [f('ohne-ziel', { ziel: null, meldungen: [offen] }), false],
+    [f('ziel-hilft-nicht', { ziel: '9.9.9', meldungen: [offen] }), false],
+    [f('gemischt', { version: '1.0.0', wo: ['a/package-lock.json'] }), true],
+    [f('gemischt', { version: '2.0.0', ziel: null, wo: ['b/package-lock.json'], meldungen: [offen] }), false],
+    [f('bild-neu', { art: 'image', version: '2-alpine', ziel: '3-alpine', meldungen: [offen] }), true],
+    [f('bild-wartet', { art: 'image', version: 'latest', ziel: null, meldungen: [zu] }), false],
+    [f('ende', { gruppe: 'ende', ziel: null, ende: '2026-04-30', meldungen: [] }), true],
+    [f('neuer', { gruppe: 'update', meldungen: [] }), true],
+  ];
+  // the checker counts without knowing the difference: gemischt once, and one file with a suspected key
+  const roh = { dringend: 2, luecke: 8, ende: 1, update: 1 };
+  const geheimnisse = { stand: 'ok', funde: [{ art: 'GitHub-Token', datei: 'src/config.js', zeile: 12, sicher: false }] };
+  await u.ergebnis({ 'ergebnis.json': datei({ Alpha: projekt({ zahlen: roh, funde: faelle.map(([x]) => x), geheimnisse }),
+    Beta: projekt({ zahlen: { dringend: 0, luecke: 1, ende: 0, update: 0 }, funde: [f('ohne-ziel', { ziel: null, meldungen: [offen] })] }) }) });
+  const { Alpha, Beta } = (await lies()).projekte;
+  assert.deepEqual(Alpha.funde.map((x) => [x.programm, x.machbar]), faelle.map(([x, ja]) => [x.programm, ja]));
+  assert.deepEqual(Alpha.zahlen, { dringend: 2, luecke: 5, ende: 1, update: 1, hersteller: 4 });
+  assert.deepEqual(Beta.zahlen, { dringend: 0, luecke: 0, ende: 0, update: 0, hersteller: 1 });
 });
 
 test('Nach der Abfrage ist dieselbe Verbindung sofort wieder frei', async () => {

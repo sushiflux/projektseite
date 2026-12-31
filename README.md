@@ -174,7 +174,7 @@ grün; eine Null tritt zurück.
 | Mockups | offen, in Arbeit, fertig | „N gesamt“ |
 | Changelog | offen (eine Liste wartet), fertig (Versionen mit Nummer) | die neueste Version |
 | Roadmap | offen, in Arbeit, fertig | „N gesamt“ |
-| Sicherheit | dringend, Lücken, Updates | wann geprüft |
+| Sicherheit | dringend, Lücken, Updates | wann geprüft, oder wie viele Lücken beim Hersteller liegen |
 
 - „–“ steht da, wenn es den Bereich nicht gibt, „keine Zahlen“, wenn sich nichts zählen lässt.
 - Ältere Mockup-Seiten nennen nur offen und gesamt.
@@ -190,7 +190,7 @@ grün; eine Null tritt zurück.
 |---|---|
 | Ansicht | Zeilen (eine Zeile je Projekt, die Bereiche in Spalten), Kacheln (zwei je Reihe, Logo groß), Wichtiges zuerst |
 | Zahlen als | Balken (Standard), Ziffern (jede Zahl als kleine Karte), Ring (Anteil des Fertigen und was offen ist) |
-| Filter | Alle, Wartet auf dich, Mit Lücken, Offenes (offene Roadmap oder offene Mockups) |
+| Filter | Alle, Wartet auf dich, Mit Lücken (die du schließen kannst), Offenes (offene Roadmap oder offene Mockups) |
 | Sortiert | Name, Zuletzt bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
 
 - In den Zeilen sortiert auch ein Klick auf die Spaltenüberschrift.
@@ -244,6 +244,11 @@ liest die Projekte nur, führt nichts aus ihnen aus und aktualisiert nie etwas.
 **Reihenfolge:** Dringend ist ein Schadpaket, eine ausgenutzte Lücke oder „kritisch“ mit einer reparierten Version. Was nur beim Entwickeln
 oder Testen benutzt wird, ist durch „kritisch“ allein nicht dringend. Ein Image zählt als ein Programm und nur mit ernsten Lücken, für die es
 eine Reparatur gibt.
+
+**Wartet auf den Hersteller:** Als Lücke zählt nur, was du schließen kannst. Gibt es noch keine Reparatur, steht der Eintrag grau am Ende der
+Liste und rückt nach oben, sobald es eine gibt. Dringendes bleibt immer oben, auch ohne Reparatur.
+
+**Lücken kopieren, Updates kopieren:** ergibt einen fertigen Auftrag. Füge ihn in eine KI ein, die in dem Projekt geöffnet ist.
 
 **Passwörter und Schlüssel:** Gezeigt werden nur Art, Datei und Zeile. Der Wert selbst steht nie im Ergebnis, im Log oder in einer Datei des
 Prüfers. Verdächtiges in Test- und Beispieldateien und Stellen, die das Projekt selbst ausnimmt, stehen nur als Anzahl in den Hinweisen. Die

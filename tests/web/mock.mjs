@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import machbar from '../../server/njs/machbar.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const web = join(root, 'web');
@@ -107,17 +108,14 @@ export const licence = (programm, extra) => ({ programm, art: 'npm', version: '1
 export const licences = (funde, stand = 'ok', geprueft = 512) => ({ stand, geprueft, funde });
 export const bsi = (extra) => ({ id: 'WID-SEC-2026-1234', titel: 'Beispielbibliothek: Schwachstelle ermöglicht Codeausführung', stufe: 'hoch', ...extra });
 
-/** One project entry; the numbers follow from the findings unless given. */
+/**
+ * One project entry; the numbers follow from the findings unless given. What can be closed and what waits for the vendor is
+ * decided by the server's own code.
+ */
 export function checked(funde = [], extra = {}) {
-  const top = new Map(), order = ['dringend', 'luecke', 'ende', 'update'];
-  for (const f of funde) { const k = f.art + f.programm; if (!top.has(k) || order.indexOf(f.gruppe) < order.indexOf(top.get(k))) top.set(k, f.gruppe); }
-  const zahlen = { dringend: 0, luecke: 0, update: 0, ende: 0 };
-  for (const g of top.values()) zahlen[g]++;
-  // a file with keys counts like one program
-  const files = new Map();
-  for (const k of extra.geheimnisse?.funde || []) files.set(k.datei, files.get(k.datei) || k.sicher);
-  for (const sure of files.values()) zahlen[sure ? 'dringend' : 'luecke']++;
-  return { stand: 'ok', geprueft: ago(0.1), alt: false, fehler: null, luecken_im_blick: [], umfang: { pakete: 64, images: 2 }, zahlen, funde, ...extra };
+  const geheim = extra.geheimnisse?.funde || [];
+  const zahlen = machbar.zahlen(machbar.zaehle(funde, geheim), funde, geheim);
+  return { stand: 'ok', geprueft: ago(0.1), alt: false, fehler: null, luecken_im_blick: [], umfang: { pakete: 64, images: 2 }, zahlen, funde: funde.map((f) => ({ ...f, machbar: machbar.machbar(f) })), ...extra };
 }
 export const securityOf = (projekte, extra = {}) => ({ pruefer: 'bereit', letzte: ago(0.1), naechste: ago(-12), projekte, ...extra });
 

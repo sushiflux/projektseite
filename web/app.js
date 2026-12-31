@@ -740,9 +740,9 @@
   const goLink = (kind, p, spoken) => el('a', { c: 'go', k: 'go', a: { href: hrefOf(p) + kind + '/', 'aria-label': spoken || null } }, [LABEL[kind], icon('go')]);
   const action = (text, pri) => el('span', { c: 'act' + (pri ? ' pri' : ''), k: 'act', t: text, a: { 'aria-hidden': 'true' } });
   /** One of the four tiles. Without "go" there is no page to lead to. */
-  function tile(kind, { go, note, noteClass, act, cls, kids }) {
+  function tile(kind, { go, note, noteClass, noteMore, act, cls, kids }) {
     return el('section', { c: 'area tile4 area-' + kind + (cls || '') + enter(), k: kind }, [
-      el('div', { c: 'thead', k: 'thead' }, [el('h2', { k: 'h' }, [go || LABEL[kind]]), el('small', { c: noteClass || '', k: 'note', t: note || '' }), act || null]),
+      el('div', { c: 'thead', k: 'thead' }, [el('h2', { k: 'h' }, [go || LABEL[kind]]), el('small', { c: noteClass || '', k: 'note' }, [note || '', noteMore || null]), act || null]),
       ...kids]);
   }
   const absent = (kind, text) => tile(kind, { cls: ' absent', kids: [lead('–', NONE[kind]), hint(text)] });
@@ -775,10 +775,14 @@
       return tile('sicherheit', { cls: ' absent', kids: [lead('–', 'Nichts zu prüfen'), hint('In diesem Projekt gibt es keine Paketliste und kein Container-Image.')] });
     }
     const items = s.items.map((x) => line(x.key, '', entryHref(p, 'sicherheit', 'prog-' + encodeURIComponent(x.key)),
-      el('span', { c: 'is g-' + x.group }, [sec.icon(x.group), el('span', { t: x.label })]),
-      el('span', { c: 'tx stack' }, [el('b', { c: 'nam', t: x.name }), ...x.versions, el('span', { c: 'say', t: x.text }), el('span', { c: 'way', t: x.todo })])));
+      el('span', { c: 'is g-' + x.group }, [sec.icon(x.wait ? 'old' : x.group), el('span', { t: x.label })]),
+      el('span', { c: 'tx stack' }, [el('b', { c: 'nam', t: x.name }), ...x.versions, x.text ? el('span', { c: 'say', t: x.text }) : null, x.todo ? el('span', { c: 'way', t: x.todo }) : null])));
+    // the heading belongs to the first entry that waits, so that it is no entry of its own
+    const first = s.items.findIndex((x) => x.wait);
+    if (first >= 0) items[first].prepend(el('div', { c: 'vhead' }, [el('h3', { t: s.waits[0] }), el('p', { t: s.waits[1] })]));
     return tile('sicherheit', {
-      go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '', act: action('Öffnen', !!s.urgent),
+      go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '',
+      noteMore: s.vendor ? el('span', { c: 'vn', t: (s.note.t ? ' · ' : '') + s.vendor }) : null, act: action('Öffnen', !!s.urgent),
       kids: [num.plate('sicherheit', p, sec.row(p)), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
         items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/') : null, sec.copyRow(p)],
     });
@@ -1256,6 +1260,8 @@
     const node = location.hash && doc.getElementById(safeDecode(location.hash.slice(1)));
     // coming back keeps the place where the page was left
     if (!node || typeof (history.state && history.state.y) === 'number') return;
+    // it may be folded away with others of the same file
+    for (let d = node.parentElement.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
     node.scrollIntoView({ block: 'start' });
     node.focus({ preventScroll: true });
   }

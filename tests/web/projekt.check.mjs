@@ -16,7 +16,7 @@ function filled(n) {
   const punkte = Array.from({ length: n }, (x, i) => ({ nummer: '3.' + (i + 1), stand: i % 2 ? 'arbeit' : 'offen', titel: i % 3 ? 'Schritt ' + (i + 1) : i ? LONG : WORD, phase: null, mehr: null, datum: null }));
   const road = { zahlen: { alle: n + 1, offen: Math.ceil(n / 2), arbeit: Math.floor(n / 2), fertig: 1 }, punkte: [...punkte, { nummer: '1.1', stand: 'fertig', titel: 'Erledigt', phase: null, mehr: null, datum: null }], gekuerzt: false };
   const security = sampleSecurity();
-  security.projekte.Zeitwerk = checked(Array.from({ length: n }, (x, i) => finding(i % 2 ? 'luecke' : 'dringend', 'paket-' + String(i + 1).padStart(2, '0') + (i % 3 ? '' : '-mit-einem-sehr-langen-namen-der-umbricht'))));
+  security.projekte.Zeitwerk = checked(Array.from({ length: n }, (x, i) => finding(i % 2 ? 'luecke' : 'dringend', 'paket-' + String(i + 1).padStart(2, '0') + (i % 3 ? '' : '-mit-einem-sehr-langen-namen-der-umbricht'), { wo: ['teil-' + i + '/package-lock.json'] })));
   return { projects, road, security, mocks };
 }
 

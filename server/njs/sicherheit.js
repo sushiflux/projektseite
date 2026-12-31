@@ -1,6 +1,7 @@
 // Result of the checker: read from its volume, every field checked, and only passed on through /_api/sicherheit.
 import fs from 'fs';
 import betrieb from './betrieb.js';
+import machbar from './machbar.js';
 
 const ORDNER = '/ergebnis';
 const MAX_DATEI = 4 * 1024 * 1024; // the container has 64 MB
@@ -75,11 +76,13 @@ function meldung(m) {
 
 function fund(f) {
   objekt(f, 'fund');
-  return {
+  const aus = {
     gruppe: eine(f.gruppe, GRUPPEN, 'gruppe'), programm: text(f.programm, 200, 'programm'), art: eine(f.art, ARTEN, 'art'), version: text(f.version, 200, 'version'), ziel: oderNull(f.ziel, (s) => text(s, 200, 'ziel')),
     schad: janein(f.schad, 'schad'), dev: janein(f.dev, 'dev'), ende: oderNull(f.ende, (s) => { pruefe(typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s), 'ende'); return s; }),
     wo: liste(f.wo, 50, (s) => text(s, 300, 'wo'), 'wo'), meldungen: liste(f.meldungen, 100, meldung, 'meldungen'),
   };
+  aus.machbar = machbar.machbar(aus);
+  return aus;
 }
 
 function projekt(p, jetzt) {
@@ -96,11 +99,11 @@ function projekt(p, jetzt) {
   const saetze = (l, was) => liste(l, 50, (s) => text(s, 400, was), was);
   return {
     stand, geprueft, alt: geprueft !== null && jetzt - Date.parse(geprueft) > ALT, fehler: oderNull(p.fehler, (s) => text(s, 400, 'fehler')),
-    luecken_im_blick: saetze(p.luecken_im_blick, 'luecken'), hinweise: saetze(p.hinweise, 'hinweise'), umfang: { pakete: zahl(u.pakete, 'pakete'), images: zahl(u.images, 'images') }, zahlen, funde, geheimnisse: geheim, lizenzen: lizenzen(p.lizenzen),
+    luecken_im_blick: saetze(p.luecken_im_blick, 'luecken'), hinweise: saetze(p.hinweise, 'hinweise'), umfang: { pakete: zahl(u.pakete, 'pakete'), images: zahl(u.images, 'images') }, zahlen: machbar.zahlen(zahlen, funde, geheim ? geheim.funde : []), funde, geheimnisse: geheim, lizenzen: lizenzen(p.lizenzen),
   };
 }
 
-const leer = (stand, fehler) => ({ stand, geprueft: null, alt: false, fehler, luecken_im_blick: [], hinweise: [], umfang: { pakete: 0, images: 0 }, zahlen: { dringend: 0, luecke: 0, update: 0, ende: 0 }, funde: [], geheimnisse: null, lizenzen: null });
+const leer = (stand, fehler) => ({ stand, geprueft: null, alt: false, fehler, luecken_im_blick: [], hinweise: [], umfang: { pakete: 0, images: 0 }, zahlen: { dringend: 0, luecke: 0, update: 0, ende: 0, hersteller: 0 }, funde: [], geheimnisse: null, lizenzen: null });
 
 function datei(name, max) {
   try {

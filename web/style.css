@@ -30,7 +30,7 @@ radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12)
 /* a total that is not told apart by state: only an outline */
 .s-r{--s:transparent;--sl:var(--o)}
 .k-dringend{--s:var(--urgent);--sl:var(--urgent)}.k-luecke{--s:var(--hole);--sl:var(--warn)}.k-ende{--s:var(--end);--sl:var(--accent-ink)}.k-update{--s:var(--o);--sl:var(--o)}
-.k-good{--s:var(--f);--sl:var(--f)}.k-run{--s:var(--line);--sl:var(--o)}.k-part{--s:var(--soft);--sl:var(--o)}
+.k-good{--s:var(--f);--sl:var(--f)}.k-run{--s:var(--line);--sl:var(--o)}.k-part,.k-wait{--s:var(--soft);--sl:var(--o)}
 
 *,*::before,*::after{box-sizing:border-box}
 html{color-scheme:light;scrollbar-width:none;background:var(--ground);-webkit-text-size-adjust:100%}html[data-m=dark]{color-scheme:dark}html::-webkit-scrollbar{display:none}
@@ -226,6 +226,11 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,.go:hover svg{transf
 .wx svg{width:17px;height:17px;margin-right:3px}.w.fine svg{color:var(--f)}.w.warn{color:var(--warn)}
 .w.k-dringend:not(.null){color:var(--urgent-ink)}.w.k-dringend:not(.null) b{font-weight:700}
 .zt small.warnt{color:var(--warn);font-weight:600}
+/* what waits for the vendor: said by the note; its words in the row are there for screen readers and the boxes on hover.
+   Beside a warning it only shows where it fits on the same line, the second line is cut away */
+.words:has(.k-wait){position:relative}.words .w.k-wait{position:absolute;left:0;top:0;width:1px;height:1px;contain:strict;clip-path:inset(50%)}
+.zt small.vend{height:1lh;overflow:hidden}.zt small.vend span{display:inline-block;white-space:nowrap}
+.vn{color:var(--dim);font-weight:400}
 
 /* ---- page of one project: four equal tiles ---- */
 /* the height of a row follows the window alone, so nothing moves while lists and results arrive, and the four tiles fit a
@@ -270,7 +275,7 @@ a.ti:hover{background:var(--soft)}a.ti:focus-visible,a.ve:focus-visible{outline-
 a.ti:hover .tx .nam,a.ti:hover .tx.num,a.ve:hover .veh b{color:var(--accent-ink)}
 .is{display:flex;align-items:center;gap:6px;min-width:0;color:var(--ink);font-size:15px;font-weight:600;line-height:20px}
 .is svg{flex:none;width:17px;height:17px}
-.is.g-dringend{color:var(--urgent-ink)}.is.g-luecke{color:var(--warn)}.is.g-ende{color:var(--accent-ink)}
+.is.g-dringend{color:var(--urgent-ink)}.is.g-luecke{color:var(--warn)}.is.g-ende{color:var(--accent-ink)}.is.g-wait,.g-wait+.tx .nam{color:var(--dim)}
 .tx{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;line-height:20px;overflow-wrap:anywhere}
 .tx>*{min-width:0}
 .tx b{font-weight:700;font-variant-numeric:tabular-nums}
@@ -282,6 +287,8 @@ a.ti:hover .tx .nam,a.ti:hover .tx.num,a.ve:hover .veh b{color:var(--accent-ink)
 .tx .ver{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px;font-size:15px;font-variant-numeric:tabular-nums}
 .tx .ver svg{width:14px;height:14px;color:var(--dim)}.tx .ver small{color:var(--dim);font-size:15px}
 .tx .say{color:var(--dim);font-size:15px}.tx .way{font-size:15px;font-weight:600}
+/* what waits for the vendor, below everything that can be done */
+.vhead{padding:14px 8px 8px 2px;cursor:default}.vhead h3{font-size:16px;font-weight:700}.vhead p{color:var(--dim);font-size:15px;line-height:20px}
 /* a version of the changelog with its short text */
 .ve{display:grid;gap:4px;min-height:48px;padding:11px 8px 11px 2px;color:inherit;text-decoration:none;align-content:center}
 a.ve:hover{background:var(--soft)}
@@ -458,7 +465,7 @@ a.ve:hover{background:var(--soft)}
 .ct b{min-width:1.4ch;font-size:28px;font-weight:700;line-height:1}
 .ct.t-dringend{color:var(--urgent-ink)}.ct.t-luecke{color:var(--warn)}.ct.t-update,.ct.t-ende{color:var(--accent-ink)}
 .ct.zero{color:var(--dim)}.ct.zero b{font-weight:400}
-.seen{justify-self:end;color:var(--dim);text-align:right}
+.seen{display:grid;justify-self:end;color:var(--dim);text-align:right}
 .sline{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:0 14px;min-height:57px;padding-block:4px;border-top:1px solid var(--line)}
 .sline .si{display:flex;color:var(--dim)}.sline .si .i-good{color:var(--f)}.sline.warn .si{color:var(--warn)}
 .sline .st{min-width:0;overflow-wrap:anywhere}.sline.warn .st{font-weight:700}
@@ -518,6 +525,11 @@ a.ve:hover{background:var(--soft)}
 .xp{display:flex;flex-wrap:wrap;gap:8px;min-width:0}.xp li{display:flex;min-width:0;max-width:100%}
 .also{display:grid;gap:6px}.also>p{color:var(--dim);font-size:15px;font-weight:600}
 .cross+.ups{margin-top:var(--gap)}.cards+.ups{margin-top:var(--gap)}
+
+/* one job: the packages of one file, folded into one wide card */
+.card.job{grid-column:1/-1;grid-row:auto;grid-template-rows:none}.card.job .cards .card{box-shadow:0 0 0 1px var(--line)}.job details[open]{padding-bottom:10px}
+/* what waits for the vendor */
+:is(.cards,.ups,.cross,.sstate)+.vendor,.sstate+:is(.ups,.lic){margin-top:var(--gap)}.vendor .uptop svg{color:var(--dim)}.vendor .xp{padding-bottom:4px}.why{font-size:16px}.vendor summary{font-size:16px}
 
 /* keys in the code: the card of a file, the path as its name and the advice as whole sentences */
 .card.secret h2,.xr.secret h2{font-size:20px}
@@ -814,7 +826,10 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-big .zt small{display:none;grid-area:n;justify-self:end;text-align:right}
 .v-big .zt small.waits,.v-big .zl:has(.shares:empty) .zt small{display:block}
 .v-big .zl:has(small.waits) .words{display:none}
-.v-big .zt small.part{display:block;grid-area:auto;grid-column:1/-1;justify-self:start}
+.v-big .zt small:is(.part,.vend:not(.warnt)){display:block;grid-area:auto;grid-column:1/-1;justify-self:start}
+/* cards and ring leave the end of the first line free; beside the bar the words stand there, so a line below is kept, in every display alike */
+.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small.vend:not(.warnt,.part){grid-area:n;justify-self:end}
+.v-big [data-row=sicherheit]{min-height:62px}
 /* a check that failed or is old says so, unless findings already take the place */
 .v-big .zl:not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .zt small.warnt{display:block}
 .v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .words{display:none}

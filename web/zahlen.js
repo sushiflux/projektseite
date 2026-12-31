@@ -12,7 +12,7 @@ window.ProjektZahlen = function (H) {
   const LABELS = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
 
   // the wording where there is little room
-  const SHORT = { b: 'Arbeit', never: 'nie geprüft', part: 'kein Fund', failed: 'gescheitert', gone: 'kein Prüfer', unread: 'unlesbar', old: 'veraltet' };
+  const SHORT = { b: 'Arbeit', never: 'nie geprüft', part: 'kein Fund', failed: 'gescheitert', gone: 'kein Prüfer', unread: 'unlesbar', old: 'veraltet', wait: 'nichts zu tun' };
   const wording = (word, short) => (short ? [el('span', { c: 'long', t: word }), el('span', { c: 'short', t: short })] : [doc.createTextNode(word)]);
 
   /** What the security row says in words where it has no plain numbers. */
@@ -127,8 +127,10 @@ window.ProjektZahlen = function (H) {
     // a failed or old check is a broken ring, never a full one
     else if (s.stale) { center = sec.icon(s.kind === 'old' ? 'old' : 'warn', 'doubt'); frame = 'broken'; }
     else if (s.kind === 'good') { shares = [['s-f', 1]]; center = sec.icon('good', 'fine'); thin = true; }
+    // only the vendor can do something: calm, but no full green circle
+    else if (s.kind === 'wait') { shares = [['k-wait', 1]]; center = sec.icon('shield'); thin = true; }
     else if (s.kind === 'part' || !top) { center = sec.icon('shield'); frame = 'plain'; }
-    else { shares = GROUPS.map((g) => ['k-' + g, z[g]]); center = sec.icon(top, 'k-' + top); thin = top === 'update'; }
+    else { shares = [...GROUPS.map((g) => ['k-' + g, z[g]]), ['k-wait', z.hersteller]]; center = sec.icon(top, 'k-' + top); thin = top === 'update'; }
     // while a check runs the ring is one quiet grey circle, like the bar
     if (s.run) { shares = [['k-run', 1]]; thin = false; }
     const drawn = ring(shares, center, frame, [thin ? 'thin' : '', s.partial ? 'unsure' : '', s.run ? 'checking' : ''].filter(Boolean).join(' '));
@@ -155,6 +157,8 @@ window.ProjektZahlen = function (H) {
 
   // ---------- "Ring": every number of an area on hover and keyboard focus, laid over the page ----------
   // dismissed: the area whose numbers were closed with Escape; they stay away until pointer or focus leaves it
+  /** A note without the part that the words of its row say already. */
+  const noteText = (note) => [...note.childNodes].filter((n) => !(n.nodeType === 1 && n.getAttribute('aria-hidden'))).map((n) => n.textContent).join('').trim();
   let tip = null, at = null, dismissed = null;
   function hide() {
     if (tip) tip.hidden = true;
@@ -178,7 +182,7 @@ window.ProjektZahlen = function (H) {
       doc.body.append(tip);
     }
     tip.replaceChildren(el('b', { t: LABELS[row.dataset.row] + (name ? ', ' + str(name.getAttribute('title') || name.textContent) : '') }),
-      el('span', { t: words.join(' · ') }), ...(note && note.textContent ? [el('small', { t: note.textContent })] : []));
+      el('span', { t: words.join(' · ') }), ...(note && noteText(note) ? [el('small', { t: noteText(note) })] : []));
     tip.hidden = false;
     at = row;
     place();
@@ -220,5 +224,5 @@ window.ProjektZahlen = function (H) {
   addEventListener('resize', follow);
   doc.addEventListener('pointerleave', () => { dismissed = null; hide(); });
 
-  return { dress, plate, sync };
+  return { dress, plate, sync, noteText };
 };

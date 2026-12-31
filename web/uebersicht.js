@@ -15,7 +15,7 @@ window.ProjektUebersicht = function (H) {
   const LABELS = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
   const STORE = 'projektseite-uebersicht';
   const DAY_MS = 86400000;
-  const NOTHING = { wartet: 'Gerade wartet nichts auf dich.', luecken: 'Kein Projekt hat gerade eine Lücke.', offen: 'Gerade ist nirgends etwas offen.' };
+  const NOTHING = { wartet: 'Gerade wartet nichts auf dich.', luecken: 'Gerade gibt es keine Lücke, die du schließen kannst.', offen: 'Gerade ist nirgends etwas offen.' };
 
   // ---------- the choice: address first, then this history entry, then what the browser remembers ----------
   let chosen = null, frozen = null, menuOpen = false;
@@ -74,7 +74,7 @@ window.ProjektUebersicht = function (H) {
     zuletzt: (p) => { const t = touched(p); return t === null ? null : [t]; },
     mockups: (p) => { const z = H.mockupNumbers(p); return z ? [z.open, z.building || 0] : null; },
     roadmap: (p) => (p.roadmap && p.roadmap.zahlen ? [openSteps(p)] : null),
-    sicherheit: (p) => { const z = figures(p); return z ? [z.dringend, z.luecke] : null; },
+    sicherheit: (p) => { const z = figures(p); return z ? [z.dringend, z.luecke, z.hersteller] : null; },
     updates: (p) => { const z = figures(p); return z ? [z.update] : null; },
   };
   function order(projects, by) {
@@ -181,7 +181,7 @@ window.ProjektUebersicht = function (H) {
     const words = [...node.querySelectorAll('.w, .nothing')].map((w) => w.textContent);
     // the security row has a sentence of its own where its words leave something out
     const own = node.getAttribute('aria-label');
-    const text = own ? own.replace(/^[^:]*: /, '') : [...words, note ? note.textContent : ''].filter(Boolean).join(', ');
+    const text = own ? own.replace(/^[^:]*: /, '') : [...words, note ? num.noteText(note) : ''].filter(Boolean).join(', ');
     node.setAttribute('aria-label', LABELS[node.dataset.row] + ' von ' + p.ordner + ': ' + text);
     if (tip) node.setAttribute('data-tip', text);
     return node;
