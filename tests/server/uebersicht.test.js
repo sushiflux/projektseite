@@ -1,7 +1,7 @@
 // "zuletzt" and "naechstes" of the overview, and that nothing kept in memory ever hides a change.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { GEHEIM, hole, logzeile, starten } from './umgebung.js';
@@ -104,4 +104,26 @@ test('Gemerktes: mehr und Größeres, als hineinpasst, stört nicht', async () =
   for (let i = 0; i < 12; i++) neu('Viel ' + i, { 'CHANGELOG.md': gross, [ROADMAP]: `- [ ] 1.1 Punkt ${i}\n` });
   assert.ok(statSync(ziel('Viel 0', 'CHANGELOG.md')).size > 900_000);
   for (let lauf = 0; lauf < 3; lauf++) { const p = await lies(); for (let i = 0; i < 12; i++) assert.deepEqual([p['Viel ' + i].changelog.neueste.v, p['Viel ' + i].naechstes.titel], ['v2.0', 'Punkt ' + i]); }
+});
+
+test('Fremde Dateien: übergroße Changelogs und eine Datendatei voller Objekte beenden den Webserver nicht', async () => {
+  const fuellen = (s) => s.repeat(Math.floor((1024 * 1024 - 64) / s.length)), log = '# Deutsch\n' + fuellen('## v1.2.3\n- a\n');
+  neu('Riesig', { 'CHANGELOG.md': log, 'CHANGELOG.beta.md': log, 'CHANGELOG.nightly.md': log, 'intern/mockups/index.html': 'x', 'intern/mockups/_zentrale/daten.js': 'window.ZENTRALE_DATA = {"topics":[' + fuellen('{},') + '{}]};' });
+  // several times: the first one works everything out, the later ones may take it from memory
+  for (let lauf = 0; lauf < 3; lauf++) {
+    const p = await lies();
+    assert.deepEqual([p.Riesig.changelog.versionen, p.Riesig.changelog.neueste.v, p.Riesig.mockups.zahlen], [6000, 'v1.2.3', null]);
+    assert.ok(p.Alpha, 'die anderen Projekte bleiben');
+    for (const [adresse, liste, menge] of [['changelog', 'versionen', 6000], ['mockups', 'punkte', 0]]) {
+      const a = await hole(PORT, '/_api/' + adresse + '/riesig');
+      assert.deepEqual([a.status, JSON.parse(a.text)[liste].length], [200, menge], adresse);
+    }
+  }
+  // the most that is still read: just below every limit of the data file
+  schreib('Riesig', 'intern/mockups/_zentrale/daten.js', 'window.ZENTRALE_DATA = {"topics":[' + '{"v":[],"n":1},'.repeat(69000) + '{}]};', 1600000009);
+  assert.equal((await lies()).Riesig.mockups.zahlen.alle, 69001);
+  const gelesen = await Promise.all(Array.from({ length: 4 }, () => hole(PORT, '/_api/mockups/riesig')));
+  for (const a of gelesen) assert.deepEqual([a.status, JSON.parse(a.text).punkte.length], [200, 2000]);
+  const log_ = spawnSync('docker', ['logs', u.name + '-web'], { encoding: 'utf8' });
+  assert.ok(!/signal \d|out of memory/i.test(log_.stdout + log_.stderr), 'kein Arbeiter wurde beendet');
 });

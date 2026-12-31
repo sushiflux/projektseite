@@ -356,3 +356,85 @@ test('Kurzfassung: reiner Text, höchstens 400 Zeichen, und feindliche Dateien d
   a.versionen({ nightly: KOPF + '## v1.0.0\n- a' }, Array.from({ length: 1e5 }, (_, i) => '## v' + i + '\nx\n').join(''));
   assert.ok(Date.now() - beginn < 8000, String(Date.now() - beginn));
 });
+
+// Crafted project files: the container has 64 MB and one worker, so neither memory nor time may grow with what a file holds.
+const MB = 1024 * 1024 - 64;
+const voll = (s, n = MB) => s.repeat(Math.floor(n / s.length));
+const schnell = (was, tun, ms = 1500) => { const beginn = Date.now(), wert = tun(); assert.ok(Date.now() - beginn < ms, was + ': ' + (Date.now() - beginn) + ' ms'); return wert; };
+const KURZ_NOTIZ = /^Gekürzt: /;
+
+test('Fremde Dateien: drei Changelogs voller Versionen, die neuesten bleiben und der Schnitt steht da', () => {
+  const log = '# Deutsch\n## v9.9.9\n- neueste\n' + voll('## v1.2.3\n- a\n');
+  const texte = { release: log, beta: log, nightly: log };
+  const u = schnell('Übersicht', () => a.uebersicht(texte));
+  assert.equal(u.versionen, 3 * 2000);
+  assert.deepEqual([u.neueste.v, u.neueste.zeilen], ['v9.9.9', ['neueste']]);
+  const alle = schnell('Liste', () => a.versionen(texte));
+  assert.equal(alle.filter((v) => v.blocks.some((b) => KURZ_NOTIZ.test(b.s))).length, 3, 'je Datei einmal');
+});
+
+test('Fremde Dateien: eine Version mit endlos vielen Einträgen, Fortsetzungen, Leerzeilen oder Kopfzeichen', () => {
+  const eins = (rest) => schnell('Changelog', () => a.changelog('# Deutsch\n## v1.0\n' + rest));
+  const viele = eins(voll('- a\n'))[0].blocks;
+  assert.equal(viele.length, 20001);
+  assert.ok(viele[20000].t === 'p' && KURZ_NOTIZ.test(viele[20000].s));
+  const fort = eins('- a\n' + voll('x\n'))[0].blocks;
+  assert.deepEqual([fort.length, fort[0].s.slice(0, 5), KURZ_NOTIZ.test(fort[1].s)], [2, 'a x x', true]);
+  assert.equal(eins(voll('\n'))[0].blocks.length, 1);
+  const lang = schnell('Kopfzeile', () => a.changelog('# Deutsch\n## v1' + ' '.repeat(MB) + 'x\n## v' + voll('1.') + '\n## v2 ' + voll(' · ')));
+  assert.ok(lang.length === 3 && lang.every((v) => v.v.length <= 100));
+  assert.ok(!/[\ud800-\udfff]/u.test(a.changelog('# Deutsch\n## v1.' + 'x'.repeat(96) + '😀')[0].v), 'kein halbes Zeichen am Schnitt');
+  assert.deepEqual(schnell('Kurzfassung', () => a.versionen({ nightly: '# Deutsch\n## v1.0\n- a' }, voll('\n') + voll('#\n'))).map((v) => v.kurz), [null]);
+});
+
+test('Fremde Dateien: ein Changelog unter den Grenzen bleibt, wie er ist', () => {
+  const v = a.changelog('\uFEFF# Deutsch\r\n## v1.0\r\n- a\r\n  b\r\nc\r\n\r\n- \r\nd\r\n' + '## v0.9\r\n- x\r\n'.repeat(1999));
+  assert.equal(v.length, 2000);
+  assert.deepEqual(v[0].blocks, [{ t: 'li', s: 'a b c' }, { t: 'li', s: ' d' }]);
+  assert.ok(!v.some((x) => x.blocks.some((b) => KURZ_NOTIZ.test(b.s))));
+});
+
+test('Fremde Dateien: eine Datendatei voller Objekte wird gar nicht erst gelesen', () => {
+  for (const s of ['{},', '[],', '1,']) assert.equal(schnell(s, () => a.themen(daten('{"topics":[' + voll(s) + '{}]}'))), null, s);
+  assert.equal(schnell('Kopf', () => a.themen(voll('//\n') + 'x')), null);
+  // five times what a large real one holds
+  const echt = Array.from({ length: 400 }, (_, i) => ({ n: i, name: 'Thema, mit [Klammer] und {Klammer}', variants: [{ image: 'a.png', label: 'a, b, c' }, {}, {}] }));
+  assert.equal(a.themen(daten(JSON.stringify({ topics: echt }))).length, 400);
+});
+
+test('Fremde Dateien: Kommentare ohne Ende und Folgen geschützter Leerzeichen halten nichts auf', () => {
+  const zeilen = (s) => Array.from({ length: 170 }, (_, i) => '- [ ] 1.' + i + ' ' + s).join('\n');
+  for (const s of [voll('<!--', 6000), 'a' + '\u00a0'.repeat(5900) + 'b', '|a'.repeat(2900)]) schnell('Roadmap', () => a.roadmapListe(zeilen(s)));
+  schnell('Tabelle', () => a.roadmapListe(Array.from({ length: 170 }, (_, i) => '| [ ] 1.' + i + ' ' + '|a'.repeat(2900)).join('\n')));
+  schnell('Themen', () => a.themenListe(Array.from({ length: 166 }, () => ({ about: voll('<!--', 6000) }))));
+});
+
+test('Kommentare: was bisher wegfiel, fällt weg, alles andere bleibt', () => {
+  const text = (about) => a.themenListe([{ about }])[0].text;
+  assert.equal(text('a <!-- weg --> b <!----> c <!--> d --> e'), 'a b c e');
+  assert.equal(text('a <!-- ohne Ende'), 'a <!-- ohne Ende');
+  assert.equal(text('a <!-- über\nzwei --> b <!-- weg --> c'), 'a <!-- über zwei --> b c');
+  assert.equal(text('<!--' + 'x'.repeat(2000) + '--> a'), 'a');
+  assert.equal(text('<!--' + 'x'.repeat(2001) + '--> a').slice(0, 5), '<!--x');
+  // too far for the first, near enough for the second
+  assert.equal(text('a <!--' + 'x'.repeat(1990) + '<!-- y -->'.padStart(30) + 'b').includes(' y '), false);
+  einer('- [ ] 1.1 Name  (2026-12-28)');
+  assert.deepEqual([einer('- [x] 1.1 Name \u00a0(2026-12-28)').titel, einer('- [x] 1.1 Name \u00a0(2026-12-28)').datum], ['Name', '2026-12-28']);
+});
+
+test('Namen aus der Datendatei: ohne Steuer- und Richtungszeichen, das Thema sonst unverändert', () => {
+  const liste = [{ n: 1, topic: 'mein  Ordner 😀\u202e\u0007\ud800', name: 'Gut\u202e \u2066böse\u0000 😀\udc00', group: 'offen', choice: {}, preview: { light: 'p.png' } }];
+  const t = a.themenListe(liste)[0];
+  assert.deepEqual([t.name, t.thema], ['Gut böse 😀', 'mein  Ordner 😀']);
+  assert.deepEqual(a.zahlen(liste).namen, ['Gut böse 😀']);
+  assert.equal(a.bilder(liste)[0].titel, 'Gut böse 😀');
+});
+
+test('Datendatei: unerwartete Werte werfen nicht, und die Bildsuche bleibt begrenzt', () => {
+  const boese = { toString: 1, valueOf: 1 };
+  const liste = [{ n: boese, name: boese, group: 'offen', choice: {} }, { n: boese, variants: Array.from({ length: 2000 }, () => ({ image: 'a.png' })) }, { hero: { image: 'x'.repeat(501) } }];
+  assert.deepEqual(a.zahlen(liste).namen, ['']);
+  assert.equal(a.themenListe(liste).length, 3);
+  const funde = a.bilder(liste);
+  assert.ok(funde.length === 500 && funde.every((b) => b.hell === 'a.png'));
+});

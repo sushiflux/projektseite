@@ -3,38 +3,67 @@
 const STAENDE = ['offen', 'bau', 'fertig'];
 const KANAELE = ['release', 'beta', 'nightly'];
 
-/** German part of a changelog as versions with blocks: h (area), sub (group), li (entry), p (text). */
+// Project files are foreign input and the container has 64 MB. Each limit lies far above any real file (the largest seen: a
+// few dozen versions, a few hundred entries, about 2000 lines, 80 topics); what lies beyond would only end the worker.
+const VERSIONEN = 2000, BLOECKE = 20000, ZEILEN = 100000, KOPFZEILE = 300, VERSIONSNAME = 100;
+const DATEN_KOPF = 20000, KLAMMERN = 70000, KOMMAS = 200000, BILDER = 500, BILDPFAD = 500, NAME = 200, SPALTEN = 50;
+// said where the older entries are missing, so that a cut list never passes for the whole one
+const GEKUERZT = 'Gekürzt: Ältere Einträge dieses Changelogs stehen nur in der Datei.';
+
+/** German part of a changelog as versions with blocks: h (area), sub (group), li (entry), p (text). The newest stand on top. */
 function changelog(text) {
-  const zeilen = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
-  const start = zeilen.findIndex((z) => /^#{1,2} Deutsch\s*$/.test(z));
-  if (start < 0) return [];
+  const inhalt = String(text);
   const versionen = [];
-  let version = null, offen = null;
-  for (const zeile of zeilen.slice(start + 1)) {
+  let version = null, offen = null, weiter = [], deutsch = false, zeilen = 0, bloecke = 0, gekuerzt = false;
+  // the continuation lines are joined once at the end: adding them one by one copies the entry again for every line
+  const schliessen = () => {
+    if (offen && weiter.length > 1) offen.s = weiter.join(' ');
+    offen = null;
+  };
+  const neu = (block) => {
+    schliessen();
+    if (++bloecke > BLOECKE) { gekuerzt = true; return null; }
+    version.blocks.push(block);
+    return block;
+  };
+  // one line at a time, see roadmapLesen(); a split would build an array of the whole file before any limit applies
+  for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von <= inhalt.length && !gekuerzt; von = bis + 1) {
+    bis = inhalt.indexOf('\n', von);
+    if (bis < 0) bis = inhalt.length;
+    if (++zeilen > ZEILEN) { gekuerzt = true; break; }
+    const zeile = inhalt.slice(von, bis < inhalt.length && inhalt.charCodeAt(bis - 1) === 13 ? bis - 1 : bis);
+    if (!deutsch) { deutsch = /^#{1,2} Deutsch\s*$/.test(zeile); continue; }
     let m;
     if ((m = /^## (v\S.*)$/.exec(zeile))) {
-      const teile = m[1].split(' · ').map((s) => s.trim());
+      schliessen();
+      if (versionen.length >= VERSIONEN) { gekuerzt = true; break; }
+      // cut first: the pattern for (α) takes minutes on a heading with a long run of spaces
+      const teile = m[1].slice(0, KOPFZEILE).split(' · ').map((s) => s.trim());
       const datum = teile.slice(1).find((s) => /^\d{4}-\d{2}-\d{2}$/.test(s)) || '';
-      version = { v: teile[0].replace(/\s*\((α|β)\)$/, ''), datum, ziel: teile.slice(1).filter((s) => s !== datum).join(' · '), blocks: [] };
+      // no half of a character pair at the cut: the page could not put it into an address
+      const v = teile[0].replace(/\s*\((α|β)\)$/, '').slice(0, VERSIONSNAME).replace(/[\ud800-\udbff]$/, '');
+      version = { v, datum, ziel: teile.slice(1).filter((s) => s !== datum).join(' · '), blocks: [] };
       versionen.push(version);
-      offen = null;
       continue;
     }
     if (!version) continue;
     const kurz = zeile.trim();
-    if (!kurz || /^---+$/.test(kurz) || /^<a /.test(zeile)) { offen = null; continue; }
-    if ((m = /^### (.*)$/.exec(zeile))) { version.blocks.push({ t: 'h', s: m[1].trim() }); offen = null; continue; }
-    if ((m = /^#{4,} (.*)$/.exec(zeile)) || (m = /^\*\*([^*]+)\*\*\s*$/.exec(zeile))) { version.blocks.push({ t: 'sub', s: m[1].trim() }); offen = null; continue; }
+    if (!kurz || /^---+$/.test(kurz) || /^<a /.test(zeile)) { schliessen(); continue; }
+    if ((m = /^### (.*)$/.exec(zeile))) { neu({ t: 'h', s: m[1].trim() }); continue; }
+    if ((m = /^#{4,} (.*)$/.exec(zeile)) || (m = /^\*\*([^*]+)\*\*\s*$/.exec(zeile))) { neu({ t: 'sub', s: m[1].trim() }); continue; }
     if ((m = /^(\s*)[-*] (.*)$/.exec(zeile))) {
-      offen = { t: 'li', s: m[2].trim() };
-      if (m[1].length >= 2) offen.tief = 1;
-      version.blocks.push(offen);
+      const li = { t: 'li', s: m[2].trim() };
+      if (m[1].length >= 2) li.tief = 1;
+      offen = neu(li);
+      weiter = [li.s];
       continue;
     }
-    if (offen) { offen.s += ' ' + kurz; continue; }
-    offen = { t: 'p', s: kurz };
-    version.blocks.push(offen);
+    if (offen) { weiter.push(kurz); continue; }
+    offen = neu({ t: 'p', s: kurz });
+    weiter = [kurz];
   }
+  schliessen();
+  if (gekuerzt && version) version.blocks.push({ t: 'p', s: GEKUERZT });
   return versionen;
 }
 
@@ -70,7 +99,7 @@ const dreiTeile = (nummer) => nummer.split('.').slice(0, 3).join('.');
  */
 function kurzLesen(text) {
   const genau = Object.create(null), drei = Object.create(null), inhalt = String(text);
-  let naechste = null, version = null, teile = [], laenge = 0, anzahl = 0;
+  let naechste = null, version = null, teile = [], laenge = 0, anzahl = 0, zeilen = 0;
   const ablegen = () => {
     const s = version === null ? '' : kuerzen(reinerText(teile.join(' ')), KURZ);
     if (!s) return;
@@ -80,7 +109,8 @@ function kurzLesen(text) {
     if (!(d in drei)) drei[d] = s;
   };
   // one line at a time, see roadmapLesen()
-  for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von < inhalt.length && anzahl <= KURZ_VERSIONEN; von = bis + 1) {
+  for (let von = inhalt.charCodeAt(0) === 0xfeff ? 1 : 0, bis; von < inhalt.length && anzahl <= KURZ_VERSIONEN && zeilen < ZEILEN; von = bis + 1) {
+    zeilen++;
     bis = inhalt.indexOf('\n', von);
     if (bis < 0) bis = inhalt.length;
     const zeile = inhalt.slice(von, Math.min(bis, von + KURZ_ROH)).trim();
@@ -137,11 +167,20 @@ function uebersicht(texte, kurz) {
   };
 }
 
+/** True when the sign `zeichen` stands in the text more often than `hoechstens`; counts in strings too and stays linear. */
+function mehrAls(text, zeichen, hoechstens) {
+  let n = 0;
+  for (let i = text.indexOf(zeichen); i >= 0; i = text.indexOf(zeichen, i + 1)) if (++n > hoechstens) return true;
+  return false;
+}
+
 /** Topics of a data file of the Mockup-Zentrale, or null. The file is parsed as JSON and never run. */
 function themen(text) {
   // only the beginning is matched: a pattern across the whole file takes minutes on a file with a long run of spaces
-  const m = /^\uFEFF?(?:\s*\/\/[^\n]*\n)*\s*window\.ZENTRALE_DATA\s*=\s*(?=\{)/.exec(text);
+  const m = /^\uFEFF?(?:\s*\/\/[^\n]*\n)*\s*window\.ZENTRALE_DATA\s*=\s*(?=\{)/.exec(text.slice(0, DATEN_KOPF));
   if (!m) return null;
+  // before parsing: 1 MB of "{}," becomes more objects than the container can hold
+  if (mehrAls(text, '{', KLAMMERN) || mehrAls(text, '[', KLAMMERN) || mehrAls(text, ',', KOMMAS)) return null;
   try {
     const liste = JSON.parse(text.slice(m[0].length).trimEnd().replace(/;$/, '')).topics;
     return Array.isArray(liste) ? liste.filter((t) => t && typeof t === 'object') : null;
@@ -149,6 +188,14 @@ function themen(text) {
     return null;
   }
 }
+
+// control characters, those that turn the reading direction, and halves of a character pair (only those, because of "u"):
+// a file must not disguise a name, and the page cannot put half a character into an address
+const UNSICHTBAR = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2066-\u2069\ud800-\udfff]/gu;
+const sichtbar = (s) => s.replace(UNSICHTBAR, ' ').replace(/ {2,}/g, ' ').trim();
+const wort = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+// Number() of an object with its own "toString" throws
+const nummerVon = (t) => (typeof t.n === 'number' || typeof t.n === 'string' ? Number(t.n) || null : null);
 
 /** Open as the Zentrale counts it: what waits for an answer. */
 const wartetAuf = (t) => t.group === 'offen' && !!t.choice;
@@ -165,18 +212,20 @@ function zahlen(liste) {
     offen: wartet.length,
     bau: kennt ? liste.length - wartet.length - fertig : null,
     fertig,
-    namen: wartet.map((t) => String(t.name || '')),
+    namen: wartet.map((t) => sichtbar(wort(t.name, NAME))),
   };
 }
 
 /** Possible pictures, the newest topic first: { hell, dunkel, titel } with paths relative to the mockup folder. */
 function bilder(liste) {
   const tag = (t) => (typeof t.date === 'string' && t.date !== '9999' ? t.date : '');
-  const text = (s) => typeof s === 'string' && s !== '';
+  const text = (s) => typeof s === 'string' && s !== '' && s.length <= BILDPFAD;
   const funde = [];
-  const sortiert = liste.slice().sort((a, b) => (tag(a) < tag(b) ? 1 : tag(a) > tag(b) ? -1 : (Number(b.n) || 0) - (Number(a.n) || 0)));
+  const sortiert = liste.slice().sort((a, b) => (tag(a) < tag(b) ? 1 : tag(a) > tag(b) ? -1 : (nummerVon(b) || 0) - (nummerVon(a) || 0)));
   for (const t of sortiert) {
-    const titel = String(t.name || '');
+    // every candidate costs a look at the file system on each request
+    if (funde.length >= BILDER) break;
+    const titel = sichtbar(wort(t.name, NAME));
     if (t.preview && text(t.preview.light)) funde.push({ hell: t.preview.light, dunkel: text(t.preview.dark) ? t.preview.dark : t.preview.light, titel });
     for (const o of [t.hero].concat(Array.isArray(t.variants) ? t.variants : [])) {
       if (!o || !text(o.image)) continue;
@@ -186,7 +235,7 @@ function bilder(liste) {
       if (text(t.topic)) funde.push({ hell: t.topic + '/' + o.image, dunkel: t.topic + '/' + dunkel, titel });
     }
   }
-  return funde;
+  return funde.slice(0, BILDER);
 }
 
 // Box, optional bold, then a number with a dot: this is what makes a line a sub-phase. The number must end there, so that
@@ -205,20 +254,44 @@ function tag(m) {
   return Number(mo) >= 1 && Number(mo) <= 12 && Number(t) >= 1 && Number(t) <= 31 ? j + '-' + mo + '-' + t : null;
 }
 
+/**
+ * Without HTML comments of one line and at most 2000 characters inside. Not as a pattern: that reads up to 2000 characters
+ * again at every "<!--" that never ends.
+ */
+function ohneKommentare(t) {
+  const stuecke = [];
+  let ab = 0, ende = -1;
+  for (let von = t.indexOf('<!--'); von >= 0;) {
+    if (ende < von + 4) ende = t.indexOf('-->', von + 4);
+    if (ende < 0) break;
+    // too far away: no "<!--" before this place can reach that end either
+    if (ende - von - 4 > 2000) { von = t.indexOf('<!--', ende - 2004); continue; }
+    const umbruch = /[\n\r\u2028\u2029]/.exec(t.slice(von + 4, ende));
+    if (umbruch) { von = t.indexOf('<!--', von + 4 + umbruch.index); continue; }
+    stuecke.push(t.slice(ab, von));
+    ab = ende + 3;
+    von = t.indexOf('<!--', ab);
+  }
+  if (!ab) return t;
+  stuecke.push(t.slice(ab));
+  return stuecke.join('');
+}
+
 /** Markdown of one line as plain text. What stands in `code` stays as it is; what is struck through is gone. */
 function reinerText(roh) {
   const teile = roh.slice(0, ZEILE).split('`');
   let aus = '';
   teile.forEach((t, i) => {
+    if (!t) return;
     if (i % 2 && i < teile.length - 1) { aus += t; return; }
-    aus += t.replace(/<!--.{0,2000}?-->/g, '').replace(/<br ?\/?>/gi, ' ').replace(/~~[^~]{0,2000}~~/g, '')
+    aus += ohneKommentare(t).replace(/<br ?\/?>/gi, ' ').replace(/~~[^~]{0,2000}~~/g, '')
       .replace(/!?\[([^[\]]{0,500})\]\([^()\s]{0,1000}\)/g, '$1').replace(/\*{1,3}/g, '').replace(/(^|[\s(„"])_{1,2}(?=\S)|(\S)_{1,2}(?=[\s).,:;!?“"]|$)/g, '$1$2').replace(/\\([|*_`[\]#~])/g, '$1');
   });
-  return aus.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/ {2,}/g, ' ').trim();
+  return sichtbar(aus);
 }
 
 /** Cells of a table row, without the empty ones at both ends. */
-const zellen = (zeile) => zeile.slice(0, ZEILE).trim().replace(/^\|/, '').replace(/\\\|/g, '\u0001').replace(/\|$/, '').split('|').map((z) => z.replace(/\u0001/g, '|').trim());
+const zellen = (zeile) => zeile.slice(0, ZEILE).trim().replace(/^\|/, '').replace(/\\\|/g, '\u0001').replace(/\|$/, '').split('|', SPALTEN).map((z) => z.replace(/\u0001/g, '|').trim());
 
 const ZEICHENENDE = /^[\s.:)–—-]+/;
 /** Where the first sentence ends: not after "z. B.", "ca." or a number, and only before a new beginning. */
@@ -251,8 +324,9 @@ function titelUnd(roh, fertig) {
   if (fett) { titel = reinerText(fett[1]); rest = reinerText(t.slice(fett[0].length)); }
   else { const ganz = reinerText(t), e = satzende(ganz); titel = ganz.slice(0, e); rest = ganz.slice(e); }
   // the date of completion is shown on its own
-  const am = /\s*\((\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4})\)\.?$/.exec(titel);
-  if (am) { titel = titel.slice(0, am.index); if (!datum) datum = tag(DATUM.exec(am[1])); }
+  // the spaces before it are cut afterwards: a "\s*" in front is quadratic on a run of no-break spaces
+  const am = /\((\d{4}-\d\d-\d\d|\d\d?\.\d\d?\.\d{4})\)\.?$/.exec(titel);
+  if (am) { titel = titel.slice(0, am.index).trimEnd(); if (!datum) datum = tag(DATUM.exec(am[1])); }
   if (titel.length > TITEL) {
     const zeichen = titel.search(/[:;] /), doppelpunkt = zeichen >= 15 && zeichen < TITEL ? zeichen : -1, wort = titel.lastIndexOf(' ', TITEL - 1), ab = doppelpunkt > 0 ? doppelpunkt : wort > 40 ? wort : TITEL - 1;
     rest = titel.slice(ab) + rest;
@@ -285,7 +359,7 @@ const THEMEN = 2000, ERKLAERUNG = 600, REIHE = { offen: 0, bau: 1, fertig: 2 };
  * knows no "stand", everything that is not open counts as done.
  */
 function themenListe(liste) {
-  const kennt = kenntStand(liste), wort = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+  const kennt = kenntStand(liste);
   const erklaerung = (t) => {
     for (const s of [t.about, t.note]) {
       const r = typeof s === 'string' ? reinerText(s) : '';
@@ -295,13 +369,14 @@ function themenListe(liste) {
   };
   return liste.map((t) => ({
     t,
-    nr: typeof t.n === 'number' || typeof t.n === 'string' ? Number(t.n) || null : null,
+    nr: nummerVon(t),
     stand: wartetAuf(t) ? 'offen' : kennt && t.stand !== 'fertig' ? 'bau' : 'fertig',
     // "9999" stands for no date
     datum: typeof t.date === 'string' && t.date.length === 10 ? tag(DATUM.exec(t.date)) : null,
   })).sort((a, b) => REIHE[a.stand] - REIHE[b.stand] || ((a.datum || '') < (b.datum || '') ? 1 : (a.datum || '') > (b.datum || '') ? -1 : (b.nr || 0) - (a.nr || 0)))
     .slice(0, THEMEN)
-    .map((x) => ({ nr: x.nr, thema: wort(x.t.topic, 200), name: wort(x.t.name, 200), stand: x.stand, datum: x.datum, text: erklaerung(x.t) }));
+    // "thema" is the address of the topic: taken out without a replacement, so that every real folder name stays as it is
+    .map((x) => ({ nr: x.nr, thema: wort(x.t.topic, NAME).replace(UNSICHTBAR, ''), name: sichtbar(wort(x.t.name, NAME)), stand: x.stand, datum: x.datum, text: erklaerung(x.t) }));
 }
 
 /** A line of the text below a sub-phase as plain text: without quote signs, callout markers and list signs; '' for nothing. */

@@ -160,6 +160,57 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
+    for (const [width, height] of [[360, 740], [900, 700], [1440, 900], [2560, 1300]]) {
+      test(`${width} px: the copy buttons stay under the scrolling list, and only they are clickable there`, async () => {
+        const state = filled(40);
+        state.security.projekte.Zeitwerk = checked([...state.security.projekte.Zeitwerk.funde, ...Array.from({ length: 9 }, (x, i) => finding('update', 'neu-' + i))]);
+        const { mock, v, page } = await start(state, '/zeitwerk/', { width, height });
+        const card = tile(page, 'sicherheit');
+        const buttons = card.locator('.copyrow .btn');
+        assert.deepEqual(await buttons.allInnerTexts().then((x) => x.map((s) => s.trim())), ['Lücken kopieren', 'Updates kopieren']);
+        const [frame, list, first, second] = await Promise.all([card, card.locator('.tbox'), buttons.nth(0), buttons.nth(1)].map((l) => l.boundingBox()));
+        assert.ok(first.y >= list.y + list.height - 1 && (width < 420 ? second.y >= first.y + first.height && first.x === second.x : first.y === second.y && first.x + first.width <= second.x), 'the buttons are not below the list, side by side or on a phone one below the other');
+        assert.ok(second.x + second.width <= frame.x + frame.width && first.x >= frame.x && second.y + second.height <= frame.y + frame.height, 'the buttons stick out');
+        for (const i of [0, 1]) {
+          assert.ok(await buttons.nth(i).evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'the link of the tile lies over a button');
+          assert.ok(await buttons.nth(i).evaluate((e) => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll('.l1, .l2')].every((s) => s.getBoundingClientRect().width <= e.clientWidth - 12)), 'a label is squeezed');
+        }
+        if (width >= 900) {
+          const still = () => boxes(page, '.quad .thead, .quad .tnum, .quad .area, .quad .copyrow .btn');
+          const calm = await still();
+          await card.locator('.tscroll').evaluate((e) => { e.scrollTop = e.scrollHeight; });
+          assert.deepEqual(await still(), calm, 'scrolling the list moved the buttons');
+        }
+        await inspect(page, 'copy buttons ' + width); await shot(page, `copy-${width}`);
+        await finish(mock, v);
+      });
+    }
+
+    test('a changelog entry of a megabyte of brackets does not stop the page', async () => {
+      const long = '['.repeat(1024 * 1024);
+      const versions = [
+        { v: 'v2026.12.3.0.1', kanal: 'nightly', datum: '', blocks: [{ t: 'li', s: '✨ **Neu:** ' + long }] },
+        { v: 'v2026.12.2.0.1', kanal: 'nightly', datum: '', blocks: [{ t: 'p', s: '[a]('.repeat(256 * 1024) }] },
+        { v: 'v2026.12.1.0.1', kanal: 'nightly', datum: '', blocks: [{ t: 'li', s: '**Neu:**' + ' '.repeat(1024 * 1024) + '\n.' }, { t: 'li', s: 'a. '.repeat(300000) }] },
+        { v: 'v2026.12.0.0.1', kanal: 'nightly', datum: '', blocks: [{ t: 'li', s: 'Ein [Link](https://example.org), `Code` und **fett** wie immer.' }] },
+      ];
+      const mock = await startMock({ versions });
+      const v = await open(mock);
+      let started = Date.now();
+      await v.go('/sternwarte/');
+      await v.page.locator('.area-changelog .tlist').waitFor({ timeout: 20000 });
+      assert.ok(Date.now() - started < 5000, 'the tile took ' + (Date.now() - started) + ' ms');
+      const short = await v.page.locator('.area-changelog .vek').allTextContents();
+      assert.ok(short.every((text) => text.length < 2100), 'a summary is not shortened');
+      assert.equal(short[3], 'Ein Link, Code und fett wie immer.');
+      started = Date.now();
+      await v.go('/sternwarte/changelog/?v=alle%3Av2026.12.3.0.1');
+      await v.page.waitForSelector('.rtext h2');
+      assert.ok(Date.now() - started < 5000, 'the full text took ' + (Date.now() - started) + ' ms');
+      assert.ok((await v.page.textContent('.rtext')).includes(long), 'the entry is not shown in full');
+      await finish(mock, v);
+    });
+
     test('a list that cannot be loaded is said in its tile, the others stay', async () => {
       const mock = await startMock({ failMockups: true });
       const v = await open(mock);

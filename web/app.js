@@ -205,7 +205,7 @@
 
   // ---------- view state that is not part of the address ----------
   // waitRows and twoMockups: how much room the head and the tiles keep, fixed once so that later news move nothing
-  const ui = { popOpen: false, open: {}, shown: null, staleClosed: false, entered: false, waitRows: null, twoMockups: false, twoSecurity: false, missRows: 0, missOpen: false };
+  const ui = { popOpen: false, open: {}, shown: null, staleClosed: false, entered: false, waitRows: null, twoMockups: false, twoSecurity: false, missRows: 0, missOpen: false, copied: '' };
 
   // ---------- project facts ----------
   const CHANNEL = { release: 'Release', beta: 'Beta β', nightly: 'Nightly α' };
@@ -433,13 +433,21 @@
     ...themed(parts.map((x) => !x.word), (yes, cls, theme) => el('span', { c: 'nm' + cls, k: 'nm' + theme, t: text })),
   ];
 
-  /** Bold, code and link marks of a changelog line, built from text nodes only. */
+  /**
+   * Bold, code and link marks of a changelog line, built from text nodes only. A changelog is foreign text: the lengths
+   * in the patterns are bounded, and of an endless line only the start is read for marks, the rest stays as it is.
+   */
+  const MARKED_MAX = 10000;
+  const INLINE = /(\*\*[^*]{1,2000}\*\*|`[^`]{1,2000}`|\[[^\]]{1,500}\]\([^)]{0,2000}\))/;
   function rich(text) {
-    return str(text).split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]*\))/).filter(Boolean).map((part) => {
+    const all = str(text);
+    const parts = all.slice(0, MARKED_MAX).split(INLINE);
+    if (all.length > MARKED_MAX) parts.push(all.slice(MARKED_MAX));
+    return parts.filter(Boolean).map((part) => {
       let m;
-      if ((m = /^\*\*([^*]+)\*\*$/.exec(part))) return el('b', { t: m[1] });
-      if ((m = /^`([^`]+)`$/.exec(part))) return el('code', { t: m[1] });
-      if ((m = /^\[([^\]]+)\]\([^)]*\)$/.exec(part))) return doc.createTextNode(m[1]);
+      if ((m = /^\*\*([^*]{1,2000})\*\*$/.exec(part))) return el('b', { t: m[1] });
+      if ((m = /^`([^`]{1,2000})`$/.exec(part))) return el('code', { t: m[1] });
+      if ((m = /^\[([^\]]{1,500})\]\([^)]{0,2000}\)$/.exec(part))) return doc.createTextNode(m[1]);
       return doc.createTextNode(part);
     });
   }
@@ -772,7 +780,7 @@
     return tile('sicherheit', {
       go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '', act: action('Öffnen', !!s.urgent),
       kids: [num.plate('sicherheit', p, sec.row(p)), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
-        items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/') : null],
+        items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/') : null, sec.copyRow(p)],
     });
   }
 
@@ -810,7 +818,7 @@
   const KINDS = [['neu', 'neu'], ['geaendert', 'geändert'], ['behoben', 'behoben'], ['entfernt', 'entfernt']];
   const KIND_WORDS = { neu: 'neu', new: 'neu', added: 'neu', geändert: 'geaendert', verbessert: 'geaendert', changed: 'geaendert', improved: 'geaendert',
     behoben: 'behoben', korrigiert: 'behoben', fixed: 'behoben', entfernt: 'entfernt', removed: 'entfernt' };
-  const LEAD_WORD = /^\P{L}*\*\*([^*:]{1,24})(?::\*\*|\*\*:)\s*(.*)$/u;
+  const LEAD_WORD = /^\P{L}{0,40}\*\*([^*:]{1,24})(?::\*\*|\*\*:)\s{0,20}(.*)$/u;
   /** The first sentence; abbreviations like "z. B." and numbers do not end it. */
   function firstSentence(text) {
     const s = str(text).trim();
@@ -818,11 +826,17 @@
     let m;
     while ((m = end.exec(s))) {
       // an abbreviation, or an ordinal number as in "am 3. Mai"
-      if (/(?:(?:^|[\s(])\p{L}|\bca|\bNr|\busw|\bbzw|\bvgl|\bevtl|\bggf|\binkl|\b(?:am|ab|bis|seit|vom|zum|zur|im|der|die|das|den|dem) \d{1,2})$/iu.test(s.slice(0, m.index))) continue;
+      if (/(?:(?:^|[\s(])\p{L}|\bca|\bNr|\busw|\bbzw|\bvgl|\bevtl|\bggf|\binkl|\b(?:am|ab|bis|seit|vom|zum|zur|im|der|die|das|den|dem) \d{1,2})$/iu.test(s.slice(Math.max(0, m.index - 16), m.index))) continue;
       return s.slice(0, m.index + m[0].length);
     }
     return s;
   }
+  /** A summary needs the start of an entry only; what is longer than this is no sentence to quote. */
+  const QUOTED_MAX = 2000;
+  const quoted = (text) => {
+    const t = str(text);
+    return plain(calm(t.length > QUOTED_MAX ? t.slice(0, QUOTED_MAX) + '…' : t));
+  };
   /** The short text of a version: the one written for this page, else counted and quoted from its entries. */
   function summaryOf(v) {
     if (str(v.kurz).trim()) return str(v.kurz).trim();
@@ -830,7 +844,7 @@
     const all = blocks.filter((b) => b.t === 'li' && !b.tief);
     if (!all.length) {
       const text = blocks.find((b) => b.t === 'p');
-      return text ? firstSentence(plain(calm(text.s))) : 'Zu dieser Version steht noch nichts da.';
+      return text ? firstSentence(quoted(text.s)) : 'Zu dieser Version steht noch nichts da.';
     }
     const seen = {};
     for (const b of all) {
@@ -839,7 +853,7 @@
     }
     const counts = KINDS.filter(([key]) => seen[key]).map(([key, word]) => seen[key] + ' ' + word).join(', ');
     const lead_ = LEAD_WORD.exec(str(all[0].s));
-    let first = firstSentence(plain(calm(lead_ ? lead_[2] : all[0].s)));
+    let first = firstSentence(quoted(lead_ ? lead_[2] : all[0].s));
     if (first && !/[.!?…]["“”)]*$/.test(first)) first += '.';
     const rest = all.length - 1;
     return [counts ? counts + '.' : '', first, rest ? 'Und ' + count(rest, 'weitere Änderung', 'weitere Änderungen') + '.' : ''].filter(Boolean).join(' ');
@@ -1006,7 +1020,7 @@
       if (!b) continue;
       if (b.t === 'li') {
         if (!items) out.push(items = el('ul'));
-        const m = /^\P{L}*\*\*([^*:]{1,24})(?::\*\*|\*\*:)\s*(.*)$/u.exec(str(b.s));
+        const m = LEAD_WORD.exec(str(b.s));
         items.append(el('li', { c: b.tief ? 'deep' : '' }, m
           ? [el('b', { c: 'cat', t: m[1].trim() }), el('p', {}, rich(m[2]))]
           : [el('p', {}, rich(calm(b.s)))]));
@@ -1420,6 +1434,7 @@
         setTheme(mode);
       } else if (act === 'reload') location.reload();
       else if (act === 'copy') copyProblem(button);
+      else if (act === 'copy-holes' || act === 'copy-updates') sec.copy(button);
       else if (act === 'more') setPop(!ui.popOpen);
       else if (act === 'dismiss') {
         if (button.dataset.id === 'signout') data.signOut = null;
@@ -1534,7 +1549,7 @@
   const settingsView = PAGE === 'shell' && route().view === 'settings';
   const projectViews = PAGE === 'shell' && !settingsView;
   // security has its own request and its own rhythm
-  const sec = projectViews ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, POLL_MS, TIMEOUT_MS }) : null;
+  const sec = projectViews ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, writeClipboard, POLL_MS, TIMEOUT_MS }) : null;
   // the bar parts of one area, as the other displays of the numbers need them
   const partsOf = (kind, p) => facts(kind, p).parts;
   const num = projectViews ? window.ProjektZahlen({ el, icon, str, sec, partsOf }) : null;
