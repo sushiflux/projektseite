@@ -309,6 +309,28 @@ window.ProjektSicherheit = function (H) {
     return { t: n === 0 ? 'heute geprüft' : n === 1 ? 'gestern geprüft' : 'Stand ' + dayMonth(d) };
   }
 
+  /** Where there are plain numbers per kind; otherwise one sentence says how things stand. */
+  const fielded = (s) => s.kind === 'found' || s.kind === 'wait' || (['gone', 'unread', 'old'].includes(s.kind) && total(s.z) > 0);
+  const KINDS_SHOWN = (z) => [...GROUPS.filter((g) => g !== 'ende' || z.ende), 'hersteller'];
+  /** The numbers of one project as fields: tile and page. "Support endet" has one only if there is such a finding. */
+  function fieldsOf(s, filter, cls) {
+    const has = s.e ? !!s.e.geprueft : !!s.has;
+    return H.fields(KINDS_SHOWN(s.z).map((g) => {
+      const vendor = g === 'hersteller', n = s.z[g];
+      return H.field(filter, g, vendor ? 'k-wait' : 'k-' + g, has ? n : '–', [el('span', { t: vendor ? AT_VENDOR : many[g](n) })], icon(vendor ? 'old' : g));
+    }), cls);
+  }
+  /** What a filter of this project may name, with how many it finds. */
+  const countsOf = (name) => {
+    const s = view(name);
+    return s.e && s.e.geprueft && fielded(s) ? Object.fromEntries(KINDS_SHOWN(s.z).map((g) => [g, s.z[g]])) : {};
+  };
+  /** The result with the findings of one kind only, for a filtered list; the copy buttons always take all of them. */
+  const narrowed = (e, g) => (!g ? e : Object.assign({}, e, {
+    funde: e.funde.filter((f) => (g === 'hersteller' ? f.waits : !f.waits && f.gruppe === g)),
+    secrets: Object.assign({}, e.secrets, { files: g === 'hersteller' ? [] : e.secrets.files.filter((x) => x.gruppe === g) }),
+  }));
+
   // ---------- the bar with its words, shaped like the three other rows ----------
   const word = (cls, iconName, kids) => el('span', { c: 'w wx ' + cls }, [icon(iconName), el('span', {}, kids)]);
   const groupWord = (g, n) => el('span', { c: 'w k-' + g + (n ? '' : ' null') }, [el('i', { c: 'chip', a: { 'aria-hidden': 'true' } }), el('b', { t: String(n) }), ' ', el('span', { c: 'wd', t: shortWord(g, n) })]);
@@ -338,7 +360,7 @@ window.ProjektSicherheit = function (H) {
     else if (s.kind !== 'loading') {
       parts = GROUPS.filter((g) => s.z[g]).map((g) => part('k-' + g, s.z[g]));
       if (s.z.hersteller) parts.push(part('k-wait', s.z.hersteller));
-      if (isStale(s.kind)) { cls += ' stale'; if (!parts.length) parts = [part('k-update', 1)]; }
+      if (isStale(s.kind)) { cls += ' stale'; if (!parts.length) parts = [part('k-part', 1)]; }
     }
     return el('span', { c: 'bars' }, [el('span', { c: cls, a: { 'aria-hidden': 'true' } }, parts), el('span', { c: 'words sec-words' }, wordsOf(s))]);
   }
@@ -405,14 +427,16 @@ window.ProjektSicherheit = function (H) {
     return [...open, ...vendor.map((x) => ({ key: x.key, group: 'wait', label: 'wartet', name: x.name, versions: versionLine(x.finds), wait: true }))];
   }
   /** The security tile of one project; its numbers are those of the row. */
-  function tile(p) {
+  function tile(p, chosen) {
     const s = view(p.ordner);
     if (s.kind === 'none') return { kind: s.kind };
-    const items = s.e && s.e.geprueft ? todo(s.e) : [], open = items.filter((x) => !x.wait), n = s.z.hersteller;
+    const every = s.e && s.e.geprueft ? todo(s.e) : [], open = every.filter((x) => !x.wait), n = s.z.hersteller;
+    const items = chosen ? todo(narrowed(s.e, chosen)) : every;
     let line = SAYS[s.kind] || '';
     if (s.kind === 'found') line = isPartial(s) ? SAYS.part : open.length && open.every((x) => x.group === 'update') ? 'Nichts Dringendes, nur Updates.' : '';
-    if (s.kind === 'wait') line = isPartial(s) ? SAYS.part : vendorText(n) + '.';
-    return { kind: s.kind, note: noteOf(s), vendor: n ? n + ' ' + AT_VENDOR : '', spoken: spoken(s), urgent: s.z.dringend, items, waits: [WAITS, WAITS_HERE], line, doubt: isStale(s.kind) };
+    if (s.kind === 'wait') line = NOTHING_TO_DO + '.' + (isPartial(s) ? ' ' + SAYS.part : '');
+    // without fields the head of the tile says how many wait; with them the field does
+    return { kind: s.kind, note: noteOf(s), vendor: n && !fielded(s) ? n + ' ' + AT_VENDOR : '', spoken: spoken(s), urgent: s.z.dringend, items, waits: [WAITS, WAITS_HERE], line, doubt: isStale(s.kind) };
   }
 
   // ---------- head ----------
@@ -803,15 +827,15 @@ window.ProjektSicherheit = function (H) {
   const ON_PC = 'Schlüssel im Code: wird am PC geprüft.';
   const ON_GITHUB = 'Schlüssel im Code: nicht geprüft, die Dateien kommen von GitHub.';
   const notSearched = (p) => (onGithub(p) ? ON_GITHUB : ON_PC);
-  function summary(p, s) {
+  function summary(p, s, chosen) {
     const e = s.e, has = !!e.geprueft, elsewhere = unsearched(p, e);
     const own = (texts) => (elsewhere ? texts.filter((t) => !t.includes('Schlüssel')) : texts);
     const gaps = own(e.gaps), hints = own(e.hints);
     const scope = [e.pakete || !e.images ? count(e.pakete, 'Paket', 'Pakete') : '', e.images ? count(e.images, 'Image', 'Images') : ''].filter(Boolean).join(', ') + ' angesehen';
     return el('section', { c: 'sum report' + (isStale(s.kind) || S.fail ? ' warnframe' : ''), k: 'sum', a: { 'aria-label': 'Stand der Prüfung' } }, [
       el('div', { c: 'counts', k: 'counts' }, [
-        ...GROUPS.map((g) => el('span', { c: 'ct t-' + g + (s.z[g] ? '' : ' zero'), k: g }, [icon(g), el('b', { t: has ? String(s.z[g]) : '–' }), el('span', { t: many[g](s.z[g]) })])),
-        el('span', { c: 'seen', k: 'seen' }, [el('span', { t: has ? scope : 'noch nichts angesehen' }), s.z.hersteller ? el('span', { c: 'waiting', t: vendorText(s.z.hersteller) }) : null]),
+        el('div', { c: 'pfields', k: 'fields', a: { role: 'group', 'aria-label': 'Liste filtern' } }, [fieldsOf(s, fielded(s) ? { name: 'zeige', chosen } : null)]),
+        el('span', { c: 'seen', k: 'seen' }, [el('span', { t: has ? scope : 'noch nichts angesehen' })]),
         copyRow(p)]),
       stateLine(p.ordner, s),
       elsewhere ? el('p', { c: 'gaps onpc', k: 'onpc', t: notSearched(p) }) : null,
@@ -1032,17 +1056,18 @@ window.ProjektSicherheit = function (H) {
     if (s.kind === 'never' || !s.e) {
       return [stateCard('never', 'Noch nie geprüft', ['Ob ' + name + ' Lücken hat, ist noch offen.', running() ? 'Die Prüfung läuft.' : nextText()].filter(Boolean).join(' '), [checkActs()])];
     }
-    const out = [summary(p, s)];
+    const chosen = H.picked('zeige', countsOf(name));
+    const out = [summary(p, s, chosen)];
     // programs and files with keys share the cards; within a group the keys come first
-    const { cards, updates, vendor } = lists(s.e);
+    const { cards, updates, vendor } = lists(narrowed(s.e, chosen));
     if (cards.length) {
       out.push(el('ul', { c: 'cards', k: 'cards', a: { 'aria-label': 'Befunde' } }, bundled(cards).map((c) => (c.file ? secretCard(name, c.file)
         : c.programs ? jobCard(p.pfad, c) : programCard(p.pfad, c.key, c.finds)))));
     }
     if (updates.length) out.push(updateList(updates.map((u) => projectUpdate(p.pfad, u.key, u.finds))));
-    if (s.kind === 'wait') out.push(stateCard('shield', NOTHING_TO_DO, vendorText(s.z.hersteller) + '.' + (isPartial(s) ? ' Ein Teil konnte nicht geprüft werden, siehe oben.' : '')));
+    if (s.kind === 'wait' && !chosen) out.push(stateCard('shield', NOTHING_TO_DO, vendorText(s.z.hersteller) + '.' + (isPartial(s) ? ' Ein Teil konnte nicht geprüft werden, siehe oben.' : '')));
     if (vendor.length) out.push(vendorList(vendor.map((x) => projectVendor(p.pfad, x))));
-    const licences = s.e.geprueft ? licenceSection(name, s.e) : null;
+    const licences = s.e.geprueft && !chosen ? licenceSection(name, s.e) : null;
     if (cards.length || updates.length || vendor.length) return licences ? [...out, licences] : out;
     if (!s.e.geprueft) out.push(stateCard('never', 'Noch kein Ergebnis', 'Sobald eine Prüfung gelingt, steht es hier.', [checkActs()]));
     else if (s.kind === 'good') out.push(stateCard('good', 'Nichts gefunden', 'Keine bekannte Lücke, kein Update, kein auslaufender Support' + (s.e.secrets.stand === 'ok' ? ', kein Schlüssel im Code.' : '.'), [], 'fine'));
@@ -1161,7 +1186,8 @@ window.ProjektSicherheit = function (H) {
     const vendor = chosen && chosen !== 'hersteller' ? [] : [...groupBy(found.filter((x) => x.f.waits), (x) => 'wartet|' + programKey(x.f))]
       .sort((a, b) => byProjectOf(b[1]).length - byProjectOf(a[1]).length || a[1][0].f.programm.localeCompare(b[1][0].f.programm, 'de'));
     const filter = el('nav', { c: 'seg filter', k: 'filter', a: { 'aria-label': 'Auswahl' } }, FILTERS.map(([key, name]) =>
-      el('a', { c: 'sg', k: 'f' + key, t: name, a: { href: '/sicherheit/' + (key ? '?nur=' + key : ''), 'data-push': 'only', 'aria-current': key === chosen ? 'true' : null } })));
+      el('a', { c: 'sg', k: 'f' + key, a: { href: '/sicherheit/' + (key ? '?nur=' + key : ''), 'data-push': 'only', 'aria-current': key === chosen ? 'true' : null } },
+        [key ? el('i', { c: 'chip k-' + (key === 'hersteller' ? 'wait' : key), a: { 'aria-hidden': 'true' } }) : null, el('span', { t: name })])));
     const holes = rows.filter((r) => r.group !== 'update'), updates = rows.filter((r) => r.group === 'update');
     if (rows.length || vendor.length) {
       const calm = !rows.length && !chosen && !incomplete;
@@ -1220,7 +1246,7 @@ window.ProjektSicherheit = function (H) {
    */
   function look(name) {
     const s = view(name);
-    return { kind: s.kind, z: s.z, stale: isStale(s.kind), partial: isPartial(s), run: running() && s.kind !== 'loading' };
+    return { kind: s.kind, z: s.z, stale: isStale(s.kind), partial: isPartial(s), run: running() && s.kind !== 'loading', has: !!(s.e && s.e.geprueft) };
   }
   const hasEnde = () => !!S.data && [...S.data.map.values()].some((e) => e.z.ende > 0);
 
@@ -1229,5 +1255,5 @@ window.ProjektSicherheit = function (H) {
   /** Changes whenever something security shows would change, also by the passing of time. */
   const signature = () => [S.text, S.fail && S.fail.kind + S.fail.status, running(), settled(), headState().text, new Date().toDateString()].join('\u0001');
 
-  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, word: shortWord, icon, row, tile, copyRow, copy, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
+  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, fielded, fields: fieldsOf, counts: countsOf, word: shortWord, icon, row, tile, copyRow, copy, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
 };

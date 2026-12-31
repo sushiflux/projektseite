@@ -234,7 +234,7 @@ top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte<
 top_.querySelector('.mode').onclick=()=>{const m=document.documentElement.dataset.m==='dark'?'light':'dark';document.documentElement.dataset.m=m;localStorage.setItem('sternwarte-mockup-m',m);draw();document.querySelector('.mode').focus()};
 main.innerHTML=sub?'<h1 id="stub">Ein Mockup</h1>':'<h1 id="stub">Mockups</h1><a id="open" href="#eins">Eins öffnen</a><section class="grp" aria-label="Im Bau"><h2>Im Bau</h2><ol class="tiles">'+['eins','zwei'].map(k=>'<li class="tile" data-topic="'+k+'"><a href="#'+k+'"><span class="tc"><span class="th">Ansicht '+k+'</span><span class="tx"><span>Gewählt</span></span><span class="tf"><span class="st b-bau"><svg></svg><span>Im Bau</span></span></span></span></a></li>').join('')+'</ol></section>';}
 addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});draw();
-</script><script src="/_seite/haus.js" defer></script></body></html>`;
+</script><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
 
 /**
  * A stand-in with the structure of a current Zentrale: tiles with their pictures, grouped by state, one mockup with the
@@ -277,10 +277,10 @@ function draw(){
  const open=topics.filter(x=>x.stand==='offen').length;
  main.innerHTML='<div class="db">'+(!open&&(!f||f==='offen')?'<p class="calm"><span>Gerade ist nichts offen.</span></p>':'')+Object.keys(WORD).map(k=>{const l=topics.filter(x=>x.stand===k&&(!f||f===k));return l.length?'<section class="grp g-'+k+'" aria-label="'+WORD[k]+'"><div class="lh"><h2>'+WORD[k]+'</h2></div><ol class="tiles">'+l.map(tile).join('')+'</ol></section>':''}).join('')+'</div>';}
 addEventListener('hashchange',draw);draw();
-</script><script src="/_seite/haus.js" defer></script></body></html>`;
+</script><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
 
 /** A stand-in of an older Zentrale: one list of its own, no tiles. */
-const ZENTRALE_OLD = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title></head><body><div id="app"><header class="top"><b>Sternwarte</b><span class="sp"></span></header><main><ol class="list" id="list"><li class="row"><a href="#eins">Mockup 1</a> <h2>Die neue Startseite</h2></li></ol></main></div><script src="/_seite/haus.js" defer></script></body></html>`;
+const ZENTRALE_OLD = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title></head><body><div id="app"><header class="top"><b>Sternwarte</b><span class="sp"></span></header><main><ol class="list" id="list"><li class="row"><a href="#eins">Mockup 1</a> <h2>Die neue Startseite</h2></li></ol></main></div><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
 
 /**
  * Starts the mock. state (all optional, may be changed at any time):
@@ -404,7 +404,7 @@ export async function startMock(initial = {}) {
       const file = normalize(join(base, rest.slice('/mockups/'.length) || 'index.html'));
       if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || (/\.(png|jpe?g|webp)$/.test(file) ? 'image/' + extname(file).slice(1) : 'application/octet-stream');
-      const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/haus.js" defer></script></body>') : readFileSync(file);
+      const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body>') : readFileSync(file);
       return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
     }
     if (state.zentrale && rest === '/mockups/') {

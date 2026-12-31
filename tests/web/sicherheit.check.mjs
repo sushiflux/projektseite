@@ -90,7 +90,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await page.waitForFunction(() => document.querySelector('.tiles [data-row="sicherheit"]').textContent.includes('veraltet'));
       got = await rows(page);
       assert.deepEqual(got.Apfelkiste.words, ['Stand veraltet']);
-      assert.deepEqual(got['Bergblick-Verwaltungsportal'], { link: '/bergblick-verwaltungsportal/sicherheit/', note: 'noch nie gelungen', words: ['Prüfung gescheitert'], parts: ['k-update'], bar: 'shares stale' });
+      assert.deepEqual(got['Bergblick-Verwaltungsportal'], { link: '/bergblick-verwaltungsportal/sicherheit/', note: 'noch nie gelungen', words: ['Prüfung gescheitert'], parts: ['k-part'], bar: 'shares stale' });
       assert.deepEqual(got['Müller'].words, ['Prüfung gescheitert']);
       assert.doesNotMatch(await page.textContent('.tiles'), /Alles gut/);
 
@@ -310,14 +310,14 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/sicherheit/', { width: 1920 });
       const { page } = t;
       assert.equal(await page.title(), 'Sicherheit · Apfelkiste · Projuvo');
-      assert.equal(await page.getAttribute('.crumbs li:last-child a', 'href'), '/apfelkiste/');
+      assert.equal(await page.getAttribute('.top .whose', 'href'), '/apfelkiste/');
       assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
       // updates follow as a compact list
       assert.deepEqual(await page.locator('.uplist h3').allTextContents(), ['React', 'Tailwind CSS', 'TypeScript', 'Vite']);
       assert.equal(await page.textContent('.ups h2'), '4 Updates');
       assert.equal(await page.locator('.uplist .ver').first().textContent(), '2.4.13.0.0');
       assert.ok((await page.locator('.cards').boundingBox()).y < (await page.locator('.ups').boundingBox()).y);
-      assert.deepEqual(await page.$$eval('.counts .ct', (els) => els.map((e) => e.textContent)), ['2dringend', '1Lücke', '1Support endet', '4Updates']);
+      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['2dringend', '1Lücke', '1Support endet', '4Updates', '0beim Hersteller']);
       assert.match(await page.textContent('.counts .seen'), /64 Pakete, 2 Images angesehen/);
       assert.match(await page.textContent('.gaps'), /Nicht geprüft werden konnte:.*Indirekt benutzte \.NET-Pakete/);
       const card = (name) => page.locator('.card', { has: page.locator('h2', { hasText: name }) });
@@ -502,7 +502,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
 
       await t.v.go('/apfelkiste/sicherheit/');
       await ready(page);
-      assert.deepEqual(await page.$$eval('.counts .ct', (els) => els.map((e) => e.textContent)), ['2dringend', '2Lücken', '0Support endet', '1Update']);
+      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['2dringend', '2Lücken', '1Update', '0beim Hersteller']);
       // keys come first within their group
       assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['server/src/einstellungen.js', 'foto-kit', 'tools/altes-skript.ps1', 'zip-lesen']);
       assert.equal(await page.locator('.cards .card').count(), 4);
@@ -859,7 +859,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { page } = t;
       const row = page.locator('main .area-sicherheit');
       assert.equal(await row.locator('a.go').getAttribute('href'), '/apfelkiste/sicherheit/');
-      assert.deepEqual((await row.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
+      assert.deepEqual((await row.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['2 dringend', '1 Lücke', '1 Support endet', '4 Updates', '0 beim Hersteller']);
       // everything by urgency, the updates at the end
       assert.deepEqual((await row.locator('.tlist .tx .nam').allTextContents()).slice(0, 5), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js', 'React']);
       assert.deepEqual((await row.locator('.tlist .is').allTextContents()).slice(0, 5), ['dringend', 'dringend', 'Lücke', 'Support endet', 'Update']);
@@ -952,7 +952,7 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
           const still = () => boxes(page, 'main .area, main .sum, main .thead, main .tnum, main .counts > *, main .sline, main .copyrow .btn, main .cards, main .ups');
           // "Support endet" is the longest word of the numbers and must not run into its neighbour
           const over = await page.evaluate(() => {
-            const cts = [...document.querySelectorAll("main .counts .ct")].map((n) => ({ end: n.lastElementChild.getBoundingClientRect(), box: n.getBoundingClientRect() }));
+            const cts = [...document.querySelectorAll("main .counts .fld")].map((n) => ({ end: n.lastElementChild.getBoundingClientRect(), box: n.getBoundingClientRect() }));
             return cts.some((a) => cts.some((b) => a !== b && Math.abs(a.box.top - b.box.top) < 5 && a.box.left < b.box.left && a.end.right > b.box.left)) || cts.some((a) => a.end.right > innerWidth);
           });
           assert.equal(over, false, "the numbers overlap");
@@ -1184,7 +1184,7 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
       assert.equal(await box.locator('.vhead h3').textContent(), 'Wartet auf den Hersteller');
       assert.equal(await box.locator('.vhead p').textContent(), 'Hier musst du nichts tun. Sobald es eine Reparatur gibt, rückt der Eintrag nach oben.');
       assert.doesNotMatch(await box.locator('.tlist li').last().textContent(), /Stufe|reparierte/);
-      assert.deepEqual((await box.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['0 dringend', '1 Lücke', '1 Update']);
+      assert.deepEqual((await box.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['0 dringend', '1 Lücke', '1 Update', '2 beim Hersteller']);
       await inspect(t.page, 'tile with vendor');
       // the same tile keeps its size when only the waiting ones are left
       const frame = () => boxes(t.page, '.quad > .area, .quad .thead, .quad .tnum');
@@ -1195,7 +1195,7 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
       await refresh(t.page);
       await t.page.waitForSelector('main .copyrow', { state: 'detached' });
       assert.deepEqual(await frame(), calm);
-      assert.match(await box.textContent(), /Nichts für dich zu tun.*3 Lücken warten auf den Hersteller\./s);
+      assert.match(await box.textContent(), /3beim Hersteller.*Nichts für dich zu tun\./s);
       assert.doesNotMatch(await box.textContent(), /Alles gut/);
       await finish(t);
     });

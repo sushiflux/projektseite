@@ -73,7 +73,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           const pair = (await boxes(page, '.area-changelog .nc')).map((b) => b.split(',').map(Number)); // x, y, width, height
           assert.ok(pair[1][0] - (pair[0][0] + pair[0][2]) < 10, label + ': a gap between the changelog cards');
           assert.deepEqual(await numbers(page, 'roadmap'), ['1111 offen', '88 in Arbeit', '51 fertig']);
-          assert.deepEqual(await numbers(page, 'sicherheit'), ['1 dringend', '0 Lücken', '0 Support', '1 Update']);
+          assert.deepEqual(await numbers(page, 'sicherheit'), ['1 dringend', '0 Lücken', '1 Update', '0 beim Hersteller']);
           assert.equal(await tile(page, 'changelog').locator('.tlist li').count(), 40, label + ': not every version');
           await inspect(page, label + ' tiles'); await shot(page, `tiles-${width}-${mode}`);
           await finish(mock, v);

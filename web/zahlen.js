@@ -3,12 +3,14 @@
 // moves when the display changes. Everything goes into the page as text only.
 window.ProjektZahlen = function (H) {
   'use strict';
-  const { el, icon, str, sec, partsOf } = H;
+  const { el, icon, str, sec, partsOf, field, fields } = H;
   const doc = document, root = doc.documentElement;
   const SVG = 'http://www.w3.org/2000/svg';
   const GROUPS = ['dringend', 'luecke', 'ende', 'update'];
   // the column of a state, the same in every project
   const COLUMN = { o: 1, b: 2, f: 3, r: 2 };
+  // what a state is called in an address
+  const FILTER_KEY = { o: 'offen', b: 'arbeit', f: 'fertig' };
   const LABELS = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
 
   // the wording where there is little room
@@ -51,12 +53,22 @@ window.ProjektZahlen = function (H) {
   }
 
   /**
-   * The cards on their own, for the page of a project: no bar lies under them, so they are read out themselves.
-   * words: for security the row that says in words where there are no plain numbers.
+   * The numbers on their own, for the page of a project: no bar lies under them, so they are read out themselves.
+   * All fields of a row have the same size. words: for security the row that says in words where there are no plain
+   * numbers. filter: { name, chosen } makes every field a button that narrows the list of its tile.
    */
-  function plate(kind, p, words) {
-    const drawn = cards(words, kind, p);
-    drawn.removeAttribute('aria-hidden');
+  function plate(kind, p, words, filter) {
+    let drawn;
+    if (kind !== 'sicherheit') {
+      drawn = fields(partsOf(kind, p).map((x) => field(filter, FILTER_KEY[x.s], 's-' + x.s, x.shown === undefined ? x.n : x.shown, wording(x.word, x.s === 'b' ? SHORT.b : null))));
+    } else if (!sec.fielded(sec.look(p.ordner))) {
+      // no plain numbers: one sentence says how things stand
+      drawn = cards(words, kind, p);
+      drawn.removeAttribute('aria-hidden');
+    } else {
+      const s = sec.look(p.ordner);
+      drawn = sec.fields(s, filter, s.run ? 'checking' : s.partial ? 'unsure' : s.stale ? 'stale' : '');
+    }
     return el('div', { c: 'tnum', k: 'tnum' }, [drawn]);
   }
 

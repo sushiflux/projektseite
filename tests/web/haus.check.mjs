@@ -40,7 +40,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         // the path reads house, project, page
         await v.go('/sternwarte/changelog/');
         await ready(page);
-        assert.deepEqual(await page.$$eval('.top a.house, .top .crumbs a', (els) => els.map((e) => e.getAttribute('href'))), ['/', '/sternwarte/']);
+        assert.deepEqual(await page.$$eval('.top a.house, .top a.whose', (els) => els.map((e) => e.getAttribute('href'))), ['/', '/sternwarte/']);
         await page.locator('.house:visible').click();
         await ready(page);
         assert.equal(path(page), '/');
@@ -194,7 +194,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         await page.waitForSelector('.ps-haus');
         // the house stands where it does on every page of the site
         const want = { first: 'ps-haus', count: 1, size: [48, 48], x: width < 760 ? 12 : 16,
-          links: [['/', 'Alle Projekte', 'Alle Projekte'], ['/sternwarte/', 'Sternwarte', null]] };
+          links: [['/', 'Alle Projekte', 'Alle Projekte'], ['/sternwarte/', 'Zurück zu Sternwarte', null]] };
         assert.deepEqual(await house(page), want);
         await barFits(page, 'overview of the Zentrale ' + width);
         // the Zentrale empties its bar on every step

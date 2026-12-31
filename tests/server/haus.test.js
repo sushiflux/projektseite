@@ -5,7 +5,7 @@ import { readFileSync, statSync, utimesSync, writeFileSync, mkdirSync } from 'no
 import { join } from 'node:path';
 import { hole, starten } from './umgebung.js';
 
-const PORT = 18485, ZEILE = '<script src="/_seite/haus.js" defer></script>\n';
+const PORT = 18485, ZEILE = '<script src="/_seite/haus.js" data-projekt="Alpha" defer></script>\n';
 const SEITE = '<!doctype html><meta charset="utf-8"><title>Zentrale ü</title><body><p>Text mit </body> darin</p>\r\n<script src="_zentrale/daten.js"></script>\n<script src="_zentrale/app.js"></script>\n</body>\n</html>\n';
 let u, mockups;
 before(async () => { u = await starten('f', PORT); mockups = join(u.ordner.projekte, 'Alpha/intern/mockups'); });

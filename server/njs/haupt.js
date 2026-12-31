@@ -126,7 +126,7 @@ async function api(r) {
 
 /** The start page of a Mockup-Zentrale, with the way back to the overview added. False: nginx sends the file as it is. */
 function zentrale(r, o, namen) {
-  const datei = projekte.bytes(o, namen), inhalt = datei && haus.einfuegen(datei.inhalt);
+  const datei = projekte.bytes(o, namen), inhalt = datei && haus.einfuegen(datei.inhalt, o.ordner);
   if (!inhalt) return false;
   const marke = haus.marke(datei);
   r.variables.regel_seite = 'mockup';

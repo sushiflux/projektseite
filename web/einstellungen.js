@@ -392,7 +392,7 @@ window.ProjektEinstellungen = function (H) {
       : 'Für Projekte, die nicht vom PC kommen. Der PC geht vor, außer er ist länger aus und GitHub ist neuer.';
     const starting = S.sent === 'github';
     put(hub, JSON.stringify([d.ort, g.stand, g.konto, g.abgerufen, g.meldung, g.auswaehlen, g.repos, starting, minute()]), () => {
-      const account = (state) => el('p', { c: 'tags', k: 'account' }, [el('span', { c: 'huge', t: g.konto || 'GitHub' }), state, tag('Nur lesen', 's-o')]);
+      const account = (state) => el('p', { c: 'tags', k: 'account' }, [el('span', { c: 'huge', t: g.konto || 'GitHub' }), state, tag('Nur lesen', 's-n')]);
       let kids;
       if (g.stand === 'vorbereiten' || g.stand === 'aus') {
         kids = [

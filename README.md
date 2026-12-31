@@ -166,8 +166,9 @@ Die Überschrift gilt für alle Kanäle dieser Version; bei fünfteiligen Nummer
 
 ## Was die Seite zeigt
 
-Jedes Projekt hat vier Bereiche, alle gleich gebaut: ein Balken mit Zahlen. Offen ist grau, in Arbeit gelb, fertig
-grün; eine Null tritt zurück.
+Jedes Projekt hat vier Bereiche, alle gleich gebaut: ein Balken mit Zahlen. Offen ist blau, in Arbeit gelb, fertig
+grün; eine Null tritt zurück. Bei der Sicherheit ist Dringendes rot, eine Lücke orange, ein Update violett, „beim
+Hersteller“ grau und „Support endet“ petrol. Zu jeder Farbe steht immer auch ein Wort.
 
 | Bereich | Zahlen | als Notiz |
 |---|---|---|
@@ -180,9 +181,16 @@ grün; eine Null tritt zurück.
 - Ältere Mockup-Seiten nennen nur offen und gesamt.
 - Wartet etwas auf dich, steht „wartet auf dich“ statt der Zahl oder Version.
 - Jeder Bereich führt auf seine Seite, die Roadmap auf `/<projekt>/roadmap/`: erst offen, dann in Arbeit, dann fertig.
+- Auf der Seite eines Projekts sind die Zahlen über den Listen von Sicherheit, Mockups und Roadmap zugleich Filter: Ein
+  Klick zeigt nur diese Art, ein zweiter wieder alles. Die Wahl steht in der Adresse und geht beim Öffnen mit auf die Seite
+  dahinter. Auf der Roadmap- und der Sicherheitsseite filtern die Zahlen genauso. Die Kopierknöpfe nehmen immer die ganze
+  Liste.
 - Bei Mockups und Roadmap steht Offenes und in Arbeit groß, Fertiges darunter in kleinen Zeilen, das Neueste zuerst. Auf der
-  Roadmap-Seite und der Mockup-Seite klappt ein Klick auf eine fertige Zeile ihren Text auf.
-- Die Mockup-Seite zeigt ihre Karten ohne Vorschaubild. Ältere Mockup-Seiten behalten ihr eigenes Aussehen.
+  Roadmap-Seite klappt ein Klick auf eine fertige Zeile ihren Text auf.
+- Die Mockup-Seite zeigt alle Mockups als Kacheln ohne Vorschaubild, auch die fertigen. Ältere Mockup-Seiten behalten ihr
+  eigenes Aussehen.
+- Unterhalb eines Projekts steht oben links das Haus, dann Logo und Schriftzug des Projekts als Weg zurück, dann der Name
+  der Seite.
 
 ### Ansichten, Filter, Sortieren
 

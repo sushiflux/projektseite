@@ -494,7 +494,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     assert.equal(await page.title(), 'Roadmap · Apfelkiste · Projuvo');
     assert.deepEqual(await page.locator('.rgh span, .sec span').allTextContents(), ['Offen', 'In Arbeit', 'Fertig']);
     assert.deepEqual(await page.locator('.rgh b, .sec b').allTextContents(), ['2', '1', '14']);
-    assert.deepEqual(await page.locator('.jump').allTextContents(), ['2 offen', '1 in Arbeit', '14 fertig']);
+    assert.deepEqual((await page.locator('.rfields .fld').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['2 offen', '1 in Arbeit', '14 fertig']);
     assert.deepEqual(await unfolded(page), ['true', 'true']);
     assert.deepEqual(await numbers(page, 'offen'), ['2.2', '2.3']);
     // every finished step is there as a line, none shows its text
@@ -513,8 +513,11 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     // a phase stands once above its steps and not where it only repeats the title
     assert.deepEqual(await page.locator('#rg-offen .rph').allTextContents(), ['Phase 2: Ein Abschnitt']);
 
-    await page.click('.jump >> nth=2');
-    assert.equal(await page.evaluate(() => document.activeElement.closest('section')?.id), 'rg-fertig');
+    // the field of the finished steps shows them alone, a second click everything again
+    await page.click('.rfields .fld >> nth=2');
+    assert.equal(await page.locator('.rg').count(), 0);
+    await page.click('.rfields .fld >> nth=2');
+    assert.equal(await page.locator('.rg').count(), 2);
     // newest first: by the date in the entry, then by number
     assert.deepEqual((await numbers(page, 'fertig')).slice(0, 3), ['1.14', '1.13', '1.12']);
     assert.equal(await page.textContent('#rg-fertig .fli >> nth=1 >> .rda'), '13.12.2026');
@@ -528,7 +531,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     await page.keyboard.press('Enter');
     assert.deepEqual(await unfolded(page), ['true', 'true']);
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Offen2');
-    await page.click('.crumbs a');
+    await page.click('.top .whose');
     await ready(page);
     assert.equal(new URL(page.url()).pathname, '/apfelkiste/');
     assert.equal(await page.getAttribute('.area-roadmap a.go', 'href'), '/apfelkiste/roadmap/');
@@ -554,7 +557,7 @@ describe('the page of a roadmap', { concurrency: 8 }, () => {
     assert.equal(await page.locator('.rg').count(), 0);
     assert.equal(await page.textContent('.allcalm'), 'Alles fertigNichts ist offen oder in Arbeit.');
     assert.equal(await page.locator('.fli').count(), 3);
-    assert.deepEqual(await page.locator('.jump').evaluateAll((els) => els.map((e) => e.disabled)), [true, true, false]);
+    assert.deepEqual(await page.locator('.rfields .fld').evaluateAll((els) => els.map((e) => e.disabled)), [true, true, false]);
     assert.match(await page.textContent('.rcut'), /^Gekürzt:/);
     await inspect(page, 'roadmap shortened');
     // only what is in progress is missing: its head is not there, the open one is; nothing finished is said as such
@@ -678,8 +681,8 @@ describe('logo and wordmark', { concurrency: 8 }, () => {
       await shot(page, `brands-${mode}-project`);
       await v.go('/apfelkiste/roadmap/');
       await ready(page);
-      assert.equal(await page.textContent('.title'), 'Roadmap');
-      assert.equal(await page.locator('.title .brand.logo').count(), 1);
+      assert.equal(await page.textContent('h1'), 'Roadmap');
+      assert.equal(await page.locator('.whose .brand.logo').count(), 1);
       await v.go('/sicherheit/');
       await ready(page);
       const chip = page.locator('.pchip', { hasText: 'Apfelkiste' }).first();

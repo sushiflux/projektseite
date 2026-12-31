@@ -9,7 +9,7 @@ html:root{--page:20px;
 --okf:#17612f;--okb:#e3f3e8;--opf:#8f4a1c;--opb:#f8efe6;--dan:#8f3a30;--ondan:#fff;--back:rgba(4,20,26,.55);--thumb:#4a606a;--mark:#ffe58a;
 --ps-plate:#0e3e4b;--ps-plate2:#1a5262;--ps-ink:#f3f9fb;--ps-dim:#b3ced6;--ps-accent:#9be1f8;--ps-on-accent:#05222c;
 --ps-lift:0 0 0 1px rgba(10,58,72,.08),0 1px 2px rgba(6,40,50,.1),0 16px 32px -20px rgba(6,40,50,.38);
---ps-o:#6f7982;--ps-b:#f5c531;--ps-b-edge:#8a6500;--ps-f:#1f8a4e;
+--ps-o:#2b55c4;--ps-b:#f5c531;--ps-b-edge:#8a6500;--ps-f:#1f8a4e;
 --ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(14,110,135,.14) 0,rgba(14,110,135,.11) 24%,rgba(14,110,135,.07) 45%,rgba(14,110,135,.045) 62%,rgba(14,110,135,.018) 82%,transparent 100%),
 radial-gradient(48% 70% at 0 108%,rgba(14,110,135,.10) 0,rgba(14,110,135,.055) 40%,rgba(14,110,135,.017) 72%,transparent 100%),
 radial-gradient(48% 70% at 100% 108%,rgba(24,120,128,.09) 0,rgba(24,120,128,.05) 40%,rgba(24,120,128,.015) 72%,transparent 100%)}
@@ -17,7 +17,7 @@ html:root[data-m=dark]{
 --bg:#061218;--surf:#122d37;--line:#2f515d;--line2:#71919b;--tx:#e8f3f6;--mu:#a6bfc8;--acc:#9be1f8;--accbg:#1c3a45;--onacc:#05222c;
 --okf:#86d9a3;--okb:#12301f;--opf:#e9b58c;--opb:#2c2620;--dan:#f0b3aa;--ondan:#2b100c;--back:rgba(0,0,0,.62);--thumb:#a6bfc8;--mark:#6b5312;
 --ps-lift:inset 0 1px 0 rgba(190,236,250,.09),0 0 0 1px #214551,0 22px 40px -22px rgba(0,0,0,.9);
---ps-o:#8f9ba6;--ps-b-edge:#f5c531;--ps-f:#3dbb74;
+--ps-o:#6690f2;--ps-b-edge:#f5c531;--ps-f:#3dbb74;
 --ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(34,111,134,.34) 0,rgba(34,111,134,.26) 24%,rgba(34,111,134,.16) 45%,rgba(34,111,134,.10) 62%,rgba(34,111,134,.04) 82%,transparent 100%),
 radial-gradient(48% 70% at 0 108%,rgba(24,100,128,.26) 0,rgba(24,100,128,.15) 40%,rgba(24,100,128,.045) 72%,transparent 100%),
 radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12) 40%,rgba(26,108,112,.04) 72%,transparent 100%)}
@@ -44,10 +44,18 @@ padding:0 max(var(--page),(100vw - 2640px)/2 + var(--page));border:0;background:
 .ps-haus .ps-home:hover{background-color:var(--ps-accent);color:var(--ps-on-accent)}
 .ps-haus svg{flex:none;width:18px;height:18px}
 .ps-haus .ps-home svg,.ps-tools svg{width:22px;height:22px}
-.ps-haus .ps-project{gap:8px;min-width:48px;max-width:260px;padding-right:10px;color:var(--ps-dim);line-height:1.15;overflow-wrap:anywhere}
-.ps-haus .ps-project:hover{color:var(--ps-ink)}
-.ps-title{flex:none;order:-1;gap:10px;color:var(--ps-ink);font-size:22px;font-weight:700}
-.ps-title img{width:24px;height:24px;object-fit:contain}
+/* logo and name of the project are one link, the page stands behind them as a place inside it; only a very long name
+   gives way */
+.ps-way{display:flex;align-items:center;gap:0 4px;min-width:0;height:48px}
+.ps-haus .ps-project{flex:0 1 auto;gap:10px;min-width:48px;max-width:min(360px,40vw);padding:0 6px;color:var(--ps-ink);font-size:22px;font-weight:700;line-height:1.15}
+.ps-haus .ps-project:hover{background:var(--ps-plate2)}
+.ps-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-project .ps-art{position:relative;display:block;flex:none;width:calc(var(--s) * var(--w));height:var(--s)}
+.ps-project .ps-art img{position:absolute;left:calc(var(--s) * var(--x));top:calc(var(--s) * var(--y));width:calc(var(--s) * var(--iw));height:calc(var(--s) * var(--ih));max-width:none}
+.ps-project .ps-art.logo{--s:24px}.ps-project .ps-art.word{--s:34px}
+.ps-haus .ps-project .sign{width:24px;height:24px;fill:currentColor}.ps-project .sign .h{opacity:.45}
+.ps-sep{display:flex;flex:none;color:var(--ps-dim)}.ps-haus .ps-sep svg{width:16px;height:16px}
+.ps-title{flex:none;padding:0 6px;color:var(--ps-ink);font-size:19px;font-weight:600;line-height:1.2}
 .ps-tools{display:flex;flex:none;order:3;margin-left:auto!important}
 .ps-tools a{display:grid;place-items:center;width:48px;height:48px;border-radius:6px;color:var(--ps-ink)}
 #app>header.top>.mode{order:4;margin-right:-13px;color:var(--ps-ink)}
@@ -64,7 +72,7 @@ padding:0 max(var(--page),(100vw - 2640px)/2 + var(--page));border:0;background:
 .top .path :focus-visible{outline-color:#9be1f8}
 @media(min-width:1100px){.top .path :is(a,.now){background:var(--ps-plate)}}
 #app.p-mockup>header.top>.sbox{order:2;flex:0 1 320px;margin-left:8px}
-#app:not(.p-dash)>header.top>.ps-title{display:none}
+#app:not(.p-dash)>header.top .ps-title{display:none}
 #app.p-mockup,#app.p-frage,#app.p-gross,#app.p-ansicht{--top:56px}
 #app.p-dash{--top:120px}
 #app.p-dash>header.top>.seg{order:6;margin:8px 0}
@@ -107,14 +115,13 @@ span.st svg{display:none}span.st::before{content:'';flex:none;width:9px;height:9
 .foot{border-top:0;box-shadow:0 -1px 0 var(--line),0 -14px 28px -22px rgba(3,24,31,.55)}
 .bar{box-shadow:0 -1px 0 var(--line)}
 
-/* ---- the overview: what is open or in progress as large cards, what is finished as small lines ---- */
-html:root{--ps-tint-o:color-mix(in srgb,var(--ps-o) 20%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 30%,var(--surf))}
-html:root[data-m=dark]{--ps-tint-o:color-mix(in srgb,var(--ps-o) 18%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 9%,var(--surf))}
-.ps-sr{position:absolute;width:1px;height:1px;contain:strict;clip-path:inset(50%);white-space:nowrap}
+/* ---- the overview: a tile per mockup without a picture, what is open or in progress larger than what is finished ---- */
+html:root{--ps-tint-o:color-mix(in srgb,var(--ps-o) 20%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 30%,var(--surf));--ps-tint-f:color-mix(in srgb,var(--ps-f) 13%,var(--surf))}
+html:root[data-m=dark]{--ps-tint-o:color-mix(in srgb,var(--ps-o) 18%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 9%,var(--surf));--ps-tint-f:color-mix(in srgb,var(--ps-f) 14%,var(--surf))}
 .ps-chip{display:inline-block;flex:none;width:16px;height:16px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
-.g-offen,.tile.s-offen,.sg.f-offen{--ps-s:var(--ps-o);--ps-sl:var(--ps-o);--ps-tint:var(--ps-tint-o)}
-.g-bau,.tile.s-bau,.sg.f-bau{--ps-s:var(--ps-b);--ps-sl:var(--ps-b-edge);--ps-tint:var(--ps-tint-b)}
-.g-fertig,.sg.f-fertig{--ps-s:var(--ps-f);--ps-sl:var(--ps-f)}
+.g-offen,.tile.s-offen{--ps-s:var(--ps-o);--ps-sl:var(--ps-o);--ps-tint:var(--ps-tint-o)}
+.g-bau,.tile.s-bau{--ps-s:var(--ps-b);--ps-sl:var(--ps-b-edge);--ps-tint:var(--ps-tint-b)}
+.g-fertig,.tile.s-fertig{--ps-s:var(--ps-f);--ps-sl:var(--ps-f);--ps-tint:var(--ps-tint-f)}
 /* open and in progress share one grid; their headings are said by the band on each card */
 .db:has(>.grp .tile){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(600px,100%),1fr));column-gap:12px;row-gap:12px;align-content:start}
 .db:has(>.grp .tile)>*{grid-column:1/-1;margin:0}
@@ -145,29 +152,14 @@ html:root[data-m=dark] .tile.s-bau .ps-band b{color:var(--ps-b)}
 .tile.ps-card>a:hover .th{color:var(--acc)}
 /* with cards to look at, "nothing is open" is said by the count of the filter; a reader of the page still hears it */
 .db:has(>.grp.g-bau)>.calm{position:absolute;width:1px;height:1px;padding:0;contain:strict;clip-path:inset(50%);white-space:nowrap}
-/* finished: small lines, several columns where there is room; a line unfolds in place */
-.grp.g-fertig .lh{margin-bottom:4px}
+/* finished: the same tile, a little quieter and one more in a row */
+.grp.g-fertig .lh{margin-bottom:8px}
 .grp.g-fertig .lh h2::before{content:'';display:inline-block;width:13px;height:13px;margin-right:10px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
-.grp.g-fertig>.tiles:empty{display:none}
-.ps-cols{display:flex;align-items:flex-start;gap:12px}
-.ps-col{flex:1 1 0;min-width:0;overflow:hidden;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
-.tile.ps-lined{min-height:0}
-.tile.ps-lined+.tile.ps-lined{border-top:1px solid var(--line)}
-.tile.ps-lined>a{display:none}
-.ps-line{display:grid;grid-template-columns:36px minmax(0,1fr) auto 18px;align-items:center;gap:0 10px;width:100%;min-height:48px;padding:6px 12px 6px 14px;border:0;background:none;color:var(--tx);font:inherit;font-size:16px;line-height:20px;text-align:left;cursor:pointer}
-.ps-line:hover,.ps-line[aria-expanded=true]{background:var(--accbg)}
-html body .ps-line:focus-visible{outline-offset:-3px}
-.ps-line b{font-weight:700;font-variant-numeric:tabular-nums;color:var(--mu)}
-.ps-name{min-width:0;overflow-wrap:anywhere}
-.ps-line[aria-expanded=true] .ps-name{font-weight:700}
-.ps-when{color:var(--mu);font-size:15px;font-variant-numeric:tabular-nums}
-.ps-line svg{width:14px;height:14px;color:var(--mu);transition:transform .16s}
-.ps-line[aria-expanded=true] svg{transform:rotate(90deg)}
-.ps-more{display:grid;justify-items:start;gap:8px;padding:10px 14px 16px 60px;line-height:1.45;overflow-wrap:anywhere}
-.ps-more[hidden]{display:none}
-.ps-meta{color:var(--mu);font-size:15px}
-.ps-chosen{display:grid;gap:2px}.ps-chosen b{font-weight:700}
-.ps-open{display:inline-flex;align-items:center;min-height:48px;text-decoration:none}
+.db>.grp.g-fertig>.tiles{grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr))}
+.tile.ps-card.s-fertig .ps-band{min-height:40px;padding-block:4px;border-bottom-width:2px}
+.tile.ps-card.s-fertig .ps-band b{font-size:18px}
+.tile.ps-card.s-fertig .tn b{font-size:24px}
+.tile.ps-card.s-fertig .th{font-size:19px}
 /* nothing open or in progress */
 .db>.calm{margin:0;padding:18px 22px;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
 .db>.calm:has(.ps-alldone){flex-wrap:wrap;gap:2px 14px}
@@ -180,20 +172,16 @@ html body .ps-line:focus-visible{outline-offset:-3px}
 .p-mockup .mpic .pic{display:none}
 .p-mockup .mpic .see{min-height:48px;color:var(--acc);font-size:17px;font-weight:700}
 .p-mockup .mpic:hover .see{text-decoration:underline;text-underline-offset:3px}
-/* the filter: open and in progress louder than finished */
-.top .seg .sg{min-height:60px}
-.top .seg .sg:is(.f-offen,.f-bau,.f-fertig)::before{content:'';flex:none;width:13px;height:13px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
-.top .seg .sg.f-fertig::before{width:9px;height:9px}
-.top .seg .sg:is(.f-offen,.f-bau){color:var(--tx);font-size:20px;font-weight:700}
-.top .seg .sg:is(.f-offen,.f-bau) b{font-size:28px}
-.top .seg .sg.f-fertig{font-size:16px}
-#app.p-dash{--top:132px}
+/* the filter: four equal parts, only the chosen one carries the line */
+.top .seg .sg{min-height:56px;font-size:19px;font-weight:600}
+.top .seg .sg b{font-size:21px;font-weight:700}
+#app.p-dash{--top:128px}
 
 /* ---- older Zentralen: one bar of their own with the words "Hell" and "Dunkel" ---- */
 #app:not([class^=p-])>header.top{position:sticky;top:0;height:auto;min-height:56px;background:var(--ps-plate);color:var(--ps-ink)}
 #app:not([class^=p-])>header.top::before{content:none}
 #app:not([class^=p-])>header.top>:is(img,b,.sub){display:none}
-#app:not([class^=p-])>header.top>.ps-title{display:flex}
+#app:not([class^=p-])>header.top .ps-title{display:flex}
 #app:not([class^=p-])>header.top>.sp{order:1;flex:1}
 #app:not([class^=p-])>header.top>.cnt{order:2;color:var(--ps-dim);font-size:15px}.top .cnt b{color:var(--ps-ink)}
 #app:not([class^=p-])>header.top>.ps-tools{order:3;margin-left:0!important}
@@ -220,18 +208,25 @@ html:root{--page:16px}
 #app:not([class^=p-]) .selbar{flex-wrap:wrap;gap:8px}
 #app:not([class^=p-]) .selbar .info{flex:1 0 100%}
 }
+/* below this width the path of a deeper page has a row of its own, which starts with "Mockups" */
+@media(max-width:1099px){#app[class^=p-]:not(.p-dash)>header.top .ps-sep{display:none}}
+/* a phone: the name of the project stands small above the page, the whole block leads back */
+@media(max-width:599px){
+/* a least width, so that the switch of an older Zentrale takes a second row and not the room of the name */
+.ps-haus{flex:1 1 150px;background:var(--ps-plate)}
+.ps-way{position:relative;flex:1;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding-bottom:3px}
+.ps-haus .ps-project{position:absolute;inset:0;align-items:flex-start;gap:6px;max-width:none;padding:3px 4px 0;font-size:15px;line-height:18px}
+.ps-project .ps-art.logo{--s:18px}.ps-haus .ps-project .sign{width:18px;height:18px}
+.ps-project .ps-art.word{--s:min(22px,calc(120px / var(--w)))}
+.ps-haus .ps-sep{display:none}
+.ps-way>.ps-title{position:relative;max-width:100%;min-height:0;padding:0 4px;background:none;font-size:17px;line-height:22px;white-space:nowrap;pointer-events:none}
+#app[class^=p-]:not(.p-dash)>header.top .ps-project{align-items:center;padding-top:0;font-size:17px}
+}
 @media(max-width:700px){
-.ps-haus .ps-project{max-width:40vw}
-#app>header.top>.ps-title,#app:not([class^=p-])>header.top>.ps-title{display:none}
-#app.p-dash{--top:180px}
-/* four parts in one row: the word above its number, the tint says the state */
-#app>header.top .seg .sg{flex:1 1 auto;flex-direction:column;justify-content:center;gap:0;min-height:64px;padding:2px 4px}
-#app>header.top .seg .sg:is(.f-offen,.f-bau,.f-fertig)::before{content:none}
-#app>header.top .seg .sg:is(.f-offen,.f-bau){background:var(--ps-tint);font-size:17px}
-#app>header.top .seg .sg:is(.f-offen,.f-bau) b{font-size:24px;line-height:26px}
-.ps-line{grid-template-columns:36px minmax(0,1fr) 18px}
-.ps-line b{grid-column:1;grid-row:1/3}.ps-line .ps-name{grid-column:2;grid-row:1}.ps-line .ps-when{grid-column:2;grid-row:2}.ps-line svg{grid-column:3;grid-row:1/3}
-.ps-more{padding-left:14px}
+#app.p-dash{--top:176px}
+/* four equal parts in one row, the word above its number */
+#app>header.top .seg .sg{flex:1 1 0;flex-direction:column;justify-content:center;gap:0;min-height:60px;padding:2px 2px;font-size:16px}
+#app>header.top .seg .sg b{font-size:20px;line-height:24px}
 .ps-band{padding-inline:16px}.tile.ps-card .tc{padding-inline:16px}
 #app.p-mockup{--top:168px}
 #app.p-frage,#app.p-gross,#app.p-ansicht{--top:112px}

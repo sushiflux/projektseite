@@ -303,30 +303,9 @@
   }
 
   // ---------- sign of a project ----------
-  // It follows from the name alone, so it is the same on every page and stays when other projects come or go.
-  const SIGN_SEED = 682;
-  // drawings on 48 x 48, fixed strings only; "h" is the lighter second shade
-  const SIGNS = [
-    '<path d="M4 34a20 20 0 0 1 40 0z"/>',
-    '<path class="h" d="M14 38a15 15 0 0 1 30 0z"/><path d="M2 38a13 13 0 0 1 26 0z"/>',
-    '<path d="M8 42V24a16 16 0 0 1 32 0V42H30V24a6 6 0 0 0-12 0V42z"/>',
-    '<path d="M8 40C8 18 20 8 40 8C40 30 28 40 8 40z"/>',
-    '<circle class="h" cx="31" cy="24" r="13"/><circle cx="18" cy="24" r="13"/>',
-    '<path fill-rule="evenodd" d="M24 5a19 19 0 1 1 0 38a19 19 0 0 1 0-38zm0 11a8 8 0 1 0 0 16a8 8 0 0 0 0-16z"/>',
-    '<path d="M24 4C33 15 38 22 38 30a14 14 0 0 1-28 0C10 22 15 15 24 4z"/>',
-    '<path class="h" d="M3 17q10.500-10 21 0t21 0v9q-10.500 10-21 0t-21 0z"/><path d="M3 30q10.500-10 21 0t21 0v9q-10.500 10-21 0t-21 0z"/>',
-    '<ellipse cx="24" cy="36" rx="18" ry="7"/><ellipse class="h" cx="24" cy="23" rx="13" ry="6"/><ellipse cx="24" cy="12" rx="8" ry="5"/>',
-    '<path d="M6 8H42A36 34 0 0 1 6 42z"/>',
-    '<circle class="h" cx="24" cy="13" r="8"/><path d="M5 25H43A19 18 0 0 1 5 25z"/>',
-    '<path d="M24 24V5A19 19 0 0 0 24 43z"/><path class="h" d="M27 5a19 19 0 0 1 0 38z"/>',
-  ].map((d) => '<svg xmlns="http://www.w3.org/2000/svg" class="sign" viewBox="0 0 48 48" aria-hidden="true" focusable="false">' + d + '</svg>');
-  /** The same number for the same text, today and on every device. */
-  function hash(text, seed) {
-    let h = seed >>> 0;
-    for (const c of text.normalize('NFC')) { h = Math.imul(h ^ c.codePointAt(0), 16777619); h ^= h >>> 13; }
-    return h >>> 0;
-  }
-  const sign = (p) => fixed(SIGNS[hash(str(p.ordner), SIGN_SEED) % SIGNS.length]);
+  // drawn and measured in marke.js, which the bar of a Mockup-Zentrale uses too
+  const marken = window.projuvoMarke;
+  const sign = (p) => fixed(marken.sign(str(p.ordner)));
 
   // ---------- logo and wordmark from a project's own files ----------
   const THEMES = ['hell', 'dunkel'];
@@ -335,36 +314,6 @@
   const pictures = new Map();
   let pictureCount = 0, pictureLate = false, pictureTimer = 0;
 
-  /** The painted part of a picture, without its empty margins, and the height of its tallest line of lettering. */
-  function inkOf(img) {
-    const nw = img.naturalWidth || 300, nh = img.naturalHeight || 150, k = 480 / Math.max(nw, nh);
-    const W = Math.max(1, Math.round(nw * k)), H = Math.max(1, Math.round(nh * k));
-    const whole = { W, H, left: 0, top: 0, w: W, h: H, line: H };
-    let alpha;
-    try {
-      const canvas = Object.assign(doc.createElement('canvas'), { width: W, height: H });
-      const draw = canvas.getContext('2d', { willReadFrequently: true });
-      draw.drawImage(img, 0, 0, W, H);
-      alpha = draw.getImageData(0, 0, W, H).data;
-    } catch (e) { return whole; }
-    let left = W, right = -1, top = -1, bottom = -1, line = 0, from = 0, last = -9;
-    for (let y = 0; y < H; y++) {
-      let painted = false;
-      for (let x = 0; x < W; x++) {
-        if (alpha[(y * W + x) * 4 + 3] < 25) continue;
-        painted = true;
-        if (x < left) left = x;
-        if (x > right) right = x;
-      }
-      if (!painted) continue;
-      if (top < 0) top = y;
-      // the dot of an i still belongs to its line
-      if (y - last > 1 + H * .03) from = y;
-      last = bottom = y;
-      line = Math.max(line, y - from + 1);
-    }
-    return top < 0 ? null : { W, H, left, top, w: right - left + 1, h: bottom - top + 1, line };
-  }
   /** The loading state of one of a project's pictures, or null where it has none. Only its own two addresses count. */
   function entry(p, kind, theme) {
     const set = p.marke && p.marke[kind], url = set && set[theme];
@@ -375,7 +324,7 @@
     it = { url, state: 'wait', box: null, img };
     pictures.set(url, it);
     const done = () => { it.state = it.box ? 'ok' : 'failed'; pictureCount++; render(); };
-    img.onload = () => { it.box = inkOf(img); done(); };
+    img.onload = () => { it.box = marken.ink(img); done(); };
     img.onerror = done;
     img.src = url;
     return it;
@@ -396,23 +345,10 @@
   const themed = (values, make) => (values[0] === values[1] ? [values[0] ? make(values[0], '', '') : null]
     : values.map((v, i) => (v ? make(v, ' only-' + THEMES[i], THEMES[i]) : null)));
 
-  /** A picture in a slot of fixed size, measured in units of the sign height --s: logos fill a square, wordmarks share one line height. */
+  /** A picture in a slot of fixed size, measured in units of the sign height --s. */
   function art(it, kind, cls, theme) {
-    const b = it.box;
-    let k, width, x;
-    if (kind === 'logo') {
-      k = 1 / Math.max(b.w, b.h);
-      width = 1;
-      x = (1 - b.w * k) / 2 - b.left * k;
-    } else {
-      // very wide lettering a little smaller, compact lettering a little larger; two lines and very long names are held back
-      const line = .56 * Math.min(1.15, Math.max(.85, Math.pow(4.5 * b.h / b.w, .2)));
-      k = Math.min(line / b.line, .95 / b.h, 5.2 / b.w);
-      width = b.w * k;
-      x = -b.left * k;
-    }
     const slot = el('span', { c: 'brand ' + kind + cls, k: kind + theme }, [el('img', { a: { src: it.url, alt: '' } })]);
-    const set = { '--w': width, '--iw': b.W * k, '--ih': b.H * k, '--x': x, '--y': (1 - b.h * k) / 2 - b.top * k };
+    const set = marken.place(it.box, kind);
     for (const name of Object.keys(set)) slot.style.setProperty(name, set[name].toFixed(4));
     return slot;
   }
@@ -503,6 +439,15 @@
     return el('h1', { c: 'title', k: 'title', a: { 'aria-label': of ? title + ' ' + of : own, title: own } },
       p ? [...emblem(p, parts, words), ...(words ? naming(parts, title) : [el('span', { k: 'nm', t: title })])] : [el('span', { k: 'nm', t: title })]);
   }
+  /** Below a project: logo and name of the project belong together and lead back to it, then the page as a place inside. */
+  function pathOf(p, [name, to], page, of) {
+    const parts = p ? look(p, true) : null, back = 'Zurück zu ' + name;
+    return [
+      el('a', { c: 'title whose', k: 'whose', a: { href: to, 'aria-label': back, title: back } },
+        p ? [...emblem(p, parts, true), ...naming(parts, name)] : [el('span', { c: 'nm', k: 'nm', t: name })]),
+      el('span', { c: 'sep', k: 'sep', a: { 'aria-hidden': 'true' } }, [icon('chev')]),
+      el('h1', { c: 'page', k: 'title', t: page, a: { 'aria-label': of ? page + ' ' + of : null } })];
+  }
   /** On the overview the logo stands where a name stands elsewhere; the text of the wordmark is the heading. */
   const PRODUCT = 'Projuvo';
   const brandHeading = () => el('h1', { c: 'title pj', k: 'title' }, [
@@ -514,16 +459,15 @@
   function paintFrame(crumbs, p, wait, extra) {
     const { of, chk } = extra || {};
     const dark = root.dataset.m === 'dark';
-    // the overview itself is the house, so the path between starts behind it
-    const parents = crumbs.slice(1, -1).map(([name, to], i) => el('li', { k: 'crumb' + i }, [el('a', { a: { href: to } }, [icon('left'), el('span', { t: name })])]));
     const home = crumbs.length < 2;
+    // a page below a project: overview, project, page. The overview itself is the house.
+    const below = crumbs.length === 3 ? crumbs[1] : null;
     top.classList.toggle('home', home);
     children(top, el('div', {}, [
       el('div', { c: 'bar', k: 'bar' }, [
         houseButton(location.pathname === '/'),
-        el('div', { c: 'way', k: 'way' }, [
-          parents.length ? el('nav', { c: 'crumbs', k: 'crumbs', a: { 'aria-label': 'Pfad' } }, [el('ol', {}, parents)]) : null,
-          home ? brandHeading() : heading(p, of, crumbs[crumbs.length - 1][0])]),
+        el('div', { c: below ? 'way in' : 'way', k: 'way' },
+          below ? pathOf(p, below, crumbs[2][0], of) : [home ? brandHeading() : heading(p, of, crumbs[crumbs.length - 1][0])]),
         chk || null,
         el('div', { c: 'tools', k: 'tools' }, [
           account.on ? accountGroup() : null,
@@ -737,8 +681,43 @@
   const lead = (big, small) => el('p', { c: 'lead', k: 'lead' }, [el('b', { t: big }), small ? el('small', { t: small }) : null]);
   const hint = (text) => el('p', { c: 'hint', k: 'hint', t: text });
   const tline = (text, cls, key) => el('p', { c: 'tline' + (cls ? ' ' + cls : ''), k: key || 'tline', t: text });
-  /** The name of a tile. Its link covers the whole tile, only the lists and their entries lie above it. */
-  const goLink = (kind, p, spoken) => el('a', { c: 'go', k: 'go', a: { href: hrefOf(p) + kind + '/', 'aria-label': spoken || null } }, [LABEL[kind], icon('go')]);
+  /** The name of a tile. Its link covers the whole tile, only the fields, the lists and their entries lie above it. */
+  const goLink = (kind, p, spoken, chosen) => el('a', { c: 'go', k: 'go', a: { href: hrefOf(p) + kind + '/' + (chosen || ''), 'aria-label': spoken || null } }, [LABEL[kind], icon('go')]);
+
+  // ---------- the number fields, which narrow the list they stand above ----------
+  /**
+   * A number with its word. With a filter ({ name, chosen }) it is a button that shows only its kind; a second click
+   * shows all again. A zero is not clickable. All fields of a row have the same size.
+   */
+  function field(filter, value, cls, n, word, drawing) {
+    const none = !n || n === '–';
+    return el(filter ? 'button' : 'span', { c: 'nc fld ' + cls + (none ? ' null' : ''), k: value, a: filter
+      ? { type: 'button', 'data-act': 'pick', 'data-filter': filter.name, 'data-value': value, 'aria-pressed': String(filter.chosen === value), disabled: none ? '' : null } : null },
+    [el('b', { t: String(n) }), drawing || null, el('span', { c: 'wd' }, word)]);
+  }
+  const fields = (row, cls) => el('span', { c: 'ncs nfields n' + row.length + (cls ? ' ' + cls : ''), k: 'ncs' }, [el('span', { c: 'ng', k: 'ng' }, row)]);
+  /** The filter the address names, if it is one that has entries; anything else shows all. */
+  function picked(name, counts) {
+    const v = new URLSearchParams(location.search).get(name);
+    return v && Object.prototype.hasOwnProperty.call(counts, v) && counts[v] > 0 ? v : '';
+  }
+  /** The choice stands in the address, so it survives reload and back. */
+  function pick(button) {
+    const { filter, value } = button.dataset;
+    const q = new URLSearchParams(location.search);
+    if (button.getAttribute('aria-pressed') === 'true') q.delete(filter); else q.set(filter, value);
+    // a chosen group of the roadmap shows unfolded
+    if (route().view === 'roadmap') q.delete('auf');
+    const s = q.toString();
+    history.replaceState(Object.assign({}, history.state), '', location.pathname + (s ? '?' + s : '') + location.hash);
+    render();
+    // the new list starts at its top
+    const tile = button.closest('.tile4'), list_ = tile && tile.querySelector('.tscroll');
+    if (list_) list_.scrollTop = 0;
+    fades();
+  }
+  const FIELD_STATE = { o: 'offen', b: 'arbeit', f: 'fertig' };
+  const stateCounts = (parts) => Object.fromEntries(parts.map((x) => [FIELD_STATE[x.s], x.n]));
   const action = (text, pri) => el('span', { c: 'act' + (pri ? ' pri' : ''), k: 'act', t: text, a: { 'aria-hidden': 'true' } });
   /** One of the four tiles. Without "go" there is no page to lead to. */
   function tile(kind, { go, note, noteClass, noteMore, act, cls, kids }) {
@@ -771,7 +750,8 @@
 
   // ---- security: the numbers, then every finding, the most urgent first
   function securityTile(p) {
-    const s = sec.tile(p);
+    const chosen = picked('sicherheit', sec.counts(p.ordner));
+    const s = sec.tile(p, chosen), query = chosen ? '?zeige=' + chosen : '';
     if (s.kind === 'none') {
       return tile('sicherheit', { cls: ' absent', kids: [lead('–', 'Nichts zu prüfen'), hint('In diesem Projekt gibt es keine Paketliste und kein Container-Image.')] });
     }
@@ -782,10 +762,10 @@
     const first = s.items.findIndex((x) => x.wait);
     if (first >= 0) items[first].prepend(el('div', { c: 'vhead' }, [el('h3', { t: s.waits[0] }), el('p', { t: s.waits[1] })]));
     return tile('sicherheit', {
-      go: goLink('sicherheit', p, s.spoken), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '',
+      go: goLink('sicherheit', p, s.spoken, query), note: s.note.t, noteClass: s.note.warn ? 'warnt' : s.note.part ? 'part' : '',
       noteMore: s.vendor ? el('span', { c: 'vn', t: (s.note.t ? ' · ' : '') + s.vendor }) : null, act: action('Öffnen', !!s.urgent),
-      kids: [num.plate('sicherheit', p, sec.row(p)), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
-        items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/') : null, sec.copyRow(p)],
+      kids: [num.plate('sicherheit', p, sec.row(p), { name: 'sicherheit', chosen }), s.line ? tline(s.line, s.doubt ? 'warnt' : '') : null,
+        items.length ? entries('Sicherheit: was zu tun ist', items, 5, hrefOf(p) + 'sicherheit/' + query) : null, sec.copyRow(p)],
     });
   }
 
@@ -816,17 +796,19 @@
   /**
    * The list of a tile: what is open or in progress as large lines, then what is finished as small ones below.
    * items: { key, state, num, title, date, href }. limit: how many lines of both lists together a narrow screen shows.
+   * chosen: the one state the fields above narrow it to.
    */
-  function staged(label, items, limit, href, waits) {
+  function staged(label, all, limit, href, waits, chosen) {
+    const items = chosen ? all.filter((x) => x.state === chosen) : all;
     const big = items.filter((x) => x.state !== 'fertig');
     const done = items.filter((x) => x.state === 'fertig').sort(newestFirst);
     const top = big.length ? el('ul', { c: 'tlist big', k: 'big' }, big.map((x, i) => {
       const s = STATES[x.state][0];
       return line(x.key, 's-' + s + (waits && x.state === 'offen' ? ' waits' : '') + (i >= limit ? ' extra' : ''), x.href, chipOf(x.state), titled(x.num, x.title));
-    })) : allDone('calm');
+    })) : chosen ? null : allDone('calm');
     if (!done.length) return big.length ? scrolling(label, el('div', { c: 'lists', k: 'lists' }, [top]), more(big.length > limit, items.length, href)) : top;
     // on a narrow screen the finished lines get what the large ones leave, four at most
-    const room = Math.max(0, Math.min(4, limit - big.length));
+    const room = chosen ? limit : Math.max(0, Math.min(4, limit - big.length));
     const small = el('ul', { c: 'tlist small' + (room ? '' : ' none'), k: 'small' }, done.map((x, i) => el('li', { k: x.key, c: 'done' + (i >= room ? ' extra' : '') }, [
       // the heading above says it to the eye, this word says it line by line to a screen reader
       el('a', { c: 'ti', a: { href: x.href } }, [el('span', { c: 'is sr', t: 'fertig' }), titled(x.num, x.title), el('small', { t: shortDate(x.date) })])])));
@@ -839,7 +821,10 @@
   function mockupsTile(p) {
     if (!p.mockups) return absent('mockups', 'Sie erscheinen von selbst, sobald es intern\\mockups\\index.html gibt.');
     const z = mockupNumbers(p), waits = !!(z && z.open > 0);
-    const head = { go: goLink('mockups', p), act: action('Öffnen', waits), noteClass: waits ? 'waits' : '',
+    const parts = z ? partsOf('mockups', p) : [], chosen = picked('mockups', stateCounts(parts));
+    // the Zentrale opens with the same filter; older ones, which do not tell the states apart, know none
+    const query = chosen && !parts.some((x) => x.s === 'r') ? '#/stand&s=' + (chosen === 'arbeit' ? 'bau' : chosen) : '';
+    const head = { go: goLink('mockups', p, null, query), act: action('Öffnen', waits), noteClass: waits ? 'waits' : '',
       note: z ? (waits ? count(z.open, 'wartet', 'warten') + ' auf dich · ' : '') + z.all + ' gesamt' : '' };
     if (!z) return tile('mockups', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Mockup-Seite nennt keine.')] }));
     const json = got('mock', p);
@@ -852,9 +837,9 @@
         return { key: i + ' ' + topic, state: stateOf(x), num: Number(x.nr) ? String(Number(x.nr)) : '', title: str(x.name) || topic,
           date: x.datum, href: entryHref(p, 'mockups', topic ? encodeURIComponent(topic) : '') };
       });
-      body = items.length || z.all ? staged('Alle Mockups', items, 5, hrefOf(p) + 'mockups/', waits) : tline('Noch kein Mockup.');
+      body = items.length || z.all ? staged('Alle Mockups', items, 5, hrefOf(p) + 'mockups/' + query, waits, chosen) : tline('Noch kein Mockup.');
     }
-    return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p), body] }));
+    return tile('mockups', Object.assign(head, { kids: [num.plate('mockups', p, null, { name: 'mockups', chosen }), body] }));
   }
 
   // ---- changelog: the numbers, then every version with what it brought, in short
@@ -938,16 +923,17 @@
   // ---- roadmap: the numbers, then every step: open, in progress, done
   function roadmapTile(p) {
     if (!p.roadmap) return absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
-    const z = p.roadmap.zahlen, head = { go: goLink('roadmap', p), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', act: action('Öffnen', false) };
+    const z = p.roadmap.zahlen, chosen = z ? picked('roadmap', stateCounts(partsOf('roadmap', p))) : '', query = chosen ? '?zeige=' + chosen : '';
+    const head = { go: goLink('roadmap', p, null, query), note: z ? (Number(z.alle) || 0) + ' gesamt' : '', act: action('Öffnen', false) };
     if (!z) return tile('roadmap', Object.assign(head, { kids: [lead('Keine Zahlen', 'Diese Roadmap lässt sich noch nicht zählen.')] }));
     const json = got('road', p);
     let body = pending('Die Punkte');
     if (json) {
       const items = inOrder(points(json), (x) => x.stand).map((x, i) => ({ key: i + ' ' + str(x.nummer), state: x.stand, num: str(x.nummer), title: str(x.titel),
         date: x.datum, href: entryHref(p, 'roadmap', 'punkt-' + encodeURIComponent(str(x.nummer))) }));
-      body = items.length || Number(z.alle) ? staged('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/', false) : tline('Noch kein Punkt.');
+      body = items.length || Number(z.alle) ? staged('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/' + query, false, chosen) : tline('Noch kein Punkt.');
     }
-    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p), body] }));
+    return tile('roadmap', Object.assign(head, { kids: [num.plate('roadmap', p, null, { name: 'roadmap', chosen }), body] }));
   }
 
   function project(p) {
@@ -987,6 +973,7 @@
     const q = [];
     if (groups !== null) q.push('auf=' + ['offen', 'arbeit'].filter((k) => groups.has(k)).join(','));
     if (lines !== null) q.push('zeile=' + [...lines].map(encodeURIComponent).join(','));
+    if (asked('zeige') !== null) q.push('zeige=' + encodeURIComponent(asked('zeige')));
     history.replaceState(Object.assign({}, history.state), '', location.pathname + (q.length ? '?' + q.join('&') : ''));
     render();
   }
@@ -1076,22 +1063,22 @@
       part.style.flexGrow = String(g.items.length);
       return part;
     });
-    const large = groups.filter((g) => g.key !== 'fertig' && g.items.length);
+    const chosen = picked('zeige', Object.fromEntries(groups.map((g) => [g.key, g.items.length])));
+    const large = groups.filter((g) => g.key !== 'fertig' && g.items.length && (!chosen || g.key === chosen));
     return [
       el('section', { c: 'rsum', k: 'rsum', a: { 'aria-label': 'Zahlen' } }, [
         el('p', { c: 'rtotal', k: 'total' }, [el('b', { t: String(Number(z.alle) || 0) + ' gesamt' })]),
         el('span', { c: 'shares', k: 'shares', a: { 'aria-hidden': 'true' } }, shares),
-        el('div', { c: 'rjump', k: 'jump' }, groups.map((g) => el('button', { c: 'jump s-' + g.s + (g.items.length ? '' : ' null'), k: 'j' + g.key,
-          a: { type: 'button', 'data-act': 'jump', 'data-group': g.key, disabled: g.items.length ? null : '' } },
-          [chip(), el('b', { t: String(g.items.length) }), ' ', g.word]))),
+        el('div', { c: 'rfields', k: 'fields', a: { role: 'group', 'aria-label': 'Liste filtern' } },
+          [fields(groups.map((g) => field({ name: 'zeige', chosen }, g.key, 's-' + g.s, g.items.length, [doc.createTextNode(g.word)])))]),
         json.gekuerzt ? el('p', { c: 'rcut', k: 'cut', t: 'Gekürzt: Die Roadmap ist länger, als hier gezeigt wird. Alles steht in intern\\ROADMAP.md.' }) : null]),
       // only the states that have entries; with neither open nor in progress one calm card stands for both
       ...large.map((g) => el('section', { c: 'rg s-' + g.s, k: 'rg-' + g.key, a: { id: 'rg-' + g.key } }, [
         el('h2', { k: 'h' }, [el('button', { c: 'rgh', a: { type: 'button', 'data-act': 'group', 'data-group': g.key, 'aria-expanded': String(open.has(g.key)) } },
           [icon('chev'), chip(), el('span', { t: g.name }), el('b', { t: String(g.items.length) })])]),
         open.has(g.key) ? el('ul', { c: 'rphases', k: 'rl' }, phased(g.items)) : null])),
-      large.length ? null : el('section', { c: 'allcalm', k: 'calm' }, [allDone('done')]),
-      finished(groups[2].items)];
+      large.length || chosen ? null : el('section', { c: 'allcalm', k: 'calm' }, [allDone('done')]),
+      !chosen || chosen === 'fertig' ? finished(groups[2].items) : null].filter(Boolean);
   }
 
   // ---------- changelogs: versions left, text right ----------
@@ -1255,7 +1242,7 @@
       else nodes = changelog(p);
     }
 
-    const signed = (at.view === 'project' || secView || roadView) && !missing ? p : null;
+    const signed = (at.view === 'project' || at.view === 'changelog' || secView || roadView) && !missing ? p : null;
     paintFrame(crumbs, signed, wait, {
       of: (secView || roadView) && p ? 'von ' + str(p.ordner) : '',
       chk: ['overview', 'project', 'security', 'allsec'].includes(at.view) && !missing && !data.failure ? sec.head(at.view !== 'allsec') : null,
@@ -1532,13 +1519,8 @@
       else if (act === 'signout') signOut();
       else if (act === 'group') showGroup(button.dataset.group, button.getAttribute('aria-expanded') !== 'true');
       else if (act === 'line') showLine(button.dataset.line, button.getAttribute('aria-expanded') !== 'true');
-      else if (act === 'jump') {
-        const key = button.dataset.group;
-        if (key !== 'fertig') showGroup(key, true);
-        const section = doc.getElementById('rg-' + key);
-        (section.querySelector('.rgh, .fl') || section).focus({ preventScroll: true });
-        section.scrollIntoView({ block: 'start' });
-      } else if (act === 'missing') {
+      else if (act === 'pick') pick(button);
+      else if (act === 'missing') {
         ui.missOpen = !ui.missOpen;
         button.setAttribute('aria-expanded', String(ui.missOpen));
         fit();
@@ -1636,10 +1618,10 @@
   const settingsView = PAGE === 'shell' && route().view === 'settings';
   const projectViews = PAGE === 'shell' && !settingsView;
   // security has its own request and its own rhythm
-  const sec = projectViews ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, writeClipboard, POLL_MS, TIMEOUT_MS }) : null;
+  const sec = projectViews ? window.ProjektSicherheit({ el, svg, icon, fixed, str, list, count, mark: (p) => emblem(p, look(p, false), false), hrefOf, ui, pad2, clock, getJson, Failure, problem, render, writeClipboard, POLL_MS, TIMEOUT_MS, field, fields, picked }) : null;
   // the bar parts of one area, as the other displays of the numbers need them
   const partsOf = (kind, p) => facts(kind, p).parts;
-  const num = projectViews ? window.ProjektZahlen({ el, icon, str, sec, partsOf }) : null;
+  const num = projectViews ? window.ProjektZahlen({ el, icon, str, sec, partsOf, field, fields }) : null;
   const ov = projectViews ? window.ProjektUebersicht({ el, icon, str, sec, num, byName, row, nameLink, mockupNumbers, hrefOf, originNote, main, render, enter: () => (ui.entered ? '' : 'enter') }) : null;
   const settings = settingsView ? window.ProjektEinstellungen({
     el, fixed, svg, icon, str, list, count, since, children, ui, problem, paintNotice, needVersion, clock,
