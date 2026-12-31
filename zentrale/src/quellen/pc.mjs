@@ -12,13 +12,25 @@ const pruefe = (gut) => { if (!gut) throw new Quellenfehler('nachricht'); };
 const marke = (m) => { pruefe(m === null || (typeof m === 'string' && /^[0-9a-f]{32}$/.test(m))); return m; };
 const oder = (wert, muster) => { pruefe(wert === null || (typeof wert === 'string' && muster.test(wert))); return wert; };
 
+/** Days with work, "YYYY-MM-DD +0100". Optional: an older sender does not know them, then null. */
+function tage(liste) {
+  if (liste === undefined || liste === null) return null;
+  pruefe(Array.isArray(liste) && liste.length <= 14);
+  for (const t of liste) {
+    pruefe(typeof t === 'string' && /^(?:19[7-9]\d|[2-9]\d{3})-\d\d-\d\d [+-](?:0\d|1[0-4])[0-5]\d$/.test(t));
+    const tag = t.slice(0, 10), zeit = Date.parse(tag);
+    pruefe(!Number.isNaN(zeit) && new Date(zeit).toISOString().startsWith(tag));
+  }
+  return [...liste];
+}
+
 function meldung(p, jetzt) {
   pruefe(p && typeof p === 'object' && ordnerErlaubt(p.ordner));
   pruefe(p.zuletzt === null || (Number.isSafeInteger(p.zuletzt) && p.zuletzt > 0));
   const l = p.liste ?? null;
   if (l !== null) pruefe(typeof l === 'object' && KANAELE.includes(l.kanal) && Number.isInteger(l.zeilen) && l.zeilen >= 0 && l.zeilen <= 100_000);
   return { ordner: p.ordner, repo: oder(p.repo, /^[\w.-]{1,100}$/), konto: oder(p.konto, /^[a-z0-9_.-]{1,100}$/), zuletzt: p.zuletzt !== null && p.zuletzt < jetzt + 366 * 86400_000 ? p.zuletzt : null,
-    liste: l && { kanal: l.kanal, zeilen: l.zeilen }, klein: marke(p.klein), mockups: marke(p.mockups) };
+    arbeitstage: tage(p.arbeitstage), liste: l && { kanal: l.kanal, zeilen: l.zeilen }, klein: marke(p.klein), mockups: marke(p.mockups) };
 }
 
 /** `verbindung` is what verbindung.mjs returns; its key appears as soon as a PC has used the code, without a restart. */

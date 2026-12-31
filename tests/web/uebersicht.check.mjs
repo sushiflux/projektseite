@@ -6,6 +6,11 @@ const ALL = ['Apfelkiste', 'Bergblick-Verwaltungsportal', 'Müller', 'Nordlicht'
 const [APFEL, BERG, MUELLER, NORD, PROBE, STERN, ZEIT] = ALL;
 const VIEWS = ['zeilen', 'kacheln', 'wichtig'];
 
+/** A day as the server names it, so many days before today on this computer's calendar. */
+const day = (ago) => { const d = new Date(); d.setDate(d.getDate() - ago); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-'); };
+/** The sample projects with the days they were worked on; who is not named was not. */
+const worked = (ages) => sampleProjects().map((p) => ({ ...p, arbeitstage: (ages[p.ordner] || []).map(day) }));
+
 function register({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot }) {
   /** The names as they stand on the page, row by row or card by card. */
   const names = (page, list = '.ovbody') => page.$$eval(list + ' .tiles .nm, ' + list + '.tiles .nm', (els) => els.map((e) => e.textContent));
@@ -123,6 +128,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { page } = v;
       const orders = {
         zuletzt: [NORD, STERN, APFEL, ZEIT, BERG, MUELLER, PROBE],
+        // the sample data does not tell the days: each project counts with the one day of "zuletzt"
+        arbeit: [NORD, STERN, APFEL, ZEIT, BERG, MUELLER, PROBE],
         mockups: [ZEIT, STERN, APFEL, BERG, MUELLER, NORD, PROBE],
         roadmap: [ZEIT, APFEL, STERN, BERG, MUELLER, NORD, PROBE],
         sicherheit: [APFEL, STERN, BERG, MUELLER, ZEIT, NORD, PROBE],
@@ -223,32 +230,43 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
-    test('what matters first: waiting and latest work large, the others sorted and small', async () => {
+    test('what matters first: the projects worked on most stand large, what waits lifts nobody', async () => {
       const mock = await startMock();
+      // five were worked on; Sternwarte and Zeitwerk rest, although their mockups wait and their "zuletzt" is recent
+      mock.state.projects = worked({ [APFEL]: [1, 2, 3, 4, 5], [MUELLER]: [2, 4, 6, 8], [NORD]: [0], [BERG]: [0], [PROBE]: [13] });
       const v = await start(mock, '/?ansicht=wichtig');
       const { page } = v;
-      // two wait, so one more: the latest work
-      assert.deepEqual(await names(page, '.v-big'), [STERN, ZEIT, NORD]);
-      assert.deepEqual(await names(page, '.v-small'), [APFEL, BERG, MUELLER, PROBE]);
-      assert.deepEqual(await page.locator('.grp').allTextContents(), ['Jetzt dran', 'Alle anderen']);
-      assert.deepEqual(await page.locator('.c-lead').allTextContents(), ['Ein Mockup wartet auf deine Wahl.', '11 Mockups warten auf deine Wahl.', 'Hier hast du zuletzt gearbeitet.']);
-      assert.deepEqual(await page.locator('.c-next').allTextContents(), ['Als Nächstes laut RoadmapDie neue Startseite', 'In Arbeit laut RoadmapAusliefern', 'Als NächstesKeine Roadmap.']);
-      assert.deepEqual(await page.$$eval('.c-go', (els) => els.map((e) => [e.textContent, e.getAttribute('href'), e.classList.contains('pri')])),
-        [['Mockup ansehen', '/sternwarte/mockups/', true], ['Mockup ansehen', '/zeitwerk/mockups/', true], ['Projekt öffnen', '/nordlicht/', false]]);
+      // four at most; often beats once today; a tie goes to the later "zuletzt"
+      assert.deepEqual(await names(page, '.v-big'), [APFEL, MUELLER, NORD, BERG]);
+      assert.deepEqual(await names(page, '.v-small'), [PROBE, STERN, ZEIT]);
+      assert.deepEqual(await page.locator('.grp > [data-k=text]').allTextContents(), ['Daran arbeitest du', 'Alle anderen']);
+      assert.deepEqual(await page.locator('.c-why').allTextContents(), ['Gestern, an 5 Tagen in den letzten 2 Wochen', 'Vor 2 Tagen, an 4 Tagen in den letzten 2 Wochen',
+        'Heute, an 1 Tag in den letzten 2 Wochen', 'Heute, an 1 Tag in den letzten 2 Wochen']);
+      assert.deepEqual(await page.locator('.c-lead').allTextContents(), Array(4).fill('Hier wartet gerade nichts.'));
+      // among the others, what waits says so, and the head still names it
+      const marked = await page.$$eval('.v-small > li', (els) => els.map((e) => [e.querySelector('.nm').textContent, e.querySelector('.tile').classList.contains('waits'), e.querySelector('.c-meta .flag')?.textContent || '']));
+      assert.deepEqual(marked, [[PROBE, false, ''], [STERN, true, 'wartet auf dich'], [ZEIT, true, 'wartet auf dich']]);
+      assert.deepEqual(await page.locator('.todos > li a.todo .tn').allTextContents(), [STERN, ZEIT]);
+      // by default the others follow the work too, and the button says so
+      assert.equal(await page.getAttribute('.sortbtn', 'aria-label'), 'Sortiert nach: Oft bearbeitet');
+      assert.deepEqual(await page.locator('.v-small .ago').allTextContents(), ['an 1 Tag, zuletzt vor 13 Tagen', '2 Wochen ohne Arbeit', '2 Wochen ohne Arbeit']);
+      await inspect(page, 'worked on');
       // sorting acts on the lower part only
+      await sortBy(page, 'name');
+      assert.deepEqual(await names(page, '.v-big'), [APFEL, MUELLER, NORD, BERG]);
+      assert.deepEqual(await names(page, '.v-small'), [PROBE, STERN, ZEIT]);
       await sortBy(page, 'roadmap');
-      assert.deepEqual(await names(page, '.v-big'), [STERN, ZEIT, NORD]);
-      assert.deepEqual(await names(page, '.v-small'), [APFEL, BERG, MUELLER, PROBE]);
-      await sortBy(page, 'updates');
-      assert.deepEqual(await names(page, '.v-small'), [APFEL, MUELLER, BERG, PROBE]);
+      assert.deepEqual(await names(page, '.v-small'), [ZEIT, STERN, PROBE]);
       // the small cards say their numbers to screen readers and show them on pointer and focus, without moving anything
       const cell = page.locator('.v-small a.zl[data-row=roadmap]').first();
-      assert.match(await cell.getAttribute('aria-label'), /^Roadmap von Apfelkiste: 199 offen, 12 in Arbeit, 371 fertig, 582 gesamt$/);
+      assert.match(await cell.getAttribute('aria-label'), /^Roadmap von Zeitwerk: 1111 offen, 88 in Arbeit, 51 fertig, 1250 gesamt$/);
       const shown = () => cell.evaluate((e) => getComputedStyle(e, '::after').display !== 'none' && getComputedStyle(e, '::after').content);
       assert.equal(await shown(), false);
+      // the pointer must not have to scroll there between the two measurements
+      await cell.scrollIntoViewIfNeeded();
       const still = await boxes(page, '.v-small .tile, .v-small .zl');
       await cell.hover();
-      assert.match(await shown(), /199 offen/);
+      assert.match(await shown(), /1111 offen/);
       assert.deepEqual(await boxes(page, '.v-small .tile, .v-small .zl'), still);
       await inspect(page, 'small cards with tip');
       await page.mouse.move(0, 0);
@@ -256,24 +274,105 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await cell.focus();
       await page.keyboard.press('Shift+Tab');
       await page.keyboard.press('Tab');
-      assert.match(await shown(), /199 offen/);
+      assert.match(await shown(), /1111 offen/);
       await finish(mock, v);
     });
 
-    test('what matters first: urgent leads, and with four waiting nothing is added', async () => {
+    test('what matters first: what waits is marked on a large card, and news neither move nor grow anything', async () => {
       const mock = await startMock({ security: urgentSecurity() });
+      mock.state.projects = worked({ [STERN]: [0, 1], [APFEL]: [3], [NORD]: [5] });
       const v = await start(mock, '/?ansicht=wichtig');
       const { page } = v;
-      assert.deepEqual(await names(page, '.v-big'), [APFEL, ZEIT, STERN, NORD]);
-      assert.equal(await page.locator('.v-big > li').first().locator('.flag').textContent(), 'dringend');
-      assert.equal(await page.locator('.c-go').first().getAttribute('href'), '/apfelkiste/sicherheit/');
-      await inspect(page, 'four cards');
+      assert.deepEqual(await names(page, '.v-big'), [STERN, APFEL, NORD]);
+      assert.deepEqual(await page.$$eval('.v-big .tile', (els) => els.map((e) => [e.classList.contains('waits'), e.classList.contains('urgent'), !!e.querySelector('.c-lead.urgent svg')])),
+        [[true, false, false], [false, true, true], [false, false, false]]);
+      assert.deepEqual(await page.locator('.c-lead').allTextContents(), ['Ein Mockup wartet auf deine Wahl.', '2 dringende Befunde sollten behoben werden.', 'Hier wartet gerade nichts.']);
+      assert.deepEqual(await page.$$eval('.c-go', (els) => els.map((e) => [e.textContent, e.getAttribute('href'), e.classList.contains('pri')])),
+        [['Mockup ansehen', '/sternwarte/mockups/', true], ['Befund ansehen', '/apfelkiste/sicherheit/', true], ['Projekt öffnen', '/nordlicht/', false]]);
+      assert.deepEqual(await page.locator('.c-next').allTextContents(), ['Als Nächstes laut RoadmapDie neue Startseite',
+        'In Arbeit laut RoadmapEin sehr langer Name, der in einer Karte über mehrere Zeilen läuft und trotzdem nichts abschneidet', 'Als NächstesKeine Roadmap.']);
+      const places = () => boxes(page, '.v-big .tile, .v-small .tile, .v-small .zl');
+      const before = [await names(page), await places()];
+      // a list starts to wait for a resting project, and another one is worked on suddenly
       mock.state.open = { 'müller': { kanal: 'nightly', zeilen: 2 } };
+      await change(page, mock, (p) => (p.ordner === BERG ? { ...p, arbeitstage: [0, 1, 2, 3, 4, 5].map(day) } : p),
+        { fn: () => document.querySelector('.v-small .flag') && document.querySelectorAll('.v-small .flag').length === 2, arg: null });
+      assert.deepEqual([await names(page), await places()], before);
       await page.reload();
       await ready(page);
-      assert.deepEqual(await names(page, '.v-big'), [APFEL, ZEIT, MUELLER, STERN]);
-      await inspect(page, 'four waiting');
+      assert.deepEqual(await names(page, '.v-big'), [BERG, STERN, APFEL, NORD]);
+      await inspect(page, 'four cards');
       await finish(mock, v);
+    });
+
+    test('what matters first: the 14 days, and without any work one list by "zuletzt"', async () => {
+      const mock = await startMock();
+      mock.state.projects = worked({ [APFEL]: [14, 20], [BERG]: [13] });
+      const v = await start(mock, '/?ansicht=wichtig');
+      const { page } = v;
+      assert.deepEqual(await names(page, '.v-big'), [BERG]);
+      assert.deepEqual(await page.locator('.c-why').allTextContents(), ['Vor 13 Tagen, an 1 Tag in den letzten 2 Wochen']);
+      mock.state.projects = worked({ [APFEL]: [14, 20] });
+      await page.reload();
+      await ready(page);
+      assert.equal(await page.locator('.v-big').count(), 0);
+      assert.deepEqual(await page.locator('.grp > [data-k=text]').allTextContents(), ['Alle Projekte']);
+      assert.deepEqual(await names(page, '.v-small'), [NORD, STERN, APFEL, ZEIT, BERG, MUELLER, PROBE]);
+      // a source that does not tell the days counts with the day of "zuletzt"
+      mock.state.projects = sampleProjects();
+      await page.reload();
+      await ready(page);
+      assert.deepEqual(await names(page, '.v-big'), [NORD, STERN, APFEL, ZEIT]);
+      assert.match((await page.locator('.c-why').allTextContents())[0], /^Zuletzt heute bearbeitet$/);
+      await finish(mock, v);
+    });
+
+    test('the sorting by work: default only in "Wichtiges zuerst", kept in address and browser only when chosen', async () => {
+      const mock = await startMock();
+      mock.state.projects = worked({ [ZEIT]: [0, 1, 2], [APFEL]: [0] });
+      const v = await start(mock);
+      const { page } = v;
+      const sorting = () => page.getAttribute('.sortbtn', 'aria-label');
+      const BY_WORK = 'Sortiert nach: Oft bearbeitet', BY_NAME = 'Sortiert nach: Name';
+      assert.equal(await sorting(), BY_NAME);
+      await page.click('.views a[data-k="wichtig"]');
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=wichtig']);
+      // the name chosen here is not the default, so it stands in the address and stays
+      await sortBy(page, 'name');
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '?ansicht=wichtig&sortiert=name']);
+      await page.reload();
+      await ready(page);
+      assert.equal(await sorting(), BY_NAME);
+      await page.click('.views a[data-k="zeilen"]');
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '']);
+      await page.goBack();
+      await page.waitForSelector('.v-small');
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '?ansicht=wichtig&sortiert=name']);
+      // back to the default: nothing is chosen any more
+      await sortBy(page, 'arbeit');
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=wichtig']);
+      await page.click('.views a[data-k="zeilen"]');
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '']);
+      // in the other views it is a choice like any other, with the note under the name
+      await sortBy(page, 'arbeit');
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?sortiert=arbeit']);
+      assert.deepEqual((await names(page)).slice(0, 2), [ZEIT, APFEL]);
+      assert.deepEqual((await page.locator('.ago').allTextContents()).slice(0, 2), ['an 3 Tagen, zuletzt heute', 'an 1 Tag, zuletzt heute']);
+      await page.click('.views a[data-k="wichtig"]');
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=wichtig']);
+      await page.reload();
+      await ready(page);
+      await page.click('.views a[data-k="kacheln"]');
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=kacheln&sortiert=arbeit']);
+      await v.done();
+      // the store of before held "name" also when nobody had chosen it
+      for (const [kept, expected] of [[{ ansicht: 'wichtig', sortiert: 'name' }, BY_WORK], [{ ansicht: 'wichtig', sortiert: 'roadmap' }, 'Sortiert nach: Offene Roadmap']]) {
+        const w = await start(mock, '/', { init: `localStorage.setItem('projektseite-uebersicht', '${JSON.stringify(kept)}')` });
+        assert.equal(await w.page.getAttribute('.sortbtn', 'aria-label'), expected);
+        assert.deepEqual(w.problems, []);
+        await w.done();
+      }
+      await mock.close();
     });
 
     test('keyboard: views, filters, headings and the sorting menu', async () => {
@@ -291,6 +390,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.equal(await page.locator('.sortmenu').isVisible(), true);
       assert.equal(await focused(), 'sortiert=name');
       await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), 'sortiert=arbeit');
       await page.keyboard.press('ArrowDown');
       assert.equal(await focused(), 'sortiert=mockups');
       await page.keyboard.press('End');

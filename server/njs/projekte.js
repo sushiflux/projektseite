@@ -14,7 +14,9 @@ const DATEIEN = { release: 'CHANGELOG.md', beta: 'CHANGELOG.beta.md', nightly: '
 const MAX_DATEI = 1024 * 1024;
 const TAG = 24 * 3600 * 1000;
 const FRISCH = 2000; // ms; a file written just now may still be growing, so nothing from it is kept
-const LOGENDE = 16384; // bytes read from the end of Git's log, however long it is
+// From the end of Git's log, however long it is: the last entry must begin within LOGENDE bytes; the days with work are
+// looked for in LOGTAGE bytes, a few hundred entries. In a log busier than that the oldest of the 14 days are not counted.
+const LOGENDE = 16384, LOGTAGE = 131072;
 const BILD = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
 /** Entries of the second root; none when it does not exist, which is the usual case. */
@@ -183,29 +185,49 @@ function roadmapListe(projekt) {
 }
 const hatRoadmap = (projekt) => { const i = echt(projekt, ROADMAP); return !!i && i.isFile() && i.size <= MAX_DATEI; };
 
-/** Time of the last entry in Git's log, in ms, or null. Name, mail address, message and ids of the entry are dropped right here. */
-function letzterEintrag(projekt) {
-  const namen = ['.git', 'logs', 'HEAD'], i = echt(projekt, namen);
-  if (!i || !i.isFile() || !i.size) return null;
+/**
+ * What the page takes from Git's log: { zeit: last entry in ms or null, bekannt, tage }, see auslesen.logArbeit. Name, mail
+ * address, message and ids of the entries are dropped right here.
+ */
+function gitLesen(projekt) {
+  const namen = ['.git', 'logs', 'HEAD'], i = echt(projekt, namen), nichts = { zeit: null, bekannt: true, tage: [] };
+  if (!i || !i.isFile() || !i.size) return nichts;
   let datei = null;
   try {
     datei = fs.openSync(pfadVon(projekt, namen), 'r');
-    const laenge = Math.min(i.size, LOGENDE), puffer = Buffer.alloc(laenge), ganz = laenge === i.size;
-    const ende = puffer.subarray(0, fs.readSync(datei, puffer, 0, laenge, i.size - laenge)).toString('utf8').replace(/\n+$/, '');
+    const laenge = Math.min(i.size, LOGTAGE), puffer = Buffer.alloc(laenge);
+    const gelesen = puffer.subarray(0, fs.readSync(datei, puffer, 0, laenge, i.size - laenge));
+    const ende = gelesen.subarray(Math.max(0, gelesen.length - LOGENDE)).toString('utf8').replace(/\n+$/, '');
     const von = ende.lastIndexOf('\n');
-    const m = von < 0 && !ganz ? null : /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) [+-]\d{4}(?:\t|$)/.exec(ende.slice(von + 1));
-    return m ? Number(m[1]) * 1000 : null;
-  } catch (fehler) { return null; } finally { if (datei !== null) fs.closeSync(datei); }
+    const m = von < 0 && i.size > LOGENDE ? null : /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) [+-]\d{4}(?:\t|$)/.exec(ende.slice(von + 1));
+    const arbeit = auslesen.logArbeit(gelesen.toString('utf8'), laenge === i.size);
+    return { zeit: m ? Number(m[1]) * 1000 : null, bekannt: arbeit.bekannt, tage: arbeit.tage };
+  } catch (fehler) { return nichts; } finally { if (datei !== null) fs.closeSync(datei); }
 }
+
+/** Read once per request and kept until the file changes. The 14 days are counted when answering, never kept. */
+const gitLog = (projekt) => projekt.git || (projekt.git = gemerkt(projekt, 'git', [['.git', 'logs', 'HEAD']], () => gitLesen(projekt)));
 
 /** When the project was last worked on: last entry in Git's log or last change of the roadmap, whichever is later. */
 function zuletzt(projekt) {
   const r = echt(projekt, ROADMAP), jetzt = Date.now();
   // a time far ahead comes from a wrong clock and says nothing; a few seconds are only two clocks that differ
-  const zeiten = [gemerkt(projekt, 'git', [['.git', 'logs', 'HEAD']], () => letzterEintrag(projekt)), r && r.isFile() ? r.mtimeMs : null].filter((t) => t !== null && t > 0 && t < jetzt + TAG);
+  const zeiten = [gitLog(projekt).zeit, r && r.isFile() ? r.mtimeMs : null].filter((t) => t !== null && t > 0 && t < jetzt + TAG);
   return zeiten.length ? new Date(Math.min(jetzt, Math.max.apply(null, zeiten))).toISOString() : null;
+}
+
+/**
+ * The days of the last two weeks with work, newest first: commits, and the day of the last change of the roadmap, taken in
+ * the time zone of the server (TZ). Null where the source does not tell the days, then the page goes by "zuletzt".
+ */
+function arbeitstage(projekt) {
+  const log = gitLog(projekt);
+  if (!log.bekannt) return null;
+  const r = echt(projekt, ROADMAP);
+  const eintraege = r && r.isFile() ? log.tage.concat([[Math.floor(r.mtimeMs / 1000), auslesen.ortszone(r.mtimeMs)]]) : log.tage;
+  return auslesen.arbeitstage(eintraege, Date.now()).map((t) => t[0]);
 }
 
 const nurGithub = (projekt) => projekt.wurzel === WEITERE;
 
-export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelog, versionen, mockups, mockupListe, roadmap, zuletzt, roadmapListe, hatRoadmap };
+export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelog, versionen, mockups, mockupListe, roadmap, zuletzt, arbeitstage, roadmapListe, hatRoadmap };

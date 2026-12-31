@@ -129,7 +129,7 @@ Ein Lauf genügt: Der PC ist verbunden und sendet, sonst steht da, was nicht sti
 
 - Roadmaps, Changelogs und offene Listen sind nach höchstens einer Minute da, neue Mockups nach wenigen Minuten. Mockups erscheinen erst,
   wenn sie vollständig sind.
-- Gesendet werden nur Mockups, Roadmap, Changelogs, Logos, Paketlisten und wann zuletzt gearbeitet wurde. Nie Quellcode, Punkt-Dateien oder
+- Gesendet werden nur Mockups, Roadmap, Changelogs, Logos, Paketlisten, wann zuletzt und an welchen der letzten 14 Tage gearbeitet wurde. Nie Quellcode, Punkt-Dateien oder
   Schlüssel; Zugangsdaten in einer `nuget.config` werden vorher entfernt. In den Mockups zählen nur Webseiten, Bilder, Schriften, Medien und Texte.
 - Alles ist mit dem Schlüssel verschlüsselt, auch über `http`. Die Projekte werden nur gelesen, ein Port wird nicht geöffnet.
 - Ist der PC oder Unraid aus, geht es danach von selbst weiter. Unraid behält den letzten Stand, auch nach `trennen`.
@@ -202,13 +202,16 @@ Hersteller“ grau und „Support endet“ petrol. Zu jeder Farbe steht immer au
 | Ansicht | Zeilen (eine Zeile je Projekt, die Bereiche in Spalten), Kacheln (zwei je Reihe, Logo groß), Wichtiges zuerst |
 | Zahlen als | Balken (Standard), Ziffern (jede Zahl als kleine Karte), Ring (Anteil des Fertigen und was offen ist) |
 | Filter | Alle, Wartet auf dich, Mit Lücken (die du schließen kannst), Offenes (offene Roadmap oder offene Mockups) |
-| Sortiert | Name, Zuletzt bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
+| Sortiert | Name, Zuletzt bearbeitet, Oft bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
 
 - In den Zeilen sortiert auch ein Klick auf die Spaltenüberschrift.
 - Bei „Ring“ zeigt das Zeigen oder der Tastaturfokus auf einen Bereich alle seine Zahlen (nicht bei den kleinen Karten
   in „Wichtiges zuerst“, die sie selbst nennen). Ein gestrichelter brauner Ring heißt: Prüfung gescheitert oder veraltet.
-- „Wichtiges zuerst“ zeigt oben groß, was auf dich wartet, ergänzt um das zuletzt Bearbeitete; das Sortieren gilt dort für
-  die übrigen.
+- „Wichtiges zuerst“ zeigt oben groß unter „Daran arbeitest du“ bis zu vier Projekte, an denen du in den letzten 14 Tagen
+  am meisten gearbeitet hast (neuere Tage zählen mehr). Was auf dich wartet, hebt ein Projekt nicht nach oben; es ist an
+  seiner Karte markiert und steht im Kopf. Das Sortieren gilt für die übrigen, ohne eigene Wahl nach „Oft bearbeitet“.
+- Ein Arbeitstag ist ein Tag mit einem Commit (nicht Klonen, Holen oder Zweig wechseln) oder der Tag, an dem die Roadmap
+  zuletzt geändert wurde.
 - Die Reihenfolge ändert sich nur durch deine Wahl oder beim neuen Laden, nie während du hinschaust.
 
 Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit nichts springt, behält der Kopf die
@@ -288,8 +291,8 @@ OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `
 - Ausgeliefert werden nur die Seiten selbst, Dateien aus den Mockup-Ordnern und die Inhalte der Changelogs. Punkt-Dateien
   und Verknüpfungen nicht.
 - Von der Roadmap gehen nur die gezählten Unterphasen als reiner Text hinaus, nie die Datei selbst.
-- Aus `.git` liest der Webserver nur, wann zuletzt etwas eingetragen wurde (für „Zuletzt bearbeitet“). Name, Mailadresse, Nachricht und
-  Kennung gehen nie hinaus, und jede Anfrage nach `.git` gibt 404.
+- Aus `.git` liest der Webserver nur, wann zuletzt etwas eingetragen wurde und an welchen der letzten 14 Tage ein Commit dazukam
+  (für „Zuletzt“ und „Oft bearbeitet“). Name, Mailadresse, Nachricht und Kennung gehen nie hinaus, und jede Anfrage nach `.git` gibt 404.
 - Der Webserver hört nur auf `127.0.0.1`, weist fremde Hostnamen ab und bindet alle Ordner nur lesend ein.
 - Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis

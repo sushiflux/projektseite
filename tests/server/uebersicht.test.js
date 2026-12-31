@@ -1,4 +1,4 @@
-// "zuletzt" and "naechstes" of the overview, and that nothing kept in memory ever hides a change.
+// "zuletzt", "arbeitstage" and "naechstes" of the overview, and that nothing kept in memory ever hides a change.
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -62,6 +62,70 @@ test('zuletzt: das Spätere aus Log und Roadmap', async () => {
   assert.equal((await lies()).Spaeter.zuletzt, iso(1730000000));
   schreib('Spaeter', ROADMAP, '- [ ] 1.1 Eins\n', Math.floor(Date.now() / 1000) + 10 * 86400);
   assert.equal((await lies()).Spaeter.zuletzt, iso(1730000000), 'ein Datum weit in der Zukunft zählt nicht');
+});
+
+// days relative to today, in the zone the invented log lines carry; noon, so that no test hangs on midnight
+const HEUTE = Math.floor((Date.now() / 1000 + 3600) / 86400);
+const mittag = (vor) => (HEUTE - vor) * 86400 + 12 * 3600 - 3600;
+const tag = (vor) => new Date((HEUTE - vor) * 86400000).toISOString().slice(0, 10);
+const commit = (vor, art = '') => logzeile(mittag(vor), 'commit' + art + ': ' + GEHEIM);
+
+test('arbeitstage: die Tage mit Commits der letzten 14, neueste zuerst; holen und wechseln ist keine Arbeit', async () => {
+  neu('Tage', { [LOGDATEI]: commit(20) + commit(14) + commit(13) + commit(9, ' (initial)') + commit(7, ' (amend)') + commit(5, ' (merge)') + commit(3, ' (cherry-pick)') + commit(2) + commit(2) + commit(2) });
+  const nurHolen = ['clone: from https://example.invalid/' + GEHEIM, 'checkout: moving from main to ' + GEHEIM, 'pull: Fast-forward', 'pull --rebase (pick): ' + GEHEIM, 'fetch origin: fast-forward', 'reset: moving to HEAD~1',
+    'rebase (start): checkout main', 'rebase (pick): commit: ' + GEHEIM, 'rebase (finish): returning to refs/heads/main', 'merge main: Fast-forward', 'commitment: ' + GEHEIM];
+  neu('Nur geholt', { [LOGDATEI]: nurHolen.map((n) => logzeile(mittag(1), n)).join('') });
+  // 23:30 UTC is already the next day where the clock is one hour ahead
+  const spaet = (HEUTE - 4) * 86400 - 1800;
+  neu('Zonen', { [LOGDATEI]: logzeile(spaet, 'commit: a', '+0100') + logzeile(spaet - 3 * 86400, 'commit: b', '+0000') + logzeile(mittag(1), 'commit: c', '+9999') });
+  neu('Kommende', { [LOGDATEI]: commit(6) + logzeile(mittag(-10), 'commit: ' + GEHEIM) });
+  // as the server writes it for a source that does not tell the days: no message at all
+  neu('Unbekannt', { [LOGDATEI]: logzeile(mittag(1), '') });
+  neu('Ohne Log', {});
+  const roadmapZeit = mittag(11);
+  neu('Plan', { [LOGDATEI]: commit(8) });
+  schreib('Plan', ROADMAP, '- [ ] 1.1 Eins\n', roadmapZeit);
+  neu('Nur Plan', {});
+  schreib('Nur Plan', ROADMAP, '- [ ] 1.1 Eins\n', mittag(4));
+  for (const lauf of ['frisch gelesen', 'gemerkt']) {
+    const p = await lies();
+    assert.deepEqual(p.Tage.arbeitstage, [2, 3, 5, 7, 9, 13].map(tag), 'der 14. Tag zählt nicht mehr, ' + lauf);
+    assert.deepEqual(p['Nur geholt'].arbeitstage, [], lauf);
+    assert.ok(p['Nur geholt'].zuletzt, 'zuletzt zählt weiter jeden Eintrag');
+    assert.deepEqual(p.Zonen.arbeitstage, [tag(4), tag(8)], lauf);
+    assert.deepEqual(p.Kommende.arbeitstage, [tag(6)], lauf);
+    assert.equal(p.Unbekannt.arbeitstage, null, lauf);
+    assert.deepEqual(p['Ohne Log'].arbeitstage, [], lauf);
+    assert.deepEqual(p.Plan.arbeitstage, [tag(8), tag(11)], lauf);
+    assert.deepEqual(p['Nur Plan'].arbeitstage, [tag(4)], lauf);
+  }
+  // the next commit is there with the next call
+  appendFileSync(ziel('Tage', LOGDATEI), commit(0));
+  assert.equal((await lies()).Tage.arbeitstage[0], tag(0));
+});
+
+test('arbeitstage: 14 volle Tage passen hinein; riesige und feindliche Logs bremsen und verraten nichts', async () => {
+  // twenty commits with a long message on each of the 14 days, older ones before them
+  let voll = commit(30).repeat(3000);
+  for (let vor = 13; vor >= 0; vor--) voll += logzeile(mittag(vor), 'commit: ' + GEHEIM + 'x'.repeat(150)).repeat(20);
+  neu('Voll', { [LOGDATEI]: voll });
+  neu('Voller', { [LOGDATEI]: commit(12) + commit(1).repeat(2000) });
+  neu('Zeilenmeer', { [LOGDATEI]: commit(3) + '\n'.repeat(400000) });
+  neu('Ohne Umbruch', { [LOGDATEI]: '0'.repeat(40) + ' ' + '0'.repeat(40) + ' ' + '> 1 +0100'.repeat(60000) });
+  neu('Klammern', { [LOGDATEI]: ('0'.repeat(40) + ' ' + '0'.repeat(40) + ' ' + '>'.repeat(15000) + '\n').repeat(40) + commit(2) });
+  neu('Lang', { [LOGDATEI]: commit(5) + logzeile(mittag(1), 'commit: ' + 'x'.repeat(20000)) });
+  neu('Muell', { [LOGDATEI]: Buffer.alloc(3 * 1024 * 1024, 0xff) });
+  const von = Date.now(), p = await lies();
+  assert.ok(Date.now() - von < 10000, 'in ' + (Date.now() - von) + ' ms');
+  assert.deepEqual(p.Voll.arbeitstage, Array.from({ length: 14 }, (x, i) => tag(i)));
+  // only the end of the log is read
+  assert.deepEqual(p.Voller.arbeitstage, [tag(1)]);
+  assert.deepEqual([p.Zeilenmeer.arbeitstage, p['Ohne Umbruch'].arbeitstage, p.Klammern.arbeitstage, p.Muell.arbeitstage], [[], [], [tag(2)], []]);
+  // a line longer than any real one is left out
+  assert.deepEqual(p.Lang.arbeitstage, [tag(5)]);
+  const log = spawnSync('docker', ['logs', u.name + '-web'], { encoding: 'utf8' });
+  assert.ok(!/signal \d|out of memory/i.test(log.stdout + log.stderr), 'kein Arbeiter wurde beendet');
+  assert.ok(!(log.stdout + log.stderr).includes(GEHEIM));
 });
 
 test('naechstes: erster in Arbeit, sonst erster offener, derselbe Titel wie auf der Roadmap-Seite', async () => {

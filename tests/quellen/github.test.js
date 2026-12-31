@@ -6,6 +6,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { join } from 'node:path';
 import { STILLE } from '../../zentrale/src/quellen/zusammen.mjs';
+import auslesen from '../../server/njs/auslesen.js';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
 import { alles, alsRepos, arbeitsordner, bis, blob, COMMIT, danach, falschesGithub, herkunft, KONTO, PROBE, schreib, sichtbar, TOKEN, VERBOTEN, warte, zeitVon, zentrale } from './hilfen.js';
 
@@ -16,6 +17,30 @@ async function aufbau(t, repos, mehr = {}) {
 }
 const da = (a, p) => { try { return readFileSync(join(a.ziel, p), 'utf8'); } catch { return null; } };
 const fertig = (a, n = 'alpha') => bis(() => herkunft(a.ziel)[n]?.fehler === null && existsSync(join(a.ziel, n)), 15_000, 'von GitHub geladen');
+/** What the web server makes of the log in the tree. */
+const tage = (a, n = 'alpha') => { const l = auslesen.logArbeit(da(a, n + '/.git/logs/HEAD') ?? '', true); return l.bekannt ? auslesen.arbeitstage(l.tage, Date.now()).map((t) => t[0]) : null; };
+/** So many days ago at noon, and the name of that day, both on the calendar of this computer. */
+const vorTagen = (vor) => { const d = new Date(); d.setDate(d.getDate() - vor); d.setHours(12, 0, 0, 0); return d; };
+const sekunden = (vor) => Math.floor(Math.min(vorTagen(vor).getTime(), Date.now() - 1000) / 1000);
+const datum = (vor) => { const d = vorTagen(vor); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, '0')).join('-'); };
+
+test('Tage mit Commits: aus derselben einen Frage wie der neueste, die auch danach nur bedingt ist', async (t) => {
+  const repos = alsRepos(PROBE, 'alpha', sekunden(2));
+  repos.alpha.frueher = [sekunden(2), sekunden(6), sekunden(13), sekunden(14), sekunden(60)];
+  repos.alpha.lang = 70_000; // an answer far larger than what is kept of others
+  const a = await aufbau(t, repos);
+  await fertig(a);
+  assert.deepEqual(tage(a), [datum(2), datum(6), datum(13)]);
+  assert.ok(!da(a, 'alpha/.git/logs/HEAD').includes('STRENG-GEHEIM'));
+  const fragen = () => a.g.anfragen.filter((x) => x.weg.startsWith(`/repos/${KONTO}/alpha/commits`));
+  a.g.anfragen.length = 0;
+  await warte(700);
+  assert.ok(fragen().length > 1 && fragen().every((x) => x.bedingt && x.weg.includes('per_page=100')), JSON.stringify(fragen().slice(0, 3)));
+  // one question for the branch per round, as before
+  assert.equal(new Set(fragen().map((x) => x.weg)).size, 1);
+  a.g.repos.alpha.zeit = sekunden(0);
+  await bis(() => tage(a)?.[0] === datum(0));
+});
 
 test('Alles Erlaubte aus beiden Repos, sonst nichts; danach nur bedingte Fragen', async (t) => {
   const a = await aufbau(t, alsRepos({ ...PROBE, ...VERBOTEN }, 'alpha', COMMIT, { 'fremd/ROADMAP.md': 'STRENG-GEHEIM' }));
@@ -129,7 +154,9 @@ test('Vorrang: PC vor GitHub, GitHub erst bei neuerem Commit und stillem PC, und
   const a = await aufbau(t, alsRepos({ ...PROBE, 'CHANGELOG.md': 'von GitHub' }, 'alpha-repo', alt), { pc: { schluessel }, jetzt });
   await fertig(a, 'alpha-repo');
   const pc = a.o('pc');
-  schreib(pc, Object.fromEntries(Object.entries({ ...PROBE, 'CHANGELOG.md': 'vom PC', '.git/config': `[remote "origin"]\n\turl = https://github.com/${KONTO}/Alpha-Repo.git\n` }).map(([p, i]) => ['Mein Projekt/' + p, i])));
+  // the PC was worked on three days ago, in its own zone
+  const logzeile = `${'0'.repeat(40)} ${'0'.repeat(40)} Name <n@example.org> ${sekunden(3)} +0100\tcommit: x\n`;
+  schreib(pc, Object.fromEntries(Object.entries({ ...PROBE, 'CHANGELOG.md': 'vom PC', '.git/logs/HEAD': logzeile, '.git/config': `[remote "origin"]\n\turl = https://github.com/${KONTO}/Alpha-Repo.git\n` }).map(([p, i]) => ['Mein Projekt/' + p, i])));
   const los = () => { const s = abgleich({ wurzel: pc, zustand: a.o('zustand'), adresse: a.z.adresse, schluessel, zeiten: { takt: 150, mockups: 300, pakete: 300 }, last: 1, jetzt }); s.fertig = s.laufe(); danach(t, () => { s.ende(); return s.fertig; }); return s; };
   let s = los();
   await bis(() => da(a, 'Mein Projekt/CHANGELOG.md') === 'vom PC');
@@ -150,6 +177,9 @@ test('Vorrang: PC vor GitHub, GitHub erst bei neuerem Commit und stillem PC, und
   versatz = STILLE + 60_000;
   await bis(() => da(a, 'Mein Projekt/CHANGELOG.md') === 'neuer Commit');
   await bis(() => herkunft(a.ziel)['Mein Projekt'].quelle === 'github');
+  // the days of both: the commit on GitHub and the work the PC told about
+  await bis(() => tage(a, 'Mein Projekt')?.length === 2);
+  assert.equal(tage(a, 'Mein Projekt')[1], datum(3));
   s = los();
   await bis(() => da(a, 'Mein Projekt/CHANGELOG.md') === 'vom PC');
   await bis(() => herkunft(a.ziel)['Mein Projekt'].quelle === 'pc');

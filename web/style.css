@@ -191,7 +191,6 @@ a.todo:hover{background-color:var(--accent-hover)}.todo:focus-visible{outline-of
 .ago{color:var(--dim);font-size:15px}
 .flag{display:inline-flex;align-items:center;gap:6px;width:fit-content;min-height:28px;padding:2px 10px;border-radius:var(--r);background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;white-space:nowrap}
 .flag.urgent{background:var(--urgent);color:var(--on-urgent)}.flag.urgent svg{width:16px;height:16px}
-.flag.last{background:var(--soft);color:var(--ink)}
 .flag.unset{visibility:hidden}
 .name{display:flex;flex:1;align-items:center;gap:11px;min-width:0;min-height:48px;font-size:21px;font-weight:700;line-height:1.1}
 .name:hover{color:var(--accent-ink)}
@@ -880,7 +879,7 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-kacheln .tile [data-row=roadmap] .words,.v-kacheln .tile [data-row=sicherheit] .words{min-height:19px}
 }
 
-/* ---- view "Wichtiges zuerst": what waits or was worked on last large, the others small ---- */
+/* ---- view "Wichtiges zuerst": what is worked on large, the others small ---- */
 .grp{margin:0 2px 8px;font-size:20px;font-weight:700;line-height:1.2}
 .v-big+.grp{margin-top:14px}
 .v-big{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -893,7 +892,11 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-big .name::after,.v-small .name::after{border-radius:10px}
 .v-big .name{gap:12px;--s:44px;font-size:24px}.v-big .name .sign{width:44px;height:44px;padding:8px}
 .v-big .name .brand.word{--s:min(44px,calc(190px/var(--w)))}
-.c-lead{min-height:1.25em;font-size:21px;font-weight:700;line-height:1.25;text-wrap:balance}
+.c-why{color:var(--dim);font-size:15px;line-height:19px}
+.c-lead{min-height:53px;font-size:21px;font-weight:700;line-height:1.25;text-wrap:balance}
+.c-lead.none{color:var(--dim);font-size:17px;font-weight:400;line-height:26px}
+.c-lead.waits{color:var(--accent-ink)}.c-lead.urgent{color:var(--urgent-ink)}
+.c-lead.urgent{display:flex;align-items:flex-start;gap:7px}.c-lead svg{flex:none;width:20px;height:20px;margin-top:3px}
 .c-next{display:grid;align-content:start;gap:1px;min-height:58px;overflow-wrap:anywhere}.c-next span:first-child{color:var(--dim);font-size:15px}
 .c-rows{display:grid;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
 .v-big .zl{position:relative;z-index:1;display:grid;grid-template-columns:82px minmax(0,1fr) minmax(150px,max-content);grid-template-areas:'l b n';align-items:center;gap:0 10px;min-height:48px;margin:0 -6px;padding:2px 6px;border-radius:4px;font-size:15px}
@@ -927,7 +930,9 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-small .tile{gap:2px;padding:6px 8px 8px}
 .v-small .name{gap:9px;min-height:48px;padding:0 6px;--s:30px;font-size:19px}.v-small .name .sign{width:30px;height:30px;padding:5px}
 .v-small .name .brand.word{--s:min(30px,calc(180px/var(--w)))}
-.v-small .ago{padding:0 6px}
+.c-meta{display:flex;align-items:center;justify-content:space-between;gap:2px 6px;min-height:28px;padding:0 6px}
+.c-meta .ago{min-width:0;line-height:14px}
+.c-meta .flag{flex:none;margin-left:auto;padding:2px 8px}
 .c-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;margin-top:auto}
 .v-small .zl{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:4px;min-width:0;min-height:48px;padding:0 6px;border-radius:4px}
 .v-small .zt b{color:var(--dim);font-size:15px;font-weight:400}
@@ -946,7 +951,7 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-big .tile{gap:14px;padding:22px 30px 28px}
 .v-big .name{gap:16px;--s:60px;font-size:32px}.v-big .name .sign{width:60px;height:60px;padding:11px}
 .v-big .name .brand.word{--s:min(60px,calc(280px/var(--w)))}
-.c-lead{font-size:28px}.c-next{font-size:20px;min-height:76px}.c-next span:first-child{font-size:17px}.v-big .flag{font-size:18px}
+.c-why,.c-meta .ago,.c-meta .flag{font-size:18px}.c-why{line-height:23px}.c-meta{min-height:32px}.c-meta .ago{line-height:18px}.c-lead{min-height:70px;font-size:28px}.c-lead.none{font-size:21px;line-height:35px}.c-next{font-size:20px;min-height:76px}.c-next span:first-child{font-size:17px}.v-big .flag{font-size:18px}
 .v-big .zl{min-height:52px;font-size:18px}.v-big .w,.v-big .zt small{font-size:18px}.v-big .shares{height:14px}
 .c-go{min-height:56px;font-size:20px}
 .v-small{gap:20px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
@@ -1154,6 +1159,16 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-big .says .phr~.phr{position:absolute;right:0;bottom:100%}
 }
 /* too narrow for words beside four numbers: the legend above the small cards names them */
+/* four large cards in a narrow window: where there is a note, the room of the ring is counted, so that it wraps beside
+   the name instead of lying on it; where there is a note it speaks for the words of the ring, as beside the bar; the long note of a list
+   that waits takes two lines below the name */
+@container big (max-width:299px){
+.anz-ring .v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .zt b,.anz-ring .v-big .zl:has(.shares:empty):has(.zt small) .zt b{left:0;margin-left:46px}
+.anz-ring .v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .says,.anz-ring .v-big .zl:has(.shares:empty):has(.zt small) .says{display:none}
+/* in every display, so that nothing moves when it changes */
+.v-big .zl:has(small.waits){align-content:start;min-height:66px;padding-top:5px}
+.anz-ring .v-big .zt small.waits{text-align:left}
+}
 @container cards (max-width:399px){.v-big .ncs.n4 .nc:not(.say) .wd{display:none}}
 @container big (max-width:520px){
 @container cards (max-width:299px){.v-big .nc:not(.say) .wd{display:none}}
@@ -1169,6 +1184,8 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .v-small .nc.s-r{gap:3px}.v-small .nc.s-r b{min-width:0}
 .v-small .nc:not(.say,.s-r) .wd{display:none}
 .v-small .nc.say{line-height:15px;white-space:nowrap}
+/* failed and urgent at once: the word needs the room of its sign */
+.v-small .nc.say.after{gap:0;padding:0 0 0 3px}.v-small .nc.say.after svg{display:none}
 .v-small .nc .wd{line-height:1}
 .v-small .nc .more{display:none}
 /* a row without numbers keeps its words where the bar view has them */
@@ -1185,7 +1202,9 @@ a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
 .keyline>span{display:inline-flex;align-items:center;gap:4px}
 @media(max-width:1099px){.key{flex-direction:column;align-items:flex-end}}
 @media(max-width:599px){
-.key{left:104px;line-height:15px;letter-spacing:-.01em}.keyline{flex-wrap:wrap;gap:0 6px}
+/* beside the heading, in the room it leaves, however long it is */
+.anz-ziffern .grp{display:flex;align-items:center;gap:8px}.grp>[data-k=text]{flex:none}
+.key{position:static;translate:none;flex:1;min-width:0;margin-left:auto;align-items:flex-end;line-height:15px;letter-spacing:-.01em}.keyline{flex-wrap:wrap;gap:0 6px}
 /* a line in the colour of the state instead of the square: all four names fit beside the heading */
 .key .kl,.key .chip{display:none}.keyline>span{background:linear-gradient(var(--sl),var(--sl)) left bottom/100% 2px no-repeat}
 }

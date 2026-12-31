@@ -62,7 +62,7 @@ async function apiProjekte(r) {
       const offen = offene[i] || von.liste;
       if (!mockups && !changelog && !offen) return;
       const roadmap = projekte.roadmap(o);
-      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft });
+      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft });
     } catch (fehler) {
       // one odd folder must never take the page down
       r.variables.hinweis = 'Projekt übersprungen: ' + o.ordner + ': ' + fehler.message;

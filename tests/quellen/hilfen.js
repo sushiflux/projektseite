@@ -87,7 +87,9 @@ export async function falschesGithub(t, repos) {
       const pfad = u.searchParams.get('path');
       const da = !pfad || Object.keys(repo.dateien).some((p) => p === pfad || p.startsWith(pfad + '/'));
       const zeit = (pfad && repo.zeiten?.[pfad]) ?? repo.zeit;
-      sende(200, da ? [{ sha: sha1(String(zeit)), commit: { committer: { name: 'STRENG-GEHEIM', date: new Date(zeit * 1000).toISOString() }, message: 'STRENG-GEHEIM', tree: { sha: wurzel.sha } } }] : []);
+      // older commits of a repository: repo.frueher, times in seconds; only who asks for more than one gets them
+      const zeiten = [zeit, ...(pfad ? [] : repo.frueher ?? [])].slice(0, Number(u.searchParams.get('per_page')) || 30);
+      sende(200, da ? zeiten.map((x) => ({ sha: sha1(String(x)), commit: { committer: { name: 'STRENG-GEHEIM', date: new Date(x * 1000).toISOString() }, message: 'STRENG-GEHEIM' + 'x'.repeat(repo.lang ?? 0), tree: { sha: wurzel.sha } } })) : []);
       return;
     }
     const b = /^\/git\/(trees|blobs)\/([0-9a-f]{40})$/.exec(rest);

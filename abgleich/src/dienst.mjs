@@ -82,7 +82,7 @@ export function abgleich({ wurzel, offeneListen, zustand, adresse, schluessel, m
       } catch (f) { if (!(f instanceof Unlesbar)) throw f; /* busy just now: the last state counts until the next round */ }
       // named, but without content: the server keeps what it has instead of taking the project for deleted
       if (!p.klein) { meldung.push({ ordner: o, repo: null, konto: null, zuletzt: null, liste: null, klein: null, mockups: null }); continue; }
-      meldung.push({ ordner: o, repo: p.klein.repo, konto: p.klein.konto, zuletzt: p.klein.zuletzt, liste: await offeneListe(o, listen), klein: p.klein.kennung, mockups: p.mockups?.kennung ?? null });
+      meldung.push({ ordner: o, repo: p.klein.repo, konto: p.klein.konto, zuletzt: p.klein.zuletzt, arbeitstage: p.klein.arbeitstage, liste: await offeneListe(o, listen), klein: p.klein.kennung, mockups: p.mockups?.kennung ?? null });
     }
     const r = await s.sende('stand', { projekte: meldung });
     if (lebt) await writeFile(lebt, '').catch(() => {});

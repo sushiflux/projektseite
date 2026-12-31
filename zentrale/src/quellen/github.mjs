@@ -9,6 +9,7 @@ import { art, begrenzt, bereinigt, betretbar, GRENZEN, mussBereinigt, ohneZusamm
 import { kennung } from './nachricht.mjs';
 import { ADRESSEN } from './zugang.mjs';
 import { Quellenfehler } from './fehler.mjs';
+import auslesen from '../../../server/njs/auslesen.js';
 
 const MINUTE = 60_000, MB = 1024 * 1024;
 const TAKT = 10 * MINUTE, UEBRIG = 100, GLEICHZEITIG = 4, MAX_ANTWORT = 40 * MB, MAX_EINTRAEGE = 100_000, MAX_ZWEIGE = 1500;
@@ -30,7 +31,8 @@ export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {
   const marken = new Map(); // address -> { etag, wert }; an unchanged answer does not count against the limit
   let pauseBis = 0, beendet = false, zuletztGemeldet = '', abbruch = new AbortController();
 
-  async function hole(weg, accept) {
+  /** `kuerzen` makes a large answer small before it is kept, so that it too is asked for with its ETag next time. */
+  async function hole(weg, accept, kuerzen) {
     let url = new URL(basis + weg), abgewiesen = false;
     for (let sprung = 0; ; sprung++) {
       if (pauseBis > jetzt()) throw new Pause(pauseBis);
@@ -75,22 +77,35 @@ export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {
       let wert;
       try { wert = JSON.parse(Buffer.concat(teile).toString('utf8')); } catch { throw new Quellenfehler('inhalt', 'GitHub hat etwas Unverständliches geantwortet.'); }
       const etag = a.headers.get('etag');
+      if (kuerzen) wert = kuerzen(wert);
       // trees are named by their content and asked for once; keeping them would only fill the memory
-      if (etag && menge < 256 * 1024) marken.set(url.href, { etag, wert });
+      if (etag && (kuerzen || menge < 256 * 1024)) marken.set(url.href, { etag, wert });
       return wert;
     }
   }
   const repoWeg = (repo) => `/repos/${encodeURIComponent(konto)}/${encodeURIComponent(repo)}`;
 
-  /** Newest commit, also of one folder only: { zeit, baum } or null. */
-  async function commit(repo, zweig, pfad) {
-    const l = await hole(`${repoWeg(repo)}/commits?sha=${encodeURIComponent(zweig)}&per_page=1${pfad ? '&path=' + encodeURIComponent(pfad) : ''}`);
+  /** Of a list of commits only what is used: the newest, and the times of all. */
+  function knapp(l) {
+    const c = Array.isArray(l) ? l[0]?.commit : null;
+    if (!c) return l;
+    return [{ commit: { committer: { date: c.committer?.date }, tree: { sha: c.tree?.sha } }, zeiten: l.map((x) => Date.parse(x?.commit?.committer?.date)).filter(Boolean) }];
+  }
+
+  /**
+   * Newest commit, also of one folder only: { zeit, baum, zeiten } or null. `viele` asks in the same one request for up to
+   * 100 commits, so that their days are known without a single request more.
+   */
+  async function commit(repo, zweig, pfad, viele) {
+    const l = await hole(`${repoWeg(repo)}/commits?sha=${encodeURIComponent(zweig)}&per_page=${viele ? 100 : 1}${pfad ? '&path=' + encodeURIComponent(pfad) : ''}`, undefined, viele ? knapp : undefined);
     const c = Array.isArray(l) ? l[0] : null;
     if (!c) return null;
     const zeit = Date.parse(c.commit?.committer?.date), baum = c.commit?.tree?.sha;
     if (!zeit || !SHA.test(baum ?? '')) throw new Quellenfehler('inhalt', 'GitHub hat etwas Unverständliches geantwortet.');
-    return { zeit: Math.min(zeit, jetzt()), baum };
+    return { zeit: Math.min(zeit, jetzt()), baum, zeiten: c.zeiten ?? [] };
   }
+  /** The days with work of these commits as "YYYY-MM-DD +0100". GitHub names no zone, so that of this server (TZ) counts. */
+  const tageVon = (zeiten) => auslesen.arbeitstage(zeiten.map((ms) => [Math.floor(ms / 1000), auslesen.ortszone(ms)]), jetzt()).map((t) => t.join(' '));
   async function zweigVon(repo) {
     const r = await hole(repoWeg(repo));
     if (typeof r?.default_branch !== 'string' || !r.default_branch) throw new Quellenfehler('inhalt', 'GitHub hat etwas Unverständliches geantwortet.');
@@ -146,7 +161,7 @@ export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {
 
   const gemerkt = new Map(); // repository -> { marke, klein, mockups }, so that an unchanged tree is not asked for again
   async function projekt(wahl) {
-    const kopf = await commit(wahl.repo, await zweigVon(wahl.repo));
+    const kopf = await commit(wahl.repo, await zweigVon(wahl.repo), null, true);
     if (!kopf) throw new Quellenfehler('leer', 'Das Repo auf GitHub ist noch leer.');
     // the private folders of all projects lie in one repository, one folder each
     let innen = null, privatFehler = null, privatZweig = null, privatName = wahl.repo;
@@ -159,8 +174,8 @@ export function github({ z, zugang, ordner: ablage, amPc = null, melde = () => {
       if (!(f instanceof Quellenfehler) || !['fehlt', 'rechte', 'leer'].includes(f.art)) throw f;
       privatFehler = 'Mockups und Roadmap fehlen: Das Repo „intern“ ist bei GitHub für deine App nicht ausgewählt oder leer.';
     }
-    const neuester = Math.max(kopf.zeit, innen?.zeit ?? 0), dazu = { commit: neuester, zuletzt: kopf.zeit, konto };
-    const { ordner, laden, doppelt } = await z.githubMeldung(wahl, konto, { commit: neuester, geprueft: jetzt(), fehler: privatFehler });
+    const neuester = Math.max(kopf.zeit, innen?.zeit ?? 0), arbeitstage = tageVon(kopf.zeiten), dazu = { commit: neuester, zuletzt: kopf.zeit, arbeitstage, konto };
+    const { ordner, laden, doppelt } = await z.githubMeldung(wahl, konto, { commit: neuester, geprueft: jetzt(), fehler: privatFehler, arbeitstage });
     if (doppelt) throw new Quellenfehler('doppelt', 'Ein anderes Projekt hat schon dieselbe Adresse.');
     if (!laden) return null;
 

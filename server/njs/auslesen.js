@@ -1,4 +1,5 @@
-// Parsers without file access: changelog text, data file of the Mockup-Zentrale, registration of an open list.
+// Parsers without file access: changelog text, data file of the Mockup-Zentrale, registration of an open list, Git's log.
+// The sender on the PC and the settings service use it too, so a log is read the same way everywhere.
 
 const STAENDE = ['offen', 'bau', 'fertig'];
 const KANAELE = ['release', 'beta', 'nightly'];
@@ -547,6 +548,66 @@ function anmeldung(text, slug) {
   return { port: a.port, token: a.token, kanal: a.kanal, zeilen: a.zeilen };
 }
 
+// ---------- days with work, from Git's log ----------
+const TAGE = 14, TAGLAENGE = 86400000;
+// more days than are ever shown, so that a clock that was ahead cannot push the real ones out
+const LOGTAGE_MERKEN = 64, LOGZEILE = 16384;
+const EINTRAG = /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) ([+-](?:0\d|1[0-4])[0-5]\d)(?:\t([\s\S]*))?$/;
+// "commit:", "commit (initial):", "commit (amend):", "commit (merge):", "commit (cherry-pick):". Clone, pull, fetch, checkout,
+// reset and fast-forwards only move what exists; so does a rebase, whose lines read "rebase (start): …", "rebase (pick): …".
+const ARBEIT = /^commit(?: \([^)]*\))?:/;
+
+/** Minutes east of UTC of a zone as Git writes it, for example "+0100". */
+const versatz = (zone) => (zone.charAt(0) === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(3)));
+/** Number of the calendar day a moment falls on in that zone. */
+const tagIn = (ms, zone) => Math.floor((ms + versatz(zone) * 60000) / TAGLAENGE);
+
+/** Zone of this machine at that moment, written as Git writes it. */
+function ortszone(ms) {
+  const v = -new Date(ms).getTimezoneOffset(), b = Math.abs(v), zwei = (n) => (n < 10 ? '0' : '') + n;
+  return (v < 0 ? '-' : '+') + zwei(Math.floor(b / 60)) + zwei(b % 60);
+}
+
+/**
+ * The work in the end of Git's log: { bekannt, tage: [[seconds, zone]] }, one entry for each calendar day, the latest lines
+ * first. Nothing else of a line is kept. `ganz` is false when the text starts in the middle of the file.
+ * `bekannt` is false for a log without a single message: the server wrote it from a source that does not tell the days.
+ */
+function logArbeit(text, ganz) {
+  const zeilen = String(text).split('\n'), tage = [], gesehen = {};
+  let eintraege = 0, meldungen = 0;
+  for (let i = zeilen.length - 1; i >= (ganz ? 0 : 1) && tage.length < LOGTAGE_MERKEN; i--) {
+    if (!zeilen[i] || zeilen[i].length > LOGZEILE) continue;
+    const m = EINTRAG.exec(zeilen[i]);
+    if (!m) continue;
+    eintraege++;
+    if (!m[3]) continue;
+    meldungen++;
+    if (!ARBEIT.test(m[3])) continue;
+    const zeit = Number(m[1]), tag = tagIn(zeit * 1000, m[2]);
+    if (!gesehen[tag]) { gesehen[tag] = true; tage.push([zeit, m[2]]); }
+  }
+  return { bekannt: !eintraege || meldungen > 0, tage };
+}
+
+/**
+ * Which of the last 14 days these [seconds, zone] entries fall on: [["YYYY-MM-DD", zone]], newest first. Day and today are
+ * both taken in the zone of the entry. A time far ahead is a wrong clock and says nothing.
+ */
+function arbeitstage(eintraege, jetzt) {
+  const tage = {};
+  for (const [sekunden, zone] of eintraege) {
+    const zeit = sekunden * 1000;
+    if (!(zeit > 0 && zeit < jetzt + TAGLAENGE)) continue;
+    // a little ahead are only two clocks that differ
+    const tag = tagIn(Math.min(zeit, jetzt), zone);
+    if (tagIn(jetzt, zone) - tag >= TAGE) continue;
+    const datum = new Date(tag * TAGLAENGE).toISOString().slice(0, 10);
+    if (!tage[datum]) tage[datum] = zone;
+  }
+  return Object.keys(tage).sort().reverse().slice(0, TAGE).map((datum) => [datum, tage[datum]]);
+}
+
 /** Parts of a decoded path below a folder, or null when one of them is not a plain name. */
 function teile(rest) {
   const namen = rest.split('/');
@@ -557,4 +618,4 @@ function teile(rest) {
   return namen;
 }
 
-export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, themenListe, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile };
+export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, themenListe, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile, ortszone, logArbeit, arbeitstage };

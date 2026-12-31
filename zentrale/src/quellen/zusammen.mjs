@@ -191,8 +191,11 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
   }
 
   /**
-   * What the web server and the checker read from ".git": the time of the last commit and the account. Written anew here with
-   * nothing else in it; name, mail address and message of a commit never leave the PC.
+   * What the web server and the checker read from ".git": the days with work, the time of the last entry and the account.
+   * Written anew here with nothing else in it; name, mail address and message of a commit never leave the PC.
+   * One entry for each day ("commit: " at its first second), then the last one, which the web server takes for "zuletzt" and
+   * which is no work. Its message says that the days are known, also when there are none; without any message the web
+   * server knows that this source does not tell them.
    */
   async function git(ordner, da) {
     const wurzel = join(projekte, ordner, '.git'), log = join(wurzel, 'logs', 'HEAD'), konf = join(wurzel, 'config'), null40 = '0'.repeat(40);
@@ -204,7 +207,14 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
       await chmod(neu, 0o644);
       await setzen(neu, ordner, pfad === log ? '.git/logs/HEAD' : '.git/config');
     };
-    await setze(log, da.zuletzt ? `${null40} ${null40} - <> ${Math.floor(da.zuletzt / 1000)} +0000\t\n` : null);
+    const zeile = (sekunden, zone, was) => `${null40} ${null40} - <> ${sekunden} ${zone}\t${was}\n`, bekannt = Array.isArray(da.arbeitstage);
+    let text = '';
+    for (const eintrag of bekannt ? [...da.arbeitstage].sort() : []) {
+      const [tag, zone] = eintrag.split(' '), minuten = (zone[0] === '-' ? -1 : 1) * (Number(zone.slice(1, 3)) * 60 + Number(zone.slice(3)));
+      text += zeile(Date.parse(tag) / 1000 - minuten * 60, zone, 'commit: ');
+    }
+    if (da.zuletzt) text += zeile(Math.floor(da.zuletzt / 1000), '+0000', bekannt ? 'abgleich' : '');
+    await setze(log, text || null);
     await setze(konf, da.konto ? `[remote "origin"]\n\turl = https://github.com/${da.konto}/-\n` : null);
   }
 
@@ -265,10 +275,10 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
   const schluesselVon = (ordner, teil) => teil + '/' + ordner;
   const pcEintrag = (p, teil, marke) => {
     const da = p.da?.quelle === 'pc' ? p.da : { quelle: 'pc', teile: { klein: null, mockups: p.da ? 'alt' : null } };
-    return { ...p, pc: { ...p.pc, bereit: true }, da: { ...da, stand: jetzt(), zuletzt: p.pc.zuletzt, konto: p.pc.konto, teile: { ...da.teile, [teil]: marke } } };
+    return { ...p, pc: { ...p.pc, bereit: true }, da: { ...da, stand: jetzt(), zuletzt: p.pc.zuletzt, arbeitstage: p.pc.arbeitstage, konto: p.pc.konto, teile: { ...da.teile, [teil]: marke } } };
   };
 
-  /** What the PC has: [{ ordner, repo, konto, zuletzt, liste, klein, mockups }] with the marks of its lists. Answers which lists are needed. */
+  /** What the PC has: [{ ordner, repo, konto, zuletzt, arbeitstage, liste, klein, mockups }] with the marks of its lists. Answers which lists are needed. */
   const pcMeldung = (gemeldet) => allein(async () => {
     const namen = new Set(gemeldet.map((m) => m.ordner)), braucht = [], doppelte = [];
     doppelt.clear();
@@ -284,10 +294,10 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
         else if (vonGithub && !stand.projekte[m.ordner]) await umbenennen(vonGithub, m.ordner);
       }
       if (!frei(m.ordner)) { doppelte.push(m.ordner); continue; }
-      const p = (stand.projekte[m.ordner] ??= {}), vorher = p.da && [p.da.zuletzt, p.da.konto].join();
-      p.pc = { bereit: p.pc?.bereit ?? false, geprueft: jetzt(), zuletzt: m.zuletzt, repo: m.repo, konto: m.konto, liste: m.liste };
+      const p = (stand.projekte[m.ordner] ??= {}), was = (x) => JSON.stringify([x.zuletzt, x.konto, x.arbeitstage ?? null]), vorher = p.da && was(p.da);
+      p.pc = { bereit: p.pc?.bereit ?? false, geprueft: jetzt(), zuletzt: m.zuletzt, arbeitstage: m.arbeitstage, repo: m.repo, konto: m.konto, liste: m.liste };
       for (const teil of TEILE) if (m[teil] !== null && !(p.da?.quelle === 'pc' && p.da.teile[teil] === m[teil])) braucht.push([m.ordner, teil]);
-      if (p.da?.quelle === 'pc') { Object.assign(p.da, { zuletzt: m.zuletzt, konto: m.konto }); if (vorher !== [m.zuletzt, m.konto].join()) await git(m.ordner, p.da); }
+      if (p.da?.quelle === 'pc') { Object.assign(p.da, { zuletzt: m.zuletzt, konto: m.konto, arbeitstage: m.arbeitstage }); if (vorher !== was(p.da)) await git(m.ordner, p.da); }
     }
     for (const [ordner, p] of Object.entries(stand.projekte)) if (p.pc && !namen.has(ordner)) {
       if (p.pc.bereit) p.pc.weg = true; else if (p.github) delete p.pc; else delete stand.projekte[ordner];
@@ -345,6 +355,12 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
   });
 
   // ---------- from GitHub ----------
+  /** The days GitHub and the PC know, one entry for each, newest first; null when neither of them tells any. */
+  function vereint(a, b) {
+    if (!a && !b) return null;
+    const tage = new Map([...(b ?? []), ...(a ?? [])].map((t) => [t.slice(0, 10), t]));
+    return [...tage.keys()].sort().reverse().slice(0, 14).map((t) => tage.get(t));
+  }
   /** Folder of a repository: the one the PC uses for the same repository, else its own name. */
   function ordnerFuer({ repo }, konto) {
     const alle = Object.keys(stand.projekte);
@@ -363,6 +379,11 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
     if (!frei(ordner)) return { ordner, laden: false, doppelt: true };
     const p = (stand.projekte[ordner] ??= {});
     p.github = { ...p.github, fehler: null, ...neues, repo: wahl.repo, konto: konto.toLowerCase() };
+    // the days may be new while no file is: also then the server learns them
+    if (neues.arbeitstage && p.da?.quelle === 'github') {
+      const tage = vereint(neues.arbeitstage, p.pc?.arbeitstage);
+      if (JSON.stringify(tage) !== JSON.stringify(p.da.arbeitstage ?? null)) { p.da.arbeitstage = tage; await git(ordner, p.da); }
+    }
     await merken();
     await herkunft();
     return { ordner, laden: !neues.fehler && wer(p) === 'github' };
@@ -370,11 +391,11 @@ export function zusammen({ projekte, daten, melde = () => {}, jetzt = Date.now }
   const githubHat = (ordner, teil, marke) => stand.projekte[ordner]?.da?.quelle === 'github' && stand.projekte[ordner].da.teile[teil] === marke;
 
   /** A complete part from GitHub: [[path, size, time, null, git]]. Nothing happens when the PC has come back meanwhile. */
-  const githubFertig = (ordner, teil, soll, marke, { commit, zuletzt, konto }) => allein(async () => {
+  const githubFertig = (ordner, teil, soll, marke, { commit, zuletzt, arbeitstage, konto }) => allein(async () => {
     const p = stand.projekte[ordner];
     if (!p || wer(p) !== 'github' || fehlende(ordner, soll).length) return false;
     const da = p.da?.quelle === 'github' ? p.da : { quelle: 'github', teile: { klein: null, mockups: p.da ? 'alt' : null } };
-    const eintrag = { ...p, da: { ...da, stand: commit, zuletzt, konto: konto.toLowerCase(), teile: { ...da.teile, [teil]: marke } } };
+    const eintrag = { ...p, da: { ...da, stand: commit, zuletzt, arbeitstage: vereint(arbeitstage, p.pc?.arbeitstage), konto: konto.toLowerCase(), teile: { ...da.teile, [teil]: marke } } };
     await zeigen(ordner, teil, soll, eintrag);
     await git(ordner, eintrag.da);
     await herkunft();

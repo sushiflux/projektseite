@@ -374,13 +374,13 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       const v = await start(mock, '/?ansicht=wichtig&anzeige=ziffern');
       const { page } = v;
       const keys = () => page.$$eval('.grp', (els) => els.map((e) => [e.firstElementChild.textContent, e.querySelectorAll('.key').length]));
-      assert.deepEqual(await keys(), [['Jetzt dran', 1], ['Alle anderen', 1]]);
+      assert.deepEqual(await keys(), [['Daran arbeitest du', 1], ['Alle anderen', 1]]);
       assert.match(await page.locator('.key').first().textContent(), /offen.*in Arbeit.*fertig.*dringend.*Lücken.*Updates/);
       // with only the upper group on screen the legend is still there
       await choose(page, 'filters', 'wartet');
-      assert.deepEqual(await keys(), [['Jetzt dran', 1]]);
+      assert.deepEqual(await keys(), [['Daran arbeitest du', 1]]);
       await choose(page, 'anzeige', 'balken');
-      assert.deepEqual(await keys(), [['Jetzt dran', 0]]);
+      assert.deepEqual(await keys(), [['Daran arbeitest du', 0]]);
       await choose(page, 'filters', 'alle');
       // on a phone the legend stays between what is above and below the heading
       await page.setViewportSize({ width: 360, height: 740 });

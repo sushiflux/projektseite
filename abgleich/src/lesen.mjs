@@ -6,11 +6,12 @@ import { constants } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as warte } from 'node:timers/promises';
+import auslesen from '../../server/njs/auslesen.js';
 import { ordnerArt } from '../../pruefer/src/auswahl.mjs';
 import { CPP_LISTE } from '../../pruefer/src/lesen/cpp.mjs';
 import { art, begrenzt, bereinigt, GRENZEN, MARKE_EBENEN, mussBereinigt, ohneZusammenstoss, ordnerErlaubt, passt } from '../../zentrale/src/quellen/erlaubt.mjs';
 
-const EINTRAEGE = 100_000, LOGENDE = 16384;
+const EINTRAEGE = 100_000, LOGENDE = 16384, LOGTAGE = 131072; // as the web server reads it, see projekte.js
 const RUHE = 4000; // ms a mockup folder must be untouched before it is sent, so that a page being written does not travel half done
 /** Something could not be read just now: what was known before stays valid. */
 export class Unlesbar extends Error {}
@@ -119,16 +120,23 @@ export function leser({ wurzel, last = 0.25, jetzt = Date.now }) {
     return [...new Set([...pakete, ...marken].map((x) => x[0]))];
   }
 
-  /** Last entry in Git's log: only its time. */
-  async function letzterCommit(projekt) {
-    const i = await info(projekt, '.git/logs/HEAD');
-    if (!i?.isFile() || !i.size) return null;
-    const f = await oeffne(projekt, '.git/logs/HEAD', i.size, Math.floor(i.mtimeMs));
+  const logs = new Map(); // project -> [size, time, change time, what was read], so that an unchanged log is not read again
+  /** From the end of Git's log: { zeit: time of the last entry or null, bekannt, tage }, and nothing else of it. */
+  async function gitLog(projekt) {
+    const i = await info(projekt, '.git/logs/HEAD'), nichts = { zeit: null, bekannt: true, tage: [] };
+    if (!i?.isFile() || !i.size) return nichts;
+    const zeit = Math.floor(i.mtimeMs), alt = logs.get(projekt);
+    if (alt && alt[0] === i.size && alt[1] === zeit && alt[2] === i.ctimeMs) return alt[3];
+    const f = await oeffne(projekt, '.git/logs/HEAD', i.size, zeit);
     if (!f) throw new Unlesbar('unruhig');
     try {
-      const n = Math.min(i.size, LOGENDE), { buffer, bytesRead } = await f.read(Buffer.alloc(n), 0, n, i.size - n), ende = buffer.subarray(0, bytesRead).toString('utf8').replace(/\n+$/, ''), von = ende.lastIndexOf('\n');
-      const m = von < 0 && n < i.size ? null : /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) [+-]\d{4}(?:\t|$)/.exec(ende.slice(von + 1));
-      return m && Number(m[1]) > 0 ? Number(m[1]) * 1000 : null;
+      const n = Math.min(i.size, LOGTAGE), { buffer, bytesRead } = await f.read(Buffer.alloc(n), 0, n, i.size - n), gelesen = buffer.subarray(0, bytesRead);
+      const ende = gelesen.subarray(Math.max(0, gelesen.length - LOGENDE)).toString('utf8').replace(/\n+$/, ''), von = ende.lastIndexOf('\n');
+      const m = von < 0 && i.size > LOGENDE ? null : /^[0-9a-f]{40,64} [0-9a-f]{40,64} [^\t]*> (\d{1,11}) [+-]\d{4}(?:\t|$)/.exec(ende.slice(von + 1));
+      const arbeit = auslesen.logArbeit(gelesen.toString('utf8'), n === i.size);
+      const wert = { zeit: m && Number(m[1]) > 0 ? Number(m[1]) * 1000 : null, bekannt: arbeit.bekannt, tage: arbeit.tage };
+      if (jetzt() - i.mtimeMs > 2000) logs.set(projekt, [i.size, zeit, i.ctimeMs, wert]);
+      return wert;
     } finally { await f.close(); }
   }
   /** Account and repository from the address of "origin". */
@@ -143,7 +151,7 @@ export function leser({ wurzel, last = 0.25, jetzt = Date.now }) {
     } finally { await f.close(); }
   }
 
-  /** The small files of a project: { dateien, zuletzt, konto, repo, heiss }. `heiss` changes as soon as the mockup page itself has been written anew. */
+  /** The small files of a project: { dateien, zuletzt, arbeitstage, konto, repo, heiss }. `heiss` changes as soon as the mockup page itself has been written anew. */
   async function klein(projekt, bekannt) {
     const oben = await inhalt(projekt, ''), hat = (n) => oben.some((x) => x.name === n && x.isDirectory()), dateien = [];
     const dazu = async (pfad) => { const i = await info(projekt, pfad), a = art(pfad); if (a && i?.isFile() && passt(a, i.size)) dateien.push(await eintrag(projekt, pfad, i)); return i; };
@@ -156,8 +164,10 @@ export function leser({ wurzel, last = 0.25, jetzt = Date.now }) {
     }
     for (const p of bekannt) await dazu(p);
     vergiss(projekt, new Set(dateien.map((x) => x[0])), 'klein');
-    const git = hat('.git');
-    return { dateien: begrenzt(ohneZusammenstoss(dateien), 'klein'), zuletzt: git ? await letzterCommit(projekt) : null, ...(git ? await herkunft(projekt) : { konto: null, repo: null }), heiss };
+    const git = hat('.git'), log = git ? await gitLog(projekt) : { zeit: null, bekannt: true, tage: [] };
+    // the days with work as "YYYY-MM-DD +0100"; the roadmap travels with its time, the server adds its day itself
+    const arbeitstage = log.bekannt ? auslesen.arbeitstage(log.tage, jetzt()).map((t) => t.join(' ')) : null;
+    return { dateien: begrenzt(ohneZusammenstoss(dateien), 'klein'), zuletzt: log.zeit, arbeitstage, ...(git ? await herkunft(projekt) : { konto: null, repo: null }), heiss };
   }
 
   /** Bytes of a listed file from one place on; null when it is no longer the file in the list. */

@@ -1,13 +1,14 @@
 // The way from the PC to the server: sender and receiver as they run, both on this PC, with invented projects.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
 import { join } from 'node:path';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
 import { adresseLesen, sender } from '../../abgleich/src/senden.mjs';
+import auslesen from '../../server/njs/auslesen.js';
 import { ausweis, packen, schluesselpaar, verschliessen, zusatz } from '../../zentrale/src/quellen/nachricht.mjs';
 import { alles, arbeitsordner, bis, danach, herkunft, logzeile, PROBE, schreib, sichtbar, VERBOTEN, warte, zeitVon, zentrale, zentraleDaten } from './hilfen.js';
 
@@ -34,7 +35,8 @@ test('Alles Erlaubte kommt gleich an, sonst nichts; danach ist es still', async 
   assert.equal(zeitVon(a.ziel, 'Alpha/intern/ROADMAP.md'), 1790000000);
   const git = alles(join(a.ziel, 'Alpha', '.git'));
   assert.deepEqual(Object.keys(git).sort(), ['config', 'logs/HEAD']);
-  assert.match(git['logs/HEAD'], /^0{40} 0{40} - <> 1789000000 \+0000\t\n$/);
+  // the commit is older than the 14 days: the days are known and there are none, which the last line says
+  assert.match(git['logs/HEAD'], /^0{40} 0{40} - <> 1789000000 \+0000\tabgleich\n$/);
   const h = herkunft(a.ziel).Alpha;
   assert.deepEqual([h.quelle, h.liste, h.fehler], ['pc', null, null]);
   assert.ok(Math.abs(Date.parse(h.stand) - Date.now()) < 20_000 && Math.abs(Date.parse(h.geprueft) - Date.now()) < 20_000);
@@ -204,6 +206,46 @@ test('Wer den Schlüssel nicht hat, kann den PC nicht mit halben Nachrichten aus
   assert.deepEqual(await sender({ adresse: a.z.adresse, schluessel: a.schluessel, frist: 2000 }).sende('probe', {}), { ok: true });
 });
 
+// days relative to today in the zone of the invented log lines; noon, so that no test hangs on midnight
+const HEUTE = Math.floor((Date.now() / 1000 + 3600) / 86400);
+const mittag = (vor) => (HEUTE - vor) * 86400 + 12 * 3600 - 3600;
+const tag = (vor) => new Date((HEUTE - vor) * 86400000).toISOString().slice(0, 10);
+const eintrag = (vor, was) => `${'0'.repeat(40)} ${'c0ffee'.repeat(6)}abcd Geheimer Name <geheim@example.org> ${mittag(vor)} +0100\t${was}\n`;
+/** What the web server makes of the log the receiver has written. */
+const gelesen = (a, projekt = 'Alpha') => {
+  const l = auslesen.logArbeit(readFileSync(join(a.ziel, projekt, '.git/logs/HEAD'), 'utf8'), true);
+  return l.bekannt ? auslesen.arbeitstage(l.tage, Date.now()).map((t) => t[0]) : null;
+};
+
+test('Die Tage mit Arbeit reisen mit: je Tag ein neutraler Eintrag, sonst nichts aus dem Log', async (t) => {
+  const a = await aufbau(t);
+  schreib(a.pc, { 'Alpha/.git/logs/HEAD': eintrag(30, 'commit: geheime Nachricht') + eintrag(9, 'commit (initial): geheime Nachricht') + eintrag(5, 'commit: geheime Nachricht') + eintrag(5, 'commit (amend): geheime Nachricht') + eintrag(1, 'checkout: moving from main to geheim') });
+  const s = a.neu();
+  await fertig(a);
+  await bis(() => gelesen(a)?.length === 2);
+  assert.deepEqual(gelesen(a), [tag(5), tag(9)]);
+  const log = () => readFileSync(join(a.ziel, 'Alpha/.git/logs/HEAD'), 'utf8');
+  assert.match(log(), /^(0{40} 0{40} - <> \d+ \+0100\tcommit: \n){2}0{40} 0{40} - <> \d+ \+0000\tabgleich\n$/);
+  assert.ok(log().trimEnd().split('\n').at(-1).includes(' ' + mittag(1) + ' '), 'die letzte Zeile bleibt der letzte Eintrag, auch wenn er keine Arbeit ist');
+  for (const g of ['Geheimer', 'geheim', 'c0ffee']) assert.ok(!log().includes(g), g);
+  // a new commit is there without any file having changed
+  appendFileSync(join(a.pc, 'Alpha/.git/logs/HEAD'), eintrag(0, 'commit: geheime Nachricht'));
+  await bis(() => gelesen(a)?.[0] === tag(0));
+  s.ende(); await s.fertig;
+});
+
+test('Ein älterer Sender nennt keine Tage: angenommen, und der Server weiß, dass er sie nicht kennt', async (t) => {
+  const a = await aufbau(t), s = sender({ adresse: a.z.adresse, schluessel: a.schluessel, frist: 5000 });
+  const inhalt = Buffer.from('# Deutsch\n## v1.0\n- x\n'), sha = createHash('sha256').update(inhalt).digest('hex');
+  // no field "arbeitstage", and one that no receiver knows: an older receiver treats ours the same way
+  const stand = () => s.sende('stand', { projekte: [{ ordner: 'Alt', repo: null, konto: null, zuletzt: mittag(1) * 1000, liste: null, klein: '0'.repeat(32), mockups: null, spaeter: ['etwas'] }] });
+  assert.deepEqual((await stand()).braucht, [['Alt', 'klein']]);
+  await s.sende('liste', { ordner: 'Alt', teil: 'klein', dateien: [['CHANGELOG.md', inhalt.length, 1000, sha]] });
+  assert.deepEqual((await s.sende('teile', { teile: [[sha, inhalt.length, 0, inhalt.length]] }, [inhalt])).fertig, [['Alt', 'klein']]);
+  assert.equal(readFileSync(join(a.ziel, 'Alt/.git/logs/HEAD'), 'utf8'), `${'0'.repeat(40)} ${'0'.repeat(40)} - <> ${mittag(1)} +0000\t\n`);
+  assert.equal(gelesen(a, 'Alt'), null);
+});
+
 test('Alte, wiederholte, veränderte und erfundene Nachrichten werden abgewiesen', async (t) => {
   const a = await aufbau(t), paar = schluesselpaar(a.schluessel);
   let nummer = 0;
@@ -231,7 +273,8 @@ test('Alte, wiederholte, veränderte und erfundene Nachrichten werden abgewiesen
   assert.equal((await roh('stand', echt[1], echt[2], 'PUT')).status, 405);
   for (const w of ['', 'stand/', '../stand', '__proto__', 'constructor']) assert.equal((await roh(w, Buffer.alloc(50))).status, 404, w);
   const p = (x) => ({ projekte: [{ ordner: 'Echt', repo: null, konto: null, zuletzt: null, liste: null, klein: null, mockups: null, ...x }] });
-  for (const k of [{}, { projekte: [] }, { projekte: 'x' }, p({ ordner: '../x' }), p({ ordner: '.git' }), p({ ordner: 'con' }), p({ klein: 'x' }), p({ zuletzt: 'x' }), p({ konto: 'a\nb' }), p({ repo: '../x' }), p({ liste: { kanal: 'x', zeilen: 1 } }), { projekte: [p({}).projekte[0], p({}).projekte[0]] }]) assert.equal((await sende('stand', k)).fehler, 'nachricht', JSON.stringify(k));
+  for (const k of [{}, { projekte: [] }, { projekte: 'x' }, p({ ordner: '../x' }), p({ ordner: '.git' }), p({ ordner: 'con' }), p({ klein: 'x' }), p({ zuletzt: 'x' }), p({ konto: 'a\nb' }), p({ repo: '../x' }), p({ liste: { kanal: 'x', zeilen: 1 } }), { projekte: [p({}).projekte[0], p({}).projekte[0]] },
+    ...['x', 7, [1], ['2026-01-01'], ['2026-02-30 +0100'], ['2026-13-01 +0100'], ['1969-12-31 +0100'], ['2026-01-01 +9900'], ['2026-01-01 +0100\n'], ['2026-01-01 +0100\tcommit: x'], Array(15).fill('2026-01-01 +0100')].map((arbeitstage) => p({ arbeitstage }))]) assert.equal((await sende('stand', k)).fehler, 'nachricht', JSON.stringify(k));
   const sha = 'a'.repeat(64);
   for (const [k, art] of [[{ ordner: 'Echt', teil: 'klein', dateien: [['../../x/package.json', 1, 1, sha]] }, 'nachricht'], [{ ordner: 'Echt', teil: 'klein', dateien: [['src/x.cs', 1, 1, sha]] }, 'nachricht'], [{ ordner: 'Echt', teil: 'klein', dateien: [['.git/config', 1, 1, sha]] }, 'nachricht'], [{ ordner: 'Fremd', teil: 'klein', dateien: [] }, 'unbekannt'], [{ ordner: 'Echt', teil: 'x', dateien: [] }, 'nachricht'], [{ ordner: 'Echt', teil: 'mockups', dateien: [] }, 'reihenfolge']]) assert.equal((await sende('liste', k)).fehler, art, JSON.stringify(k));
   assert.deepEqual(await sende('liste', { ordner: 'Echt', teil: 'klein', dateien: [['CHANGELOG.md', 4, 1000, sha]] }), { fehlt: [[sha, 0]] });
