@@ -10,6 +10,7 @@
     "test:quellen": "node --test --test-timeout=150000 \"tests/quellen/*.test.js\"",
     "test:helfer": "node --test --test-timeout=900000 \"tests/helfer/*.test.js\"",
     "test:web": "node tests/web/check.mjs",
+    "test:kachel": "node tests/web-kachel/check.mjs",
     "test:image": "node --test --test-concurrency=1 --test-timeout=600000 \"tests/image/*.test.js\""
   }
 }

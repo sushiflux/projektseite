@@ -1,0 +1,239 @@
+/* The Mockup-Zentrale in the look of the rest of Projuvo. Only while the web server serves it: web/haus.js
+   loads this file into the page, the files of the Zentrale stay untouched and look as before when opened from disk.
+   The designs shown inside (frames and drawings) keep their own colours. */
+@font-face{font-family:'Sofia Sans Semi Condensed';font-weight:1 1000;font-display:block;src:url(fonts/sofia-sans-semi-condensed-latin-wght-normal.woff2) format('woff2')}
+
+/* ---- the colours of the site, handed to the names the Zentrale uses ---- */
+html:root{--page:20px;
+--bg:#e9eff0;--surf:#fff;--line:#d3dde0;--line2:#6d868f;--tx:#0b2026;--mu:#4a606a;--acc:#065f7d;--accbg:#e3f1f5;--onacc:#fff;
+--okf:#17612f;--okb:#e3f3e8;--opf:#8f4a1c;--opb:#f8efe6;--dan:#8f3a30;--ondan:#fff;--back:rgba(4,20,26,.55);--thumb:#4a606a;--mark:#ffe58a;
+--ps-plate:#0e3e4b;--ps-plate2:#1a5262;--ps-ink:#f3f9fb;--ps-dim:#b3ced6;--ps-accent:#9be1f8;--ps-on-accent:#05222c;
+--ps-lift:0 0 0 1px rgba(10,58,72,.08),0 1px 2px rgba(6,40,50,.1),0 16px 32px -20px rgba(6,40,50,.38);
+--ps-o:#2b55c4;--ps-b:#f5c531;--ps-b-edge:#8a6500;--ps-f:#1f8a4e;
+--ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(14,110,135,.14) 0,rgba(14,110,135,.11) 24%,rgba(14,110,135,.07) 45%,rgba(14,110,135,.045) 62%,rgba(14,110,135,.018) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(14,110,135,.10) 0,rgba(14,110,135,.055) 40%,rgba(14,110,135,.017) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(24,120,128,.09) 0,rgba(24,120,128,.05) 40%,rgba(24,120,128,.015) 72%,transparent 100%)}
+html:root[data-m=dark]{
+--bg:#061218;--surf:#122d37;--line:#2f515d;--line2:#71919b;--tx:#e8f3f6;--mu:#a6bfc8;--acc:#9be1f8;--accbg:#1c3a45;--onacc:#05222c;
+--okf:#86d9a3;--okb:#12301f;--opf:#e9b58c;--opb:#2c2620;--dan:#f0b3aa;--ondan:#2b100c;--back:rgba(0,0,0,.62);--thumb:#a6bfc8;--mark:#6b5312;
+--ps-lift:inset 0 1px 0 rgba(190,236,250,.09),0 0 0 1px #214551,0 22px 40px -22px rgba(0,0,0,.9);
+--ps-o:#6690f2;--ps-b-edge:#f5c531;--ps-f:#3dbb74;
+--ps-backdrop:radial-gradient(75% 62% at 50% -6%,rgba(34,111,134,.34) 0,rgba(34,111,134,.26) 24%,rgba(34,111,134,.16) 45%,rgba(34,111,134,.10) 62%,rgba(34,111,134,.04) 82%,transparent 100%),
+radial-gradient(48% 70% at 0 108%,rgba(24,100,128,.26) 0,rgba(24,100,128,.15) 40%,rgba(24,100,128,.045) 72%,transparent 100%),
+radial-gradient(48% 70% at 100% 108%,rgba(26,108,112,.22) 0,rgba(26,108,112,.12) 40%,rgba(26,108,112,.04) 72%,transparent 100%)}
+/* drawings of a project are designs: they keep the colours the Zentrale gave them */
+html:root :is(.adp,.glyph,.gsm,.rp){--bg:#f3f5f7;--surf:#fff;--line:#dde2e7;--line2:#7b8693;--tx:#15191e;--mu:#4c5661;--acc:#1f5f8f;--accbg:#eaf2f8;--onacc:#fff}
+html:root[data-m=dark] :is(.adp,.glyph,.gsm,.rp){--bg:#0b0f12;--surf:#12181d;--line:#28323b;--line2:#7d8a97;--tx:#e7edf2;--mu:#a6b2bd;--acc:#78bde8;--accbg:#152c3a;--onacc:#0b0f12}
+
+html body{font-family:'Sofia Sans Semi Condensed',Bahnschrift,'Segoe UI',sans-serif;font-size:17px;line-height:1.35;background:transparent}
+/* the ground of the site, see style.css; the page's colour moves to the root so that the fixed layer shows above it */
+html{background:var(--bg)}
+html body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background:url(korn.png) repeat,var(--ps-backdrop)}
+html body :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+
+/* ---- the head: a slim petrol bar, under it on the overview the filter and the search ---- */
+#app>header.top{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:center;gap:0 8px;
+padding:0 max(var(--page),(100vw - 2640px)/2 + var(--page));border:0;background:linear-gradient(var(--ps-plate) 0 56px,transparent 56px)}
+#app>header.top::before{content:'';position:absolute;left:0;right:0;top:56px;height:1px;background:rgba(155,225,248,.28)}
+#app>header.top>*{margin:4px 0}
+.ps-haus{display:flex;flex:none;align-items:center;order:-2;height:48px;min-width:0}
+.ps-haus a,.ps-title{display:flex;align-items:center;min-height:48px;border-radius:6px;text-decoration:none}
+/* the petrol of the bar once more under its words, so they never depend on the painted ground */
+.ps-haus .ps-project,.ps-title{background:var(--ps-plate)}
+.ps-haus .ps-home{flex:none;justify-content:center;width:48px;height:48px;margin:0 8px 0 -4px;border:4px solid transparent;border-radius:10px;background:var(--ps-plate2) padding-box;color:var(--ps-ink)}
+.ps-haus .ps-home:hover{background-color:var(--ps-accent);color:var(--ps-on-accent)}
+.ps-haus svg{flex:none;width:18px;height:18px}
+.ps-haus .ps-home svg,.ps-tools svg{width:22px;height:22px}
+/* logo and name of the project are one link, the page stands behind them as a place inside it; only a very long name
+   gives way */
+.ps-way{display:flex;align-items:center;gap:0 4px;min-width:0;height:48px}
+.ps-haus .ps-project{flex:0 1 auto;gap:10px;min-width:48px;max-width:min(360px,40vw);padding:0 6px;color:var(--ps-ink);font-size:22px;font-weight:700;line-height:1.15}
+.ps-haus .ps-project:hover{background:var(--ps-plate2)}
+.ps-nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ps-project .ps-art{position:relative;display:block;flex:none;width:calc(var(--s) * var(--w));height:var(--s)}
+.ps-project .ps-art img{position:absolute;left:calc(var(--s) * var(--x));top:calc(var(--s) * var(--y));width:calc(var(--s) * var(--iw));height:calc(var(--s) * var(--ih));max-width:none}
+.ps-project .ps-art.logo{--s:24px}.ps-project .ps-art.word{--s:34px}
+.ps-haus .ps-project .sign{width:24px;height:24px;fill:currentColor}.ps-project .sign .h{opacity:.45}
+.ps-sep{display:flex;flex:none;color:var(--ps-dim)}.ps-haus .ps-sep svg{width:16px;height:16px}
+.ps-title{flex:none;padding:0 6px;color:var(--ps-ink);font-size:19px;font-weight:600;line-height:1.2}
+.ps-tools{display:flex;flex:none;order:3;margin-left:auto!important}
+.ps-tools a{display:grid;place-items:center;width:48px;height:48px;border-radius:6px;color:var(--ps-ink)}
+#app>header.top>.mode{order:4;margin-right:-13px;color:var(--ps-ink)}
+#app>header.top :is(.ps-tools a,.mode):hover{background:var(--ps-plate2);color:var(--ps-ink)}
+.ps-break{order:5;flex:1 0 100%;height:0;margin:0!important}
+#app>header.top :is(.ps-haus,.ps-title,.ps-tools,.mode) :focus-visible,#app>header.top :is(.ps-title,.mode):focus-visible{outline:3px solid #9be1f8;outline-offset:-2px}
+/* the name of the project stands in the step back, the logo and the switch are in the bar */
+#app>header.top>.ps-haus~.brand{display:none}
+
+/* the path below a level stands in the petrol bar */
+#app>header.top>.path{order:0;flex:1 1 0;min-width:0;margin-left:4px}
+.top .path :is(a,.now){color:var(--ps-dim);font-weight:500}.top .path .now{color:var(--ps-ink);font-weight:700}
+.top .path a:hover{color:var(--ps-ink)}.top .sep{color:var(--ps-dim)}
+.top .path :focus-visible{outline-color:#9be1f8}
+@media(min-width:1100px){.top .path :is(a,.now){background:var(--ps-plate)}}
+#app.p-mockup>header.top>.sbox{order:2;flex:0 1 320px;margin-left:8px}
+#app:not(.p-dash)>header.top .ps-title{display:none}
+#app.p-mockup,#app.p-frage,#app.p-gross,#app.p-ansicht{--top:56px}
+#app.p-dash{--top:120px}
+#app.p-dash>header.top>.seg{order:6;margin:8px 0}
+#app.p-dash>header.top>.sbox{order:7;flex:0 1 340px;margin:8px 0 8px auto}
+.top .seg{border:0;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
+.top .seg .sg{min-height:48px}
+.top .sg+.sg{border-left:0}.top .sg.on{background:transparent;color:var(--tx)}.top .sg b{font-weight:700}
+.top .sbox .field{border-radius:8px}
+
+/* ---- the ground and what lies on it ---- */
+.full,.p-dash .full,.p-frage .full{background:transparent}
+.scr,.foot,.qh{padding-left:max(var(--page),(100vw - 2640px)/2 + var(--page));padding-right:max(var(--page),(100vw - 2640px)/2 + var(--page))}
+.db{padding:14px 0 40px}
+.lh h2{font-size:20px;font-weight:700;letter-spacing:0}.grp+.grp{margin-top:24px}
+.tiles{gap:12px}
+.tile a{border:0;border-radius:8px;box-shadow:var(--ps-lift)}
+.tile a:hover{box-shadow:0 0 0 1px var(--acc),var(--ps-lift)}
+.tile.s-offen a{border-radius:8px;border-left:4px solid var(--acc)}
+.tile .pic{border-color:var(--line)}
+.tn{font-size:15px}.tn b{color:var(--tx);font-size:16px;font-weight:700}
+.th{font-size:20px;font-weight:700;letter-spacing:0;line-height:1.25}
+.tx b{font-size:15px}
+.ps-about{display:block;margin:6px 0 0;color:var(--mu);line-height:1.35;overflow-wrap:break-word;hyphens:auto}
+.tile .ps-about+.tx{margin-top:10px}
+.tf{font-size:15px}
+/* the state as a square in its colour, as everywhere on the site */
+span.st svg{display:none}span.st::before{content:'';flex:none;width:9px;height:9px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
+.b-offen{--ps-s:var(--ps-o);--ps-sl:var(--ps-o);color:var(--tx)}.b-bau{--ps-s:var(--ps-b);--ps-sl:var(--ps-b-edge)}.b-fertig{--ps-s:var(--ps-f);--ps-sl:var(--ps-f)}
+.btn{border-radius:6px}.field{border-radius:6px}.ico{border-radius:6px}
+.tag{font-size:15px;border-radius:4px}
+.meta,.guide>b,.chosen b,.mpic .see,.try{font-size:15px}.bt p,.pos{font-size:15px}
+.other small,.qp .words,.tip,.more b{font-size:15px!important}
+.mh h1,h1{font-weight:700;letter-spacing:0}
+.mh h1 .ps-no{display:block;font-size:30px;line-height:1.25}.mh h1:has(.ps-no){font-size:22px;line-height:1.35}
+.p-mockup .mhead{margin-bottom:12px;padding:18px 22px;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
+.p-mockup .mock{padding-top:14px}
+.qlist{overflow:hidden;border:0;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
+.qrow a{padding-left:20px;padding-right:20px}.qrow.next a{margin:0}.qlist .qrow:last-child{border-bottom:0}
+.dlg,.notice,.sheet{border-radius:8px}
+.foot{border-top:0;box-shadow:0 -1px 0 var(--line),0 -14px 28px -22px rgba(3,24,31,.55)}
+.bar{box-shadow:0 -1px 0 var(--line)}
+
+/* ---- the overview: a tile per mockup without a picture, what is open or in progress larger than what is finished ---- */
+html:root{--ps-tint-o:color-mix(in srgb,var(--ps-o) 20%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 30%,var(--surf));--ps-tint-f:color-mix(in srgb,var(--ps-f) 13%,var(--surf))}
+html:root[data-m=dark]{--ps-tint-o:color-mix(in srgb,var(--ps-o) 18%,var(--surf));--ps-tint-b:color-mix(in srgb,var(--ps-b) 9%,var(--surf));--ps-tint-f:color-mix(in srgb,var(--ps-f) 14%,var(--surf))}
+.ps-chip{display:inline-block;flex:none;width:16px;height:16px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
+.g-offen,.tile.s-offen{--ps-s:var(--ps-o);--ps-sl:var(--ps-o);--ps-tint:var(--ps-tint-o)}
+.g-bau,.tile.s-bau{--ps-s:var(--ps-b);--ps-sl:var(--ps-b-edge);--ps-tint:var(--ps-tint-b)}
+.g-fertig,.tile.s-fertig{--ps-s:var(--ps-f);--ps-sl:var(--ps-f);--ps-tint:var(--ps-tint-f)}
+/* open and in progress share one grid; their headings are said by the band on each card */
+.db:has(>.grp .tile){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(600px,100%),1fr));column-gap:12px;row-gap:12px;align-content:start}
+.db:has(>.grp .tile)>*{grid-column:1/-1;margin:0}
+.db>.grp:is(.g-offen,.g-bau),.db>.grp:is(.g-offen,.g-bau)>.tiles{display:contents}
+.db>.grp:is(.g-offen,.g-bau)>.lh{grid-column:1/-1;justify-content:flex-end;margin:0}
+.db>.grp:is(.g-offen,.g-bau)>.lh:not(:has(button)),.db>.grp:is(.g-offen,.g-bau)>.lh>h2{position:absolute;width:1px;height:1px;min-height:0;contain:strict;clip-path:inset(50%);white-space:nowrap}
+.tile.ps-card{min-height:0}
+.tile.ps-card>a{container-type:inline-size}
+.tile.ps-card.s-offen>a{border-left:0;border-radius:8px;box-shadow:0 0 0 2px var(--acc),var(--ps-lift)}
+.tile.ps-card>a:hover{box-shadow:0 0 0 2px var(--acc),var(--ps-lift)}
+.tile.ps-card .pic{display:none}
+.ps-band{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;min-height:52px;padding:6px 20px;border-bottom:3px solid var(--ps-sl);background:var(--ps-tint);color:var(--tx)}
+.ps-band b{font-size:24px;font-weight:700}
+.ps-band span{font-size:17px;font-weight:600}
+html:root[data-m=dark] .tile.s-bau .ps-band b{color:var(--ps-b)}
+.tile.ps-card .tc{gap:0;padding:16px 20px 18px}
+.tile.ps-card .tn{flex-wrap:wrap;justify-content:flex-start;align-items:baseline;gap:0 14px}
+.tile.ps-card .tn b{font-size:28px;line-height:1.2}
+.tile.ps-card .th{margin-top:6px;font-size:22px}
+.tile.ps-card .ps-about{margin-top:8px}
+.tile.ps-card .tx{margin:10px 0 14px}
+.tile.ps-card .tf{margin-top:auto;padding-top:12px;border-top:1px solid var(--line)}
+.tile.ps-card .tf .st{position:absolute;width:1px;height:1px;contain:strict;clip-path:inset(50%);white-space:nowrap}
+.tile.ps-card .tw{display:grid;gap:2px}
+.ps-date{color:var(--mu)}
+.tile.ps-card .ps-go{display:inline-flex;align-items:center;justify-content:center;min-width:124px;min-height:48px;margin-left:auto}
+.tile.ps-card .go{margin-left:auto}
+.tile.ps-card>a:hover .th{color:var(--acc)}
+/* with cards to look at, "nothing is open" is said by the count of the filter; a reader of the page still hears it */
+.db:has(>.grp.g-bau)>.calm{position:absolute;width:1px;height:1px;padding:0;contain:strict;clip-path:inset(50%);white-space:nowrap}
+/* finished: the same tile, a little quieter and one more in a row */
+.grp.g-fertig .lh{margin-bottom:8px}
+.grp.g-fertig .lh h2::before{content:'';display:inline-block;width:13px;height:13px;margin-right:10px;border:1.5px solid var(--ps-sl);border-radius:2px;background:var(--ps-s)}
+.db>.grp.g-fertig>.tiles{grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr))}
+.tile.ps-card.s-fertig .ps-band{min-height:40px;padding-block:4px;border-bottom-width:2px}
+.tile.ps-card.s-fertig .ps-band b{font-size:18px}
+.tile.ps-card.s-fertig .tn b{font-size:24px}
+.tile.ps-card.s-fertig .th{font-size:19px}
+/* nothing open or in progress */
+.db>.calm{margin:0;padding:18px 22px;border-radius:8px;background:var(--surf);box-shadow:var(--ps-lift)}
+.db>.calm:has(.ps-alldone){flex-wrap:wrap;gap:2px 14px}
+.db>.calm svg{flex:none;width:44px;height:44px}
+.ps-alldone{font-size:24px;font-weight:700}
+.db>.calm:has(.ps-alldone)>span{flex:1 1 320px;color:var(--mu)}
+/* one mockup: no preview picture in its head, the large view stays as a link */
+.p-mockup .mhead{grid-template-columns:minmax(0,1fr);gap:8px}
+.p-mockup .mpic{justify-self:start;width:auto}
+.p-mockup .mpic .pic{display:none}
+.p-mockup .mpic .see{min-height:48px;color:var(--acc);font-size:17px;font-weight:700}
+.p-mockup .mpic:hover .see{text-decoration:underline;text-underline-offset:3px}
+/* the filter: four equal parts, only the chosen one carries the line */
+.top .seg .sg{min-height:56px;font-size:19px;font-weight:600}
+.top .seg .sg b{font-size:21px;font-weight:700}
+#app.p-dash{--top:128px}
+
+/* ---- older Zentralen: one bar of their own with the words "Hell" and "Dunkel" ---- */
+#app:not([class^=p-])>header.top{position:sticky;top:0;height:auto;min-height:56px;background:var(--ps-plate);color:var(--ps-ink)}
+#app:not([class^=p-])>header.top::before{content:none}
+#app:not([class^=p-])>header.top>:is(img,b,.sub){display:none}
+#app:not([class^=p-])>header.top .ps-title{display:flex}
+#app:not([class^=p-])>header.top>.sp{order:1;flex:1}
+#app:not([class^=p-])>header.top>.cnt{order:2;color:var(--ps-dim);font-size:15px}.top .cnt b{color:var(--ps-ink)}
+#app:not([class^=p-])>header.top>.ps-tools{order:3;margin-left:0!important}
+#app:not([class^=p-])>header.top>.seg{order:4;background:var(--ps-plate2)}
+#app:not([class^=p-])>header.top>.seg button{color:var(--ps-ink);border-color:var(--ps-plate)}
+#app:not([class^=p-])>header.top>.seg button[aria-pressed=true]{background:var(--ps-accent);color:var(--ps-on-accent)}
+#app:not([class^=p-]) main{padding-left:var(--page);padding-right:var(--page)}
+#app:not([class^=p-]) main .seg{border:0;border-radius:8px;box-shadow:var(--ps-lift)}
+#app:not([class^=p-]) .search input{border-radius:8px}
+#app:not([class^=p-]) ol.list{overflow:hidden;border:0;border-radius:8px;box-shadow:var(--ps-lift)}
+
+/* ---- narrower windows ---- */
+@media(max-width:1099px){
+#app.p-mockup,#app.p-frage,#app.p-gross,#app.p-ansicht{--top:112px}
+#app>header.top>.path{order:6;margin:4px 0}
+#app.p-mockup>header.top>.sbox{order:7;flex:0 1 320px;margin:4px 0 4px auto}
+.top .path :is(a,.now){color:var(--mu)}.top .path .now{color:var(--tx)}.top .path a:hover{color:var(--acc)}.top .sep{color:var(--line2)}
+.top .path :focus-visible{outline-color:var(--acc)}
+.top .sg{padding:0 12px}
+}
+@media(max-width:759px){
+html:root{--page:16px}
+#app:not([class^=p-])>header.top>.cnt{display:none}
+#app:not([class^=p-]) .selbar{flex-wrap:wrap;gap:8px}
+#app:not([class^=p-]) .selbar .info{flex:1 0 100%}
+}
+/* below this width the path of a deeper page has a row of its own, which starts with "Mockups" */
+@media(max-width:1099px){#app[class^=p-]:not(.p-dash)>header.top .ps-sep{display:none}}
+/* a phone: the name of the project stands small above the page, the whole block leads back */
+@media(max-width:599px){
+/* a least width, so that the switch of an older Zentrale takes a second row and not the room of the name */
+.ps-haus{flex:1 1 150px;background:var(--ps-plate)}
+.ps-way{position:relative;flex:1;flex-direction:column;align-items:flex-start;justify-content:flex-end;padding-bottom:3px}
+.ps-haus .ps-project{position:absolute;inset:0;align-items:flex-start;gap:6px;max-width:none;padding:3px 4px 0;font-size:15px;line-height:18px}
+.ps-project .ps-art.logo{--s:18px}.ps-haus .ps-project .sign{width:18px;height:18px}
+.ps-project .ps-art.word{--s:min(22px,calc(120px / var(--w)))}
+.ps-haus .ps-sep{display:none}
+.ps-way>.ps-title{position:relative;max-width:100%;min-height:0;padding:0 4px;background:none;font-size:17px;line-height:22px;white-space:nowrap;pointer-events:none}
+#app[class^=p-]:not(.p-dash)>header.top .ps-project{align-items:center;padding-top:0;font-size:17px}
+}
+@media(max-width:700px){
+#app.p-dash{--top:176px}
+/* four equal parts in one row, the word above its number */
+#app>header.top .seg .sg{flex:1 1 0;flex-direction:column;justify-content:center;gap:0;min-height:60px;padding:2px 2px;font-size:16px}
+#app>header.top .seg .sg b{font-size:20px;line-height:24px}
+.ps-band{padding-inline:16px}.tile.ps-card .tc{padding-inline:16px}
+#app.p-mockup{--top:168px}
+#app.p-frage,#app.p-gross,#app.p-ansicht{--top:112px}
+#app.p-dash>header.top>.seg{flex:1 0 100%;margin:4px 0}
+#app.p-dash>header.top>.sbox,#app.p-mockup>header.top>.sbox{flex:1 0 100%;margin:4px 0}
+#app.p-mockup>header.top>.path,#app.p-frage>header.top>.path,#app.p-gross>header.top>.path,#app.p-ansicht>header.top>.path{flex:1 0 100%}
+.p-mockup .mhead{padding:14px 16px}
+.qrow a{padding-left:14px;padding-right:14px}
+}
+.db>.calm:has(.ps-alldone)>svg{order:-1}

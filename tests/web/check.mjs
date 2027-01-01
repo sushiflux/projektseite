@@ -22,6 +22,7 @@ import logo from './logo.check.mjs';
 import widths from './breite.check.mjs';
 import stages from './staende.check.mjs';
 import libraryPage from './bibliothek.check.mjs';
+import designs from './design.check.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(join(resolve(process.env.PLAYWRIGHT_FROM || here), 'package.json'));
@@ -1106,6 +1107,7 @@ logo.register(tools);
 widths.register(tools);
 stages.register(tools);
 libraryPage.register(tools);
+designs.register(tools);
 
 describe('sign', { concurrency: 8 }, () => {
   const NAMES = ['Ahorn', 'Birke', 'Zeder', 'Distel', 'Esche', 'Farn', 'Ginster', 'Hasel', 'Iris', 'Jasmin', 'Kiefer', 'Linde', 'Mohn', 'Nelke', 'Olive', 'Pappel', 'Quitte', 'Rose', 'Salbei', 'Tanne', 'Ulme', 'Veilchen', 'Weide', 'Ysop', 'Äpfel & Birnen'];

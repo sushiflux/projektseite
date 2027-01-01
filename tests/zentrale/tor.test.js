@@ -197,6 +197,28 @@ test('Name: nur aus ADRESSEN; IP-Adressen immer, mit jedem Port, aber nur echte'
   assert.match(await roh(PORT, `GET http://${HOST}/_api/projekte HTTP/1.1\r\nHost: boese.example\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 4\d\d /);
 });
 
+test('Design: von den Cookies kommt nur die Wahl durch das Tor, nie die Sitzung', async () => {
+  const datei = (name) => readFileSync(join(repo, 'web', name), 'utf8');
+  const keks_ = (design) => ({ headers: { Cookie: keks + '; design=' + design } });
+  for (const [weg, name] of [['/', 'index.html'], ['/einstellungen/', 'index.html'], ['/' + S + '/', 'index.html'], ['/_seite/ueber.html', 'ueber.html'], ['/_seite/konto.html', 'konto.html']]) {
+    for (const [design, ordner] of [['kachel', 'kachel/'], ['modern', ''], ['irgendwas', '']]) {
+      const a = await mit(weg, keks_(design));
+      assert.deepEqual([a.status, a.text === datei(ordner + name)], [200, true], weg + ' ' + design);
+      assert.match(a.headers.vary, /\bCookie\b/, weg);
+      assert.equal(a.headers['cache-control'], 'no-store', weg);
+    }
+    assert.equal((await mit(weg)).text, datei(name), weg + ' ohne Wahl');
+    // the choice alone is no sign-in
+    assert.ok([302, 401].includes((await hole(weg, { headers: { Cookie: 'design=kachel' } })).status), weg);
+  }
+  const zentrale = await mit('/' + S + '/mockups/', keks_('kachel'));
+  assert.match(zentrale.text, /_seite\/kachel\/haus\.js/);
+  assert.ok(!zentrale.text.includes('projuvo-stand'));
+  assert.match(zentrale.headers.vary, /\bCookie\b/);
+  assert.equal((await mit('/_seite/kachel/style.css', keks_('kachel'))).status, 200);
+  assert.equal((await hole('/_seite/kachel/style.css', { headers: { Cookie: 'design=kachel' } })).status, 401);
+});
+
 test('Ein Projekt namens „Anmelden“ bleibt sichtbar, nur seine Startseite gehört der Anmeldung', async () => {
   const p = JSON.parse((await mit('/_api/projekte')).text).projekte.find((x) => x.ordner === 'Anmelden');
   assert.equal(p?.pfad, 'anmelden');

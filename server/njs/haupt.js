@@ -8,7 +8,8 @@ import herkunft from './herkunft.js';
 import marke from './marke.js';
 import sicherheit from './sicherheit.js';
 
-const SEITE = '/web/index.html';
+// one shell per design
+const SEITEN = { modern: '/web/index.html', kachel: '/web/kachel/index.html' };
 const SEITE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function antwort(r, status, typ, inhalt) {
@@ -19,14 +20,18 @@ function antwort(r, status, typ, inhalt) {
 const text = (r, status, inhalt) => antwort(r, status, 'text/plain; charset=utf-8', inhalt + '\n');
 const json = (r, status, inhalt) => antwort(r, status, 'application/json; charset=utf-8', JSON.stringify(inhalt));
 const nichts = (r) => text(r, 404, 'Nicht gefunden.');
+/** The design the visitor has chosen; the map in grund.conf lets only these two through. */
+const kachel = (r) => r.variables.design === 'kachel';
 
 function seite(r, status) {
+  const datei = kachel(r) ? SEITEN.kachel : SEITEN.modern;
   let inhalt;
-  try { inhalt = fs.readFileSync(SEITE); } catch (fehler) {
-    r.variables.hinweis = 'web/index.html fehlt oder ist nicht lesbar';
-    text(r, 500, 'Die Seite des Webservers fehlt (web/index.html).');
+  try { inhalt = fs.readFileSync(datei); } catch (fehler) {
+    r.variables.hinweis = datei.slice(1) + ' fehlt oder ist nicht lesbar';
+    text(r, 500, 'Die Seite des Webservers fehlt (' + datei.slice(1) + ').');
     return;
   }
+  r.headersOut.Vary = 'Cookie';
   r.variables.regel_seite = SEITE_CSP; // nginx sends it, see $regel in nginx.conf
   antwort(r, status, 'text/html; charset=utf-8', inhalt);
 }
@@ -139,17 +144,19 @@ async function api(r) {
   else nichts(r);
 }
 
-/** The start page of a Mockup-Zentrale, with the frame of the site added. False: nginx sends the file as it is. */
+/** The start page of a Mockup-Zentrale, dressed in the chosen design. False: nginx sends the file as it is. */
 async function zentrale(r, o, namen) {
   const datei = projekte.bytes(o, namen);
   if (!datei || !haus.gilt(datei.inhalt)) return false;
-  // a mockup that loads this page into a frame learns nothing about the other projects, where the browser says so
-  const ziel = r.headersIn['Sec-Fetch-Dest'];
-  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, !ziel || ziel === 'document' ? await bibliothek(r) : null);
+  // a mockup that loads this page into a frame learns nothing about the other projects, where the browser says so. The
+  // design "Kachel" shows no other project there at all, so nothing is gathered for it.
+  const ziel = r.headersIn['Sec-Fetch-Dest'], alt = kachel(r);
+  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, !alt && (!ziel || ziel === 'document') ? await bibliothek(r) : null, alt);
   if (!inhalt) return false;
   const marke = haus.marke(inhalt);
   r.variables.regel_seite = 'mockup';
   r.headersOut['Cache-Control'] = 'no-cache';
+  r.headersOut.Vary = 'Cookie';
   r.headersOut.ETag = marke;
   if (haus.kennt(r.headersIn['If-None-Match'], marke)) { r.return(304); return true; }
   // no ranges: the page is small, and a whole answer to a range request is allowed

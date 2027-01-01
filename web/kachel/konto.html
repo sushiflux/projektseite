@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Konto · Projuvo</title>
+<link rel="icon" href="/_seite/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/_seite/kachel/fonts/sofia-sans-semi-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_seite/kachel/style.css">
+<link rel="stylesheet" href="/_seite/kachel/feld.css">
+<script src="/_seite/theme.js"></script>
+<script src="/anmelden/feld.js" defer></script>
+<script src="/_seite/qr.js" defer></script>
+<script src="/_seite/kachel/app.js" defer></script>
+<script src="/_seite/konto.js" defer></script>
+</head>
+<body data-page="konto">
+<header class="top" id="top"></header>
+<main id="main" tabindex="-1">
+<div class="doc konto" id="konto" aria-busy="true">
+<p class="surface nokonto" id="nokonto" hidden></p>
+<section class="area" id="pw">
+<h2>Passwort ändern</h2>
+<p>Alle anderen Anmeldungen werden dabei beendet.</p>
+<form id="pw-form" method="post" novalidate>
+<input class="off-screen" type="text" name="username" autocomplete="username" value="Projuvo" tabindex="-1" aria-hidden="true" readonly>
+<div class="field" id="f-alt">
+<label for="alt">Aktuelles Passwort</label>
+<input id="alt" name="password" type="password" autocomplete="current-password" aria-describedby="alt-msg">
+<p class="msg" id="alt-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-neu">
+<label for="neu">Neues Passwort</label>
+<input id="neu" name="new-password" type="password" autocomplete="new-password" aria-describedby="neu-msg">
+<p class="msg" id="neu-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-wdh">
+<label for="wdh">Neues Passwort wiederholen</label>
+<input id="wdh" name="new-password-repeat" type="password" autocomplete="new-password" aria-describedby="wdh-msg">
+<p class="msg" id="wdh-msg" aria-live="polite"></p>
+</div>
+<div class="field" id="f-pwcode" hidden>
+<label for="pwcode">Code aus deiner App oder ein Ersatzcode</label>
+<input id="pwcode" name="totp" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="pwcode-msg">
+<p class="msg" id="pwcode-msg" aria-live="polite"></p>
+</div>
+<button class="btn pri swap" id="pw-go" type="submit"><span class="l1">Passwort ändern</span><span class="l2" aria-hidden="true">Passwort geändert</span></button>
+<p class="done" id="pw-done" role="status"></p>
+<div id="pw-problem"></div>
+</form>
+</section>
+<section class="area" id="zf">
+<h2>Zweiter Faktor</h2>
+<p class="lead"><b id="zf-state">wird gelesen</b></p>
+<p>Zusätzlich zum Passwort fragt die Anmeldung dann nach einem Code aus einer App auf deinem Handy.</p>
+<form id="zf-form" method="post" novalidate>
+<input class="off-screen" type="text" name="username" autocomplete="username" value="Projuvo" tabindex="-1" aria-hidden="true" readonly>
+<div class="field" id="f-zfpw" hidden>
+<label for="zfpw">Aktuelles Passwort</label>
+<input id="zfpw" name="password" type="password" autocomplete="current-password" aria-describedby="zfpw-msg">
+<p class="msg" id="zfpw-msg" aria-live="polite"></p>
+</div>
+<div class="zfsetup" id="zf-setup" hidden>
+<p>1. Diesen Code mit der App abfotografieren.</p>
+<div class="qr" id="qr"></div>
+<p>Geht das nicht, diesen Schlüssel von Hand eingeben.</p>
+<p class="secret" id="secret"></p>
+<div id="secret-copy"></div>
+<p>2. Den Code eintragen, den die App jetzt zeigt.</p>
+</div>
+<div class="field" id="f-zfcode" hidden>
+<label for="zfcode" id="zfcode-label">Code aus der App</label>
+<input id="zfcode" name="totp" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" aria-describedby="zfcode-msg">
+<p class="msg" id="zfcode-msg" aria-live="polite"></p>
+</div>
+<div class="zfcodes" id="zf-codes" hidden>
+<p><b>Ersatzcodes: nur jetzt sichtbar.</b> Jeder gilt einmal, wenn dein Handy fehlt. Bewahre sie getrennt vom Handy auf.</p>
+<ul class="codes" id="codes"></ul>
+<div id="codes-copy"></div>
+</div>
+<div class="acts">
+<button class="btn pri swap" id="zf-go" type="submit" hidden><span class="l1">Einrichten</span><span class="l2" aria-hidden="true"><i class="spin"></i></span></button>
+<button class="btn" id="zf-cancel" type="button" hidden>Abbrechen</button>
+</div>
+<div id="zf-problem"></div>
+</form>
+</section>
+<section class="area" id="sess">
+<h2>Anmeldungen</h2>
+<p>Abmelden beendet die Anmeldung in diesem Browser. Überall abmelden beendet sie auf allen Geräten, auch hier.</p>
+<div class="acts">
+<button class="btn" id="out" type="button">Abmelden</button>
+<button class="btn" id="out-all" type="button">Überall abmelden</button>
+</div>
+<div id="out-problem"></div>
+<div class="acts"><a class="btn" href="/_seite/ueber.html">Über Projuvo</a></div>
+</section>
+</div>
+</main>
+<footer class="foot" id="foot"></footer>
+<noscript><p class="noscript">Diese Seite braucht JavaScript.</p></noscript>
+</body>
+</html>

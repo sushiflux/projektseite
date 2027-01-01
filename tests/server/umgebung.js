@@ -70,7 +70,8 @@ const LINKS = 'cd /f/Alpha && ln -s ../../../.git intern/mockups/verweis && ln -
 // Windows cannot delete such links itself
 const LINKS_WEG = 'cd /f && rm -f Alpha/intern/mockups/verweis Alpha/intern/mockups/verweis.html Alpha/intern/mockups/bilder/verweis.png Alpha/intern/mockups/hoch Verlinkt/CHANGELOG.md Zweitname Beta/intern/ROADMAP.md Beta/intern/CHANGELOG.kurz.md';
 
-export async function starten(teil, port) {
+/** web: a folder with the pages instead of the invented one, for tests of the pages themselves. */
+export async function starten(teil, port, { web } = {}) {
   const basis = mkdtempSync(join(tmpdir(), 'projektseite-test-'));
   const ordner = { projekte: join(basis, 'projekte'), listen: join(basis, 'listen'), web: join(basis, 'web'), aussen: join(basis, 'aussen') };
   Object.values(ordner).forEach((o) => mkdirSync(o));
@@ -79,7 +80,7 @@ export async function starten(teil, port) {
   writeFileSync(join(ordner.web, 'app.js'), '1;');
   writeFileSync(join(ordner.web, '.geheim'), GEHEIM);
   const name = 'projektseite-test-' + teil, slash = (p) => p.replace(/\\/g, '/');
-  const env = { ...process.env, PROJEKTE_ORDNER: slash(ordner.projekte), LISTEN_ORDNER: slash(ordner.listen), WEB_ORDNER: slash(ordner.web), PROJEKTSEITE_NAME: name, PROJEKTSEITE_PORT: String(port) };
+  const env = { ...process.env, PROJEKTE_ORDNER: slash(ordner.projekte), LISTEN_ORDNER: slash(ordner.listen), WEB_ORDNER: slash(web || ordner.web), PROJEKTSEITE_NAME: name, PROJEKTSEITE_PORT: String(port) };
   const leer = join(basis, 'leer.env');
   writeFileSync(leer, '');
   const compose = (...args) => ['compose', '-p', name, '--project-directory', repo, '-f', join(repo, 'docker-compose.yml'), '--env-file', leer, ...args];

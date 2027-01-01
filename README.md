@@ -19,7 +19,7 @@ neueren Versionen. Ein dritter steht hinter der Einstellungsseite. Alles ist nur
 | `http://projekte/<projekt>/changelog/` | die offene Liste zum Bestätigen, sonst die bisherigen Changelogs |
 | `http://projekte/<projekt>/sicherheit/` | Lücken, Updates und Support-Ende des Projekts |
 | `http://projekte/sicherheit/` | dasselbe über alle Projekte, nach Programm |
-| `http://projekte/einstellungen/` | Projekte-Ordner, Verbindung zu Unraid, GitHub |
+| `http://projekte/einstellungen/` | Design, Projekte-Ordner, Verbindung zu Unraid, GitHub |
 
 `<projekt>` ist der Ordnername in Kleinbuchstaben. Dieselben Seiten gibt es unter `http://projekte.localhost/`.
 
@@ -60,7 +60,11 @@ Nach einem Neustart von Docker läuft die Seite von selbst wieder, außer sie wu
 
 ## Einstellungsseite
 
-`http://projekte/einstellungen/` hat drei Karten.
+`http://projekte/einstellungen/` hat vier Karten.
+
+**Design:** „Modern“ (Vorgabe: Liste links, große Bühne, Cover) oder „Kachel“ (Kopfleiste oben, Kacheln darunter). Die Seite wechselt
+sofort, auch die Mockup-Seiten. Die Wahl liegt als Cookie im Browser, gilt also je Browser; die Anmeldeseite sieht immer gleich aus. Was weiter unten unter
+[Aufbau](#aufbau) und bei der Ansicht „Regal“ steht, beschreibt „Modern“.
 
 **Projekte-Ordner:** Ein Klick öffnet das gewohnte Windows-Fenster. Danach zeigt die Seite, welche Projekte sie dort findet. Erst mit
 „Übernehmen“ wechselt sie, das dauert einige Sekunden. Startet sie mit dem neuen Ordner nicht, gilt der alte wieder, und der Grund steht da.
@@ -407,7 +411,8 @@ npm run test:image
 Die Tests des Unraid-Images bauen es aus dem Arbeitsstand (beim ersten Mal einige Minuten, lädt die Lizenztexte), starten Wegwerf-Container
 `pspt-img-…` in einem Netz ohne Internet und räumen sie wieder weg.
 
-Seitentests (ohne Webserver, unsichtbarer Browser):
+Seitentests (ohne Webserver, unsichtbarer Browser). `tests/web` prüft „Modern“ und den Wechsel, `tests/web-kachel` das Design „Kachel“
+(danach im Ordner von Projuvo: `npm run test:kachel`):
 
 ```powershell
 cd tests/web

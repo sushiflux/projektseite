@@ -18,6 +18,7 @@ window.ProjektEinstellungen = function (H) {
 
   // ---------- drawings, fixed strings only ----------
   const DRAW = {
+    look: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',
     folder: '<path d="M5 5h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>',
     server: '<rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/><path d="M8 7.5h.01M8 16.5h.01" stroke-width="2.8"/>',
     branch: '<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.5v7M17 10.5c0 3.5-4 4-10 5"/>',
@@ -452,8 +453,14 @@ window.ProjektEinstellungen = function (H) {
     poll();
   }
 
+  // ---------- the design ----------
+  // the choice lies in this browser, so the card stands there whatever the server says about the rest
+  const look = card('design', 'Design', 'look', 'So sieht die Seite aus. Die Wahl gilt in diesem Browser.');
+  look.content.append(window.projuvoDesign('modern'));
+
   // ---------- the page ----------
   const set = el('div', { c: 'set' });
+  const whole = el('div', { c: 'setpage' }, [look.node, set]);
   const ph = (cls) => el('span', { c: 'ph ' + cls });
   const skeleton = () => el('div', { c: 'scard skel', a: { 'aria-hidden': 'true' } }, [el('div', { c: 'srow' }, [
     el('div', {}, [ph('line w70'), ph('line w100')]), el('div', {}, [ph('line w30'), ph('line w50'), ph('line w30')])])]);
@@ -868,8 +875,8 @@ window.ProjektEinstellungen = function (H) {
 
   return {
     mount(main) {
-      if (!set.isConnected) {
-        main.replaceChildren(el('div', { c: 'page' }, [H.pageHead('Einstellungen'), set]));
+      if (!whole.isConnected) {
+        main.replaceChildren(el('div', { c: 'page' }, [H.pageHead('Einstellungen'), whole]));
         main.setAttribute('aria-busy', String(!S.data && !S.fail));
       }
     },

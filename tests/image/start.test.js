@@ -74,6 +74,14 @@ test('Erster Start auf leerem Datenordner, Anmeldung, Neustart, neuer Container,
     // every script the page names is part of the image
     for (const [, weg] of h.frage(c, '/', { headers: { Cookie: keks } }).text.matchAll(/<script src="([^"]+)"/g)) assert.equal(h.frage(c, weg, { headers: { Cookie: keks } }).status, 200, weg);
     assert.match(h.frage(c, '/_seite/version.json', { headers: { Cookie: keks } }).text, /"version":"v[\d.]+ \(<\/>\)"/);
+    // the other design is part of the image too, with every file its pages name, and the gate passes the choice on
+    const kachel = { Cookie: keks + '; design=kachel' };
+    for (const weg of ['/', '/_seite/ueber.html', '/_seite/konto.html']) {
+      const seite = h.frage(c, weg, { headers: kachel }).text;
+      assert.match(seite, /\/_seite\/kachel\/style\.css/, weg);
+      for (const [, datei] of seite.matchAll(/(?:<script src|<link [^>]*href)="([^"]+)"/g)) assert.equal(h.frage(c, datei, { headers: kachel }).status, 200, datei);
+    }
+    for (const lizenz of ['schrift-sofia-sans', 'schrift-red-hat-display']) assert.match(h.exec(c, 'cat /lizenzen/' + lizenz + '.txt'), /SIL OPEN FONT LICENSE/i, lizenz);
     assert.equal(h.frage(c, '/', { headers: { Host: 'boese.example', Cookie: keks } }).status, 421);
     assert.equal(h.anmelden(c, 'falsches Passwort!!').status, 401);
   });

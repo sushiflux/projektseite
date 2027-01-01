@@ -467,12 +467,12 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await inspect(page, 'service down');
       mock.state.away = null;
       await page.clock.runFor(4000);
-      await page.waitForSelector('.scard h2');
+      await page.waitForSelector('[data-card=ordner] h2');
       mock.state.away = 'socket';
       await refresh(page);
       await page.waitForSelector('.notice');
       assert.match(await page.textContent('.notice'), /nicht aktualisiert.*keine Verbindung/s);
-      assert.equal(await page.locator('.scard h2').count(), 3);
+      assert.equal(await page.locator('.scard h2').count(), 4);
       mock.state.away = null;
       await refresh(page);
       await page.waitForSelector('.notice', { state: 'detached' });

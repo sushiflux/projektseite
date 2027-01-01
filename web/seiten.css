@@ -264,6 +264,18 @@ main .scroll:not(.tscroll) li+li{margin-top:4px;padding-top:8px;border-top:1px s
 /* ---- settings: one card below the other, its name left and its content right ---- */
 .set{display:grid;gap:20px;align-content:start}
 .set>.problem{justify-self:center}
+.setpage{display:grid;gap:20px;align-content:start}
+/* the choice of the design: two parts of one control, the sentence of each below it */
+.dwahl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 0;width:100%;max-width:520px}
+.dwahl button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 12px;border:1px solid var(--edge);background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.dwahl button:first-child{border-radius:var(--r) 0 0 var(--r)}.dwahl button:nth-child(2){margin-left:-1px;border-radius:0 var(--r) var(--r) 0}
+.dwahl button[aria-pressed=false]:hover{background:var(--soft)}
+.dwahl button[aria-pressed=true]{border-color:var(--btn);background:var(--btn);color:var(--btn-ink);cursor:default}
+/* a tick marks the chosen one, not the colour alone; both keep its room, so nothing moves */
+.dwahl button::before{content:'';flex:none;width:6px;height:12px;margin:-3px 2px 0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);visibility:hidden}
+.dwahl button[aria-pressed=true]::before{visibility:visible}
+.dwahl button:focus-visible{position:relative;z-index:1}
+.dwahl p{padding:0 8px;color:var(--dim);font-size:15px;line-height:1.35;text-align:center}
 .scard{container-type:inline-size;min-width:0;border-radius:8px;background:var(--panel)}
 .scard .srow{display:grid;grid-template-columns:minmax(240px,360px) minmax(0,1fr);gap:16px 40px;padding:20px 22px 22px}
 @container (max-width:819px){.scard .srow{grid-template-columns:minmax(0,1fr)}}

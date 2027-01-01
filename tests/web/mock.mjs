@@ -306,11 +306,14 @@ export async function startMock(initial = {}) {
   const projects = () => state.projects.map((p) => ({ ...p, liste: state.open[decodeURIComponent(p.pfad)] || null,
     ...(state.herkunft ? { herkunft: state.herkunft[decodeURIComponent(p.pfad)] || null } : {}) }));
   const anmelden = join(web, 'anmelden');
+  // the design by the cookie, read with the same expression as the map in server/teile/grund.conf
+  const kachel = (req) => /(?:^|; )design=kachel(?:;|$)/.test(req.headers.cookie || '');
+  const webOf = (req) => (kachel(req) ? join(web, 'kachel') : web);
   /** The page with the lines of the real server, and with what the library shows unless a frame asks (or noFacts is set). */
-  const framed = (page, req) => haus.einfuegen(page, 'Sternwarte', state.noFacts || !['document', undefined].includes(req.headers['sec-fetch-dest']) ? null : {
+  const framed = (page, req) => haus.einfuegen(page, 'Sternwarte', state.noFacts || kachel(req) || !['document', undefined].includes(req.headers['sec-fetch-dest']) ? null : {
     projekte: projects().map((p) => ({ ordner: p.ordner, pfad: p.pfad, mockups: p.mockups && { zahlen: p.mockups.zahlen }, liste: !!p.liste, zuletzt: p.zuletzt, arbeitstage: p.arbeitstage, marke: p.marke })),
     sicherheit: Object.fromEntries(Object.entries(state.security.projekte).map(([n, s]) => [n, { stand: s.stand, geprueft: s.geprueft, alt: s.alt, teils: (s.luecken_im_blick || []).length > 0, zahlen: s.zahlen }])),
-  });
+  }, kachel(req));
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -384,13 +387,15 @@ export async function startMock(initial = {}) {
       return state.version ? json(res, 200, { version: state.version }) : send(res, 404, 'text/plain', 'Nicht gefunden.');
     }
     if (path.startsWith('/_seite/')) {
-      const file = normalize(join(web, path.slice('/_seite/'.length)));
+      // like the server, which chooses these two pages by the cookie
+      const chosen = /^\/_seite\/(ueber|konto)\.html$/.exec(path);
+      const file = normalize(chosen ? join(webOf(req), chosen[1] + '.html') : join(web, path.slice('/_seite/'.length)));
       if (!file.startsWith(web) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || 'application/octet-stream';
       return send(res, 200, type, readFileSync(file), type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {});
     }
 
-    const shell = (status) => send(res, status, TYPES['.html'], readFileSync(join(web, 'index.html')), { 'Content-Security-Policy': CSP });
+    const shell = (status) => send(res, status, TYPES['.html'], readFileSync(join(webOf(req), 'index.html')), { 'Content-Security-Policy': CSP });
     if (path === '/einstellungen') { res.writeHead(301, { Location: '/einstellungen/' }); return res.end(); }
     if (path === '/' || path === '/sicherheit/' || path === '/einstellungen/') return shell(200);
     const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(path);
