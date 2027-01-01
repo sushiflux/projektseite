@@ -25,7 +25,7 @@ ADD https://raw.githubusercontent.com/bellard/quickjs/master/LICENSE /aus/quickj
 ADD https://raw.githubusercontent.com/google/osv-scanner/v2.8.1/LICENSE /aus/osv-scanner.txt
 ADD https://raw.githubusercontent.com/aquasecurity/trivy/v0.77.0/LICENSE /aus/trivy.txt
 ADD https://raw.githubusercontent.com/aquasecurity/trivy/v0.77.0/NOTICE /aus/trivy-notice.txt
-COPY web/fonts/LICENSE /aus/schrift-sofia-sans.txt
+COPY web/anmelden/schrift-lizenz.txt /aus/schrift-red-hat-display.txt
 COPY --from=osv /osv-scanner /programme/osv-scanner
 COPY --from=trivy /usr/local/bin/trivy /programme/trivy
 COPY --from=basis /lib/apk/db/installed /pakete

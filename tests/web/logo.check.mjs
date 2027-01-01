@@ -1,5 +1,5 @@
-// Headless checks of the name and the logo: the served copies against their source in branding/, the logo in the head of
-// the overview (narrow phones included), the wordmark on the sign-in page and the sign in the browser tab. Runs as part
+// Headless checks of the name and the logo: the served copies against their source in branding/, the wordmark on top
+// of the library (narrow phones included), the wordmark on the sign-in page and the sign in the browser tab. Runs as part
 // of check.mjs, which hands over its helpers.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -28,7 +28,7 @@ const loaded = (page, selector) => page.$$eval(selector, (els) => Promise.all(el
 function register({ describe, test, assert, open, startMock, ready, inspect, shot }) {
   describe('the name and the logo', { concurrency: 6 }, () => {
     test('the served copies are exactly what branding/ says', () => {
-      assert.equal(read('web/logo-mark-dark-bg.svg'), read('branding/logo-mark-dark-bg.svg'));
+      assert.equal(read('web/wordmark-light-bg.svg'), read('branding/wordmark-light-bg.svg'));
       assert.equal(read('web/anmelden/wordmark-dark-bg.svg'), read('branding/wordmark-dark-bg.svg'));
       assert.equal(read('web/favicon.svg'), tabSign());
       assert.equal(read('web/anmelden/zeichen.svg'), tabSign());
@@ -36,57 +36,51 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
 
     for (const [width, height] of [[1440, 900], [2560, 1300], [390, 844]]) {
       for (const mode of ['light', 'dark']) {
-        test(`mark and wordmark head the overview and no other page, ${width} px ${mode}`, async () => {
+        test(`the wordmark stands on top of the library on every page, each page with its own heading, ${width} px ${mode}`, async () => {
           const mock = await startMock({ zentrale: true });
           const v = await open(mock, { width, height, mode });
           const { page } = v;
-          await v.go('/');
-          await ready(page);
-          assert.equal(await page.title(), 'Projuvo');
-          // one real heading, named by the product
-          assert.equal(await page.locator('h1').count(), 1);
-          assert.equal(await page.getByRole('heading', { level: 1, name: 'Projuvo', exact: true }).count(), 1);
-          assert.deepEqual(await page.$$eval('.top h1 img', (els) => els.map((i) => i.getAttribute('src'))),
-            ['/_seite/logo-mark-dark-bg.svg', '/_seite/anmelden/wordmark-dark-bg.svg']);
-          assert.deepEqual(await loaded(page, '.top h1 img'), [true, true]);
-          const mark = await rect(page, '.top .pj-mark'), word = await rect(page, '.top .pj-word');
-          assert.deepEqual([mark.width, mark.height, word.width, word.height], width < 480 ? [26, 26, 84, 24] : [30, 30, 98, 28]);
-          const house = await rect(page, '.top .house');
-          assert.ok(mark.left >= house.right && mark.top >= house.top && word.bottom <= house.bottom, 'beside the house');
-          if (width >= 1440) assert.ok((await rect(page, '.top')).height <= 60, 'the head stays one slim line');
+          const src = mode === 'dark' ? '/_seite/anmelden/wordmark-dark-bg.svg' : '/_seite/wordmark-light-bg.svg';
+          for (const [at, title, heading] of [['/', 'Projuvo', 'Übersicht'], ['/sternwarte/', null, 'Sternwarte'], ['/sicherheit/', null, 'Sicherheit'], ['/einstellungen/', null, 'Einstellungen'], ['/_seite/ueber.html', 'Über Projuvo', 'Über Projuvo']]) {
+            await v.go(at);
+            await page.waitForSelector('main h1');
+            await page.waitForFunction((n) => document.querySelector('main h1').textContent.includes(n) || document.querySelector('main h1 img')?.alt === n, heading);
+            if (title) assert.equal(await page.title(), title);
+            assert.ok((await page.title()).endsWith('Projuvo'), at + ': ' + await page.title());
+            assert.equal(await page.locator('h1').count(), 1, at);
+            const brand = page.locator('.lib .brand2');
+            assert.deepEqual([await brand.count(), await brand.getAttribute('aria-label'), await brand.getAttribute('href')], [1, 'Projuvo, zur Übersicht', '/'], at);
+            assert.deepEqual(await page.$$eval('.lib .brand2 img', (els) => els.filter((i) => i.getClientRects().length).map((i) => i.getAttribute('src'))), [src], at);
+            assert.ok((await loaded(page, '.lib .brand2 img')).every(Boolean), at);
+            const word = await rect(page, `.lib .brand2 img[src="${src}"]`);
+            assert.ok(Math.abs(word.width / word.height - 1656 / 472) < 0.1 && word.height >= 24 && word.top >= 0 && word.bottom <= 64, at + ' ' + JSON.stringify(word));
+          }
           await inspect(page, `logo ${width} ${mode}`);
           await shot(page, `${width}-${mode}-uebersicht-logo`);
-          for (const [at, name] of [['/sternwarte/', 'Sternwarte'], ['/sicherheit/', 'Sicherheit aller Projekte'], ['/einstellungen/', 'Einstellungen'], ['/_seite/ueber.html', 'Über Projuvo']]) {
-            await v.go(at);
-            await page.waitForSelector('.top h1');
-            await page.waitForFunction((n) => document.querySelector('.top h1').textContent.includes(n) || document.querySelector('.top h1').getAttribute('title') === n, name);
-            assert.equal(await page.locator('.top .pj-mark, .top .pj-word').count(), 0, at);
-            assert.equal(await page.locator('.top .house').count(), 1, at);
-            assert.ok((await page.title()).endsWith('Projuvo'), at + ': ' + await page.title());
-          }
           await v.done();
           await mock.close();
         });
       }
     }
 
-    test('the logo comes back when one steps back to the overview from the about page', async () => {
+    test('the wordmark leads back to the overview from the about page', async () => {
       const mock = await startMock();
       const v = await open(mock);
       await v.go('/_seite/ueber.html');
-      await v.page.waitForSelector('.house');
+      await v.page.waitForSelector('.lib .brand2');
       assert.equal(await v.page.title(), 'Über Projuvo');
-      await v.page.click('.house');
+      await v.page.click('.lib .brand2');
       await ready(v.page);
-      assert.equal(await v.page.locator('.top h1 img').count(), 2);
+      assert.equal(new URL(v.page.url()).pathname, '/');
+      assert.equal(await v.page.locator('.shelves').count(), 1);
       assert.deepEqual(v.problems, []);
       await v.done();
       await mock.close();
     });
 
-    // the narrowest phones, both sides of every step of the stylesheet, with and without the account group
+    // the narrowest phones, with and without the account group
     for (const account of [false, true]) {
-      test(`narrow phones ${account ? 'with' : 'without'} the account: one line, nothing squeezed or over the edge`, async () => {
+      test(`narrow phones ${account ? 'with' : 'without'} the account: one slim bar, nothing squeezed or over the edge`, async () => {
         const mock = await startMock(account ? { konto: sampleAccount(), herkunft: sampleOrigin() } : {});
         const found = [];
         for (const width of [320, 339, 340, 359, 360, 379, 380, 389, 390, 419, 420, 479]) {
@@ -94,24 +88,17 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
           const { page } = v;
           await v.go('/');
           await ready(page);
-          if (account) await page.waitForSelector('.acct');
-          await loaded(page, '.top h1 img');
-          const house = await rect(page, '.top .house'), tools = await rect(page, '.top .tools');
-          const word = await rect(page, '.top .pj-word');
-          const mark = await page.locator('.top .pj-mark').isVisible() ? await rect(page, '.top .pj-mark') : null;
+          if (account) await page.waitForSelector('.acct', { state: 'attached' });
+          await loaded(page, '.lib .brand2 img');
+          const menu = await rect(page, '.lib .menu'), word = await rect(page, '.lib .brand2 img');
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
           const at = `${width} px: `;
           if (overflow > 0) found.push(at + 'the page is ' + overflow + ' px too wide');
-          if (!(tools.top < house.bottom && house.top < tools.bottom)) found.push(at + 'the buttons went to a second line');
-          if (!(word.top < house.bottom && house.top < word.bottom)) found.push(at + 'the logo went to a second line');
-          if (tools.right > width) found.push(at + 'the buttons stick out by ' + (tools.right - width));
-          const first = mark || word;
-          if (first.left < house.right) found.push(at + 'the logo lies on the house');
-          if (word.right + 4 > tools.left) found.push(at + 'the logo reaches the buttons: ' + (tools.left - word.right).toFixed(1) + ' px between them');
+          if (!(menu.top < word.bottom && word.top < menu.bottom)) found.push(at + 'button and name do not share one line');
+          if (menu.right > width || menu.left < 0 || word.right > width || word.left < 0) found.push(at + 'something sticks out');
+          if (word.left < menu.right && menu.left < word.right) found.push(at + 'the name lies on the button');
+          if (menu.width < 44 || menu.height < 44) found.push(at + 'the button is too small');
           if (Math.abs(word.width / word.height - 1656 / 472) > 0.1) found.push(at + 'the wordmark is squeezed, ' + word.width + 'x' + word.height);
-          // the wordmark alone only where the account group leaves no room for both
-          if (!!mark !== !(account && width < 390)) found.push(at + (mark ? 'the mark should be gone' : 'the mark is missing'));
-          assert.equal(await page.getByRole('heading', { level: 1, name: 'Projuvo', exact: true }).count(), 1, at);
           await shot(page, `${width}-kopf-${account ? 'konto' : 'pc'}`);
           await v.done();
         }

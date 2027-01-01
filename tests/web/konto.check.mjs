@@ -1,4 +1,4 @@
-// Headless checks of what only the version for a server has: the sign-in page, the account page, the group in the head
+// Headless checks of what only the version for a server has: the sign-in page, the account page, the group in the library
 // and the source of each state. Runs as part of check.mjs, which hands over its helpers.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -277,14 +277,14 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
   });
 
-  describe('the group in the head', { concurrency: 8 }, () => {
+  describe('the group in the library', { concurrency: 8 }, () => {
     for (const width of [390, 1440]) {
       test(`on the PC nothing is asked and nothing shows, ${width} px`, async () => {
         const mock = await startMock();
         const v = await open(mock, { width });
         for (const at of ['/', '/sternwarte/', '/sternwarte/changelog/', '/_seite/ueber.html']) {
           await v.go(at);
-          await v.page.waitForSelector(at.includes('ueber') ? '.house' : 'main[aria-busy="false"]');
+          await v.page.waitForSelector(at.includes('ueber') ? '.lib .brand2' : 'main[aria-busy="false"]');
           assert.equal(await v.page.locator('.acct, .origin, .source').count(), 0, at);
         }
         assert.match(await v.page.textContent('#where'), /nur an diesem PC/);
@@ -299,27 +299,29 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const v = await open(mock, { width });
         const { page } = v;
         // without the mark of the sign-in page the collected projects tell that there is an account
+        // on a phone the library opens over the page
+        const unfold = async () => { if (width < 900) await page.click('.lib .menu'); await page.waitForSelector('.acct'); };
         await v.go('/');
         await ready(page);
-        await page.waitForSelector('.acct');
-        const group = await boxes(page, '.acct, .acct > *, .top .tools .ico');
+        await unfold();
+        const group = await boxes(page, '.acct, .acct > *, .lib .tools .ico');
+        assert.equal(group.length, 6);
         await page.reload();
         await ready(page);
-        assert.deepEqual(await boxes(page, '.acct, .acct > *, .top .tools .ico'), group, 'the group stays in its place');
+        await unfold();
+        assert.deepEqual(await boxes(page, '.acct, .acct > *, .lib .tools .ico'), group, 'the group stays in its place');
         assert.equal(await page.getAttribute('.acct', 'aria-label'), 'Konto');
         assert.equal(await page.getAttribute('.acctl', 'href'), '/_seite/konto.html');
-        await inspect(page, 'head with account ' + width);
+        await inspect(page, 'library with account ' + width);
         await v.go('/_seite/ueber.html');
-        await page.waitForSelector('.acct');
+        await page.waitForSelector('.acct', { state: 'attached' });
         await page.waitForFunction(() => document.getElementById('where').textContent === 'Erreichbar ist sie nur mit Anmeldung.');
         await v.go('/sternwarte/');
         await ready(page);
-        // the group leaves the name of the project its room, also on a phone
-        const lines = await page.$eval('.top .title > span:last-child', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+        const lines = await page.$eval('.stage .title .word', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
         assert.equal(lines, 1, 'the name of the project is broken apart');
-        assert.equal(await page.locator('.top .tools a.ico[aria-label="Über Projuvo"]').isVisible(), width > 479, 'the about button');
-        // the gear stays beside the account group, on a phone too
-        assert.equal(await page.locator('.top .tools a.ico[aria-label="Einstellungen"]').isVisible(), true, 'the gear');
+        await unfold();
+        for (const name of ['Über Projuvo', 'Einstellungen']) assert.equal(await page.locator(`.lib .tools a.ico[aria-label="${name}"]`).isVisible(), true, name);
         await page.click('.acctx');
         await page.waitForURL((u) => u.pathname === '/anmelden/');
         assert.deepEqual(sent(mock, 'abmelden'), [{ ueberall: false }]);
@@ -365,16 +367,16 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
             assert.ok(all.some((n) => n.text === 'von GitHub, vor 3 Tagen' && !n.warn), label + ' quiet ' + JSON.stringify(all));
             await inspect(page, label + ' ' + view);
             await picture(page, `${width}-${mode}-herkunft-${view}`);
-            const calm = await boxes(page, '.top, .main, main h2, main h3, .origin');
+            const calm = await boxes(page, '.lib, .stage, .waitline, main h2, main h3, .origin');
             await refresh(page);
             await page.waitForTimeout(200);
-            assert.deepEqual(await boxes(page, '.top, .main, main h2, main h3, .origin'), calm, label + ' ' + view + ': a refresh moved something');
+            assert.deepEqual(await boxes(page, '.lib, .stage, .waitline, main h2, main h3, .origin'), calm, label + ' ' + view + ': a refresh moved something');
           }
           // an open list is confirmed on the PC: said, and no way to a list
-          await v.go('/');
+          await v.go('/?ansicht=zeilen');
           await ready(page);
-          assert.equal(await page.locator('.wait .todos a[data-kind=changelog]').count(), 0, label);
-          assert.ok((await page.textContent('.wait')).includes('am PC bestätigen'), label);
+          assert.equal(await page.locator('.waitline .todos a[data-kind=changelog]').count(), 0, label);
+          assert.ok((await page.textContent('.waitline')).includes('am PC bestätigen'), label);
           assert.ok((await page.locator('[data-row=changelog] small.waits:visible').first().textContent()).includes('am PC bestätigen'), label);
           await v.go('/sternwarte/');
           await ready(page);

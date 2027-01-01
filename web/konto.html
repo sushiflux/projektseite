@@ -5,18 +5,29 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Konto · Projuvo</title>
 <link rel="icon" href="/_seite/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/_seite/fonts/sofia-sans-semi-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_seite/anmelden/schrift.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_seite/anmelden/grundlage.css">
 <link rel="stylesheet" href="/_seite/style.css">
+<link rel="stylesheet" href="/_seite/schmal.css" media="(max-width:899px)">
+<link rel="stylesheet" href="/_seite/seiten.css">
 <link rel="stylesheet" href="/anmelden/feld.css">
 <script src="/_seite/theme.js"></script>
 <script src="/anmelden/feld.js" defer></script>
 <script src="/_seite/qr.js" defer></script>
+<script src="/_seite/marke.js" defer></script>
+<script src="/_seite/farben.js" defer></script>
+<script src="/_seite/teile.js" defer></script>
+<script src="/_seite/arbeit.js" defer></script>
+<script src="/_seite/sicherheit.js" defer></script>
+<script src="/_seite/rahmen.js" defer></script>
 <script src="/_seite/app.js" defer></script>
 <script src="/_seite/konto.js" defer></script>
 </head>
 <body data-page="konto">
-<header class="top" id="top"></header>
+<header class="lib" id="lib" aria-label="Projekte"></header>
 <main id="main" tabindex="-1">
+<div class="page">
+<header class="ahead"><h1>Konto</h1></header>
 <div class="doc konto" id="konto" aria-busy="true">
 <p class="surface nokonto" id="nokonto" hidden></p>
 <section class="area" id="pw">
@@ -96,8 +107,8 @@
 <div class="acts"><a class="btn" href="/_seite/ueber.html">Über Projuvo</a></div>
 </section>
 </div>
+</div>
 </main>
-<footer class="foot" id="foot"></footer>
 <noscript><p class="noscript">Diese Seite braucht JavaScript.</p></noscript>
 </body>
 </html>

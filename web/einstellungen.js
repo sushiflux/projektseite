@@ -490,7 +490,8 @@ window.ProjektEinstellungen = function (H) {
       paintHub();
     }
     const busy = String(!d && !S.fail);
-    if (set.parentNode && set.parentNode.getAttribute('aria-busy') !== busy) set.parentNode.setAttribute('aria-busy', busy);
+    const main = set.closest('main');
+    if (main && main.getAttribute('aria-busy') !== busy) main.setAttribute('aria-busy', busy);
     dialogs();
     H.paintNotice();
     H.bars();
@@ -524,7 +525,7 @@ window.ProjektEinstellungen = function (H) {
   const focusables = (node) => [...node.querySelectorAll('button:not([disabled]),input:not([disabled]),summary,a[href],[tabindex="0"]')]
     .filter((n) => n.getClientRects().length && getComputedStyle(n).visibility !== 'hidden');
   const behind = (on) => {
-    for (const id of ['top', 'main', 'foot']) doc.getElementById(id).inert = on;
+    for (const part of doc.querySelectorAll('.lib, #main')) part.inert = on;
     root.classList.toggle('dialog-open', on);
   };
 
@@ -867,8 +868,8 @@ window.ProjektEinstellungen = function (H) {
 
   return {
     mount(main) {
-      if (set.parentNode !== main) {
-        main.replaceChildren(set);
+      if (!set.isConnected) {
+        main.replaceChildren(el('div', { c: 'page' }, [H.pageHead('Einstellungen'), set]));
         main.setAttribute('aria-busy', String(!S.data && !S.fail));
       }
     },

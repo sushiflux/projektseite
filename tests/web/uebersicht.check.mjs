@@ -1,9 +1,10 @@
-// The overview: its three views, the line above them (view, filter, sorting), the choice in the address and in the
+// The overview: the shelves, its three other views, the line above them (view, filter, sorting), the choice in the address and in the
 // browser, and the steadiness of what is on screen. All names are invented.
-import { sampleProjects, urgentSecurity } from './mock.mjs';
+import { sampleProjects, securityOf, urgentSecurity } from './mock.mjs';
 
 const ALL = ['Apfelkiste', 'Bergblick-Verwaltungsportal', 'Müller', 'Nordlicht', 'Probe;P', 'Sternwarte', 'Zeitwerk'];
 const [APFEL, BERG, MUELLER, NORD, PROBE, STERN, ZEIT] = ALL;
+/** The views that filter and sort; the shelves always show everything. */
 const VIEWS = ['zeilen', 'kacheln', 'wichtig'];
 
 /** A day as the server names it, so many days before today on this computer's calendar. */
@@ -19,13 +20,13 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   const amounts = (page) => page.$$eval('.filters .num', (els) => els.map((e) => Number(e.textContent)));
   const view = (page) => page.evaluate(() => {
     const has = (c) => !!document.querySelector('.ovbody .' + c);
-    return has('v-zeilen') ? 'zeilen' : has('v-kacheln') ? 'kacheln' : has('v-big') || has('v-small') ? 'wichtig' : null;
+    return has('shelves') ? 'regal' : has('v-zeilen') ? 'zeilen' : has('v-kacheln') ? 'kacheln' : has('v-big') || has('v-small') ? 'wichtig' : null;
   });
   async function sortBy(page, value) {
     await page.click('.sortbtn');
     await page.click('.sortmenu a[data-ov="sortiert=' + value + '"]');
   }
-  async function start(mock, path = '/', options) {
+  async function start(mock, path = '/?ansicht=zeilen', options) {
     const v = await open(mock, options);
     await v.go(path);
     await ready(v.page);
@@ -44,14 +45,18 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   }
 
   describe('overview: views, filter and sorting', { concurrency: 8 }, () => {
-    test('rows are the default; the line above has views, filters with counts and the sorting', async () => {
+    test('the shelves are the default with all projects; the rows have views, filters with counts and the sorting above them', async () => {
       const mock = await startMock();
-      const v = await start(mock);
+      const v = await start(mock, '/');
       const { page } = v;
-      assert.equal(await view(page), 'zeilen');
+      assert.equal(await view(page), 'regal');
       assert.equal(await query(page), '', 'defaults are not part of the address');
-      assert.deepEqual(await page.locator('.views a').allTextContents(), ['Zeilen', 'Kacheln', 'Wichtiges zuerst']);
-      assert.deepEqual(await page.$$eval('.filters a', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Alle: 7', 'Wartet auf dich: 2', 'Mit Lücken: 2', 'Offenes: 3']);
+      assert.deepEqual((await page.$$eval('.covers a.cover', (els) => els.map((e) => decodeURIComponent(e.getAttribute('href'))))).sort(), sampleProjects().map((p) => '/' + decodeURIComponent(p.pfad) + '/').sort());
+      assert.equal(await page.locator('.filters, .sortbtn, .displays').count(), 0, 'nothing to choose that would do nothing');
+      await page.click('.views a[data-k="zeilen"]');
+      assert.deepEqual([await view(page), await query(page)], ['zeilen', '?ansicht=zeilen']);
+      assert.deepEqual(await page.locator('.views a').allTextContents(), ['Regal', 'Zeilen', 'Kacheln', 'Wichtiges zuerst']);
+      assert.deepEqual(await page.$$eval('.filters a', (els) => els.map((e) => e.getAttribute('aria-label'))), ['Alle: 7', 'Wartet auf dich: 3', 'Mit Lücken: 2', 'Offenes: 3']);
       assert.deepEqual([await current(page, '.views'), await current(page, '.filters')], ['zeilen', 'alle']);
       assert.equal(await page.getAttribute('.sortbtn', 'aria-label'), 'Sortiert nach: Name');
       assert.equal(await page.locator('.sortmenu').isVisible(), false);
@@ -62,7 +67,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
-    test('every view: address, back button, remembered, and the house leads back to it', async () => {
+    test('every view: address, back button, remembered, and the way home leads back to it', async () => {
       const mock = await startMock();
       const v = await start(mock);
       const { page } = v;
@@ -75,13 +80,13 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.equal(await current(page, '.views'), 'kacheln');
       await page.goBack();
       await page.waitForSelector('.v-zeilen');
-      assert.equal(await query(page), '');
+      assert.equal(await query(page), '?ansicht=zeilen');
       await page.goForward();
       await page.waitForSelector('.v-kacheln');
-      // from a project back through the house: the address is bare, the view is the remembered one
+      // from a project back through the way home: the address is bare, the view is the remembered one
       await v.go('/sternwarte/');
       await ready(page);
-      await page.click('.top .house');
+      await page.click('.lib .homeRow');
       await page.waitForSelector('.v-kacheln');
       await ready(page);
       assert.equal(await query(page), '?ansicht=kacheln');
@@ -103,7 +108,9 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.deepEqual([await view(page), await current(page, '.filters')], ['kacheln', 'offen']);
       await v.go('/?ansicht=karussell&sortiert=%3Cb%3E&zeige=__proto__');
       await ready(page);
-      assert.deepEqual([await view(page), await current(page, '.filters'), await query(page)], ['zeilen', 'alle', '']);
+      assert.deepEqual([await view(page), await query(page)], ['regal', '']);
+      await page.click('.views a[data-k="zeilen"]');
+      assert.deepEqual([await current(page, '.filters'), await query(page)], ['alle', '?ansicht=zeilen']);
       assert.equal(await page.getAttribute('.sortbtn', 'aria-label'), 'Sortiert nach: Name');
       assert.deepEqual(await names(page), ALL);
       await finish(mock, v);
@@ -116,7 +123,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.page.waitForSelector('.v-kacheln');
       await v.done();
       const w = await start(mock, '/', { init: () => localStorage.setItem('projektseite-uebersicht', 'not json') });
-      assert.equal(await view(w.page), 'zeilen');
+      assert.equal(await view(w.page), 'regal');
       assert.deepEqual(w.problems, []);
       await w.done();
       await mock.close();
@@ -139,7 +146,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       for (const [value, expected] of Object.entries(orders)) {
         await sortBy(page, value);
         assert.deepEqual(await names(page), expected, value);
-        assert.equal(await query(page), value === 'name' ? '' : '?sortiert=' + value);
+        assert.equal(await query(page), '?ansicht=zeilen' + (value === 'name' ? '' : '&sortiert=' + value));
       }
       // the day of the last work stands under the name while sorted by it
       await sortBy(page, 'zuletzt');
@@ -181,7 +188,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const mock = await startMock();
       const v = await start(mock);
       const { page } = v;
-      const shown = { wartet: [STERN, ZEIT], luecken: [APFEL, STERN], offen: [APFEL, STERN, ZEIT] };
+      const shown = { wartet: [APFEL, STERN, ZEIT], luecken: [APFEL, STERN], offen: [APFEL, STERN, ZEIT] };
       for (const ansicht of VIEWS) {
         await page.click('.views a[data-k="' + ansicht + '"]');
         for (const [zeige, expected] of Object.entries(shown)) {
@@ -194,6 +201,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await page.click('.views a[data-k="zeilen"]');
       await page.click('.filters a[data-k="wartet"]');
       const top = await boxes(page, '.controls, .controls .seg, .sortbtn');
+      mock.state.security = securityOf({});
       await change(page, mock, (p) => (p.mockups && p.mockups.zahlen ? { ...p, mockups: { ...p.mockups, zahlen: { ...p.mockups.zahlen, offen: 0 } } } : p),
         { fn: () => document.querySelector('.filters [data-k="wartet"] .num').textContent === '0', arg: null });
       await page.reload();
@@ -204,7 +212,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await inspect(page, 'empty filter');
       await shot(page, '1440-light-nomatch');
       await page.click('.nomatch a');
-      assert.deepEqual([(await names(page)).length, await current(page, '.filters'), await query(page)], [7, 'alle', '']);
+      assert.deepEqual([(await names(page)).length, await current(page, '.filters'), await query(page)], [7, 'alle', '?ansicht=zeilen']);
       assert.equal(await page.evaluate(() => document.activeElement.textContent.startsWith('Alle')), true);
       await finish(mock, v);
     });
@@ -242,11 +250,11 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.deepEqual(await page.locator('.grp > [data-k=text]').allTextContents(), ['Daran arbeitest du', 'Alle anderen']);
       assert.deepEqual(await page.locator('.c-why').allTextContents(), ['Gestern, an 5 Tagen in den letzten 2 Wochen', 'Vor 2 Tagen, an 4 Tagen in den letzten 2 Wochen',
         'Heute, an 1 Tag in den letzten 2 Wochen', 'Heute, an 1 Tag in den letzten 2 Wochen']);
-      assert.deepEqual(await page.locator('.c-lead').allTextContents(), Array(4).fill('Hier wartet gerade nichts.'));
+      assert.deepEqual(await page.locator('.c-lead').allTextContents(), ['Eine Lücke kannst du schließen.', ...Array(3).fill('Hier wartet gerade nichts.')]);
       // among the others, what waits says so, and the head still names it
       const marked = await page.$$eval('.v-small > li', (els) => els.map((e) => [e.querySelector('.nm').textContent, e.querySelector('.tile').classList.contains('waits'), e.querySelector('.c-meta .flag')?.textContent || '']));
       assert.deepEqual(marked, [[PROBE, false, ''], [STERN, true, 'wartet auf dich'], [ZEIT, true, 'wartet auf dich']]);
-      assert.deepEqual(await page.locator('.todos > li a.todo .tn').allTextContents(), [STERN, ZEIT]);
+      assert.deepEqual(await page.locator('.todos > a.todo b').allTextContents(), [STERN, ZEIT, APFEL]);
       // by default the others follow the work too, and the button says so
       assert.equal(await page.getAttribute('.sortbtn', 'aria-label'), 'Sortiert nach: Oft bearbeitet');
       assert.deepEqual(await page.locator('.v-small .ago').allTextContents(), ['an 1 Tag, zuletzt vor 13 Tagen', '2 Wochen ohne Arbeit', '2 Wochen ohne Arbeit']);
@@ -344,7 +352,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await ready(page);
       assert.equal(await sorting(), BY_NAME);
       await page.click('.views a[data-k="zeilen"]');
-      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '']);
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '?ansicht=zeilen']);
       await page.goBack();
       await page.waitForSelector('.v-small');
       assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '?ansicht=wichtig&sortiert=name']);
@@ -352,10 +360,10 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await sortBy(page, 'arbeit');
       assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=wichtig']);
       await page.click('.views a[data-k="zeilen"]');
-      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '']);
+      assert.deepEqual([await sorting(), await query(page)], [BY_NAME, '?ansicht=zeilen']);
       // in the other views it is a choice like any other, with the note under the name
       await sortBy(page, 'arbeit');
-      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?sortiert=arbeit']);
+      assert.deepEqual([await sorting(), await query(page)], [BY_WORK, '?ansicht=zeilen&sortiert=arbeit']);
       assert.deepEqual((await names(page)).slice(0, 2), [ZEIT, APFEL]);
       assert.deepEqual((await page.locator('.ago').allTextContents()).slice(0, 2), ['an 3 Tagen, zuletzt heute', 'an 1 Tag, zuletzt heute']);
       await page.click('.views a[data-k="wichtig"]');
@@ -367,7 +375,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.done();
       // the store of before held "name" also when nobody had chosen it
       for (const [kept, expected] of [[{ ansicht: 'wichtig', sortiert: 'name' }, BY_WORK], [{ ansicht: 'wichtig', sortiert: 'roadmap' }, 'Sortiert nach: Offene Roadmap']]) {
-        const w = await start(mock, '/', { init: `localStorage.setItem('projektseite-uebersicht', '${JSON.stringify(kept)}')` });
+        const w = await start(mock, '/?ansicht=wichtig', { init: `localStorage.setItem('projektseite-uebersicht', '${JSON.stringify(kept)}')` });
         assert.equal(await w.page.getAttribute('.sortbtn', 'aria-label'), expected);
         assert.deepEqual(w.problems, []);
         await w.done();
@@ -447,7 +455,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         await v.go('/?ansicht=' + ansicht);
         await page.waitForSelector('.tiles.skel');
         assert.equal(await view(page), ansicht);
-        const top = () => boxes(page, '.top, .controls, .controls .seg, .sortbtn, .rowhead');
+        const top = () => boxes(page, '.lib, .stage, .waitline, .controls, .controls .seg, .sortbtn, .rowhead');
         const kept = await top();
         release();
         await ready(page);
@@ -458,17 +466,19 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await mock.close();
     });
 
-    test('eight projects fit on one screen in rows and in tiles', async () => {
+    test('eight projects fit on one screen: the shelves with their stage, and each list by itself', async () => {
       const mock = await startMock();
       mock.state.projects = [...mock.state.projects, { ...sampleProjects()[3], ordner: 'Otter', pfad: 'otter' }];
-      const v = await start(mock);
+      const v = await start(mock, '/');
       const { page } = v;
-      const height = () => page.evaluate(() => document.documentElement.scrollHeight);
-      assert.equal(await height(), 900, 'rows at 1440 x 900');
+      const first = await page.locator('.shelf.first').boundingBox();
+      assert.ok(first.y + first.height <= 900, 'the first shelf stands whole in the window at 1440 x 900, ends at ' + (first.y + first.height));
+      await page.click('.views a[data-k="zeilen"]');
+      assert.ok((await page.locator('.ovbody').boundingBox()).height <= 900, 'rows at 1440 x 900');
+      await page.setViewportSize({ width: 5120, height: 1300 });
       for (const ansicht of ['zeilen', 'kacheln']) {
-        await page.setViewportSize({ width: 5120, height: 1300 });
         await page.click('.views a[data-k="' + ansicht + '"]');
-        assert.equal(await height(), 1300, ansicht + ' at 5120 x 1300');
+        assert.ok((await page.locator('.ovbody').boundingBox()).height <= 1300, ansicht + ' at 5120 x 1300');
       }
       await finish(mock, v);
     });
@@ -478,7 +488,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const mock = await startMock({ security: urgentSecurity() });
         const extra = ['Amsel', 'Dachs', 'Elster', 'Fuchs', 'Igel', 'Luchs', 'Otter'];
         mock.state.projects = [...mock.state.projects, ...extra.map((ordner, i) => ({ ...sampleProjects()[i], ordner, pfad: ordner.toLowerCase() }))];
-        const v = await start(mock, '/', { width, height, mode });
+        const v = await start(mock, undefined, { width, height, mode });
         const { page } = v;
         for (const ansicht of VIEWS) {
           await page.click('.views a[data-k="' + ansicht + '"]');

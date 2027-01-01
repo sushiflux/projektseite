@@ -5,14 +5,25 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Über Projuvo</title>
 <link rel="icon" href="/_seite/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/_seite/fonts/sofia-sans-semi-condensed-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/_seite/anmelden/schrift.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/_seite/anmelden/grundlage.css">
 <link rel="stylesheet" href="/_seite/style.css">
+<link rel="stylesheet" href="/_seite/schmal.css" media="(max-width:899px)">
+<link rel="stylesheet" href="/_seite/seiten.css">
 <script src="/_seite/theme.js"></script>
+<script src="/_seite/marke.js" defer></script>
+<script src="/_seite/farben.js" defer></script>
+<script src="/_seite/teile.js" defer></script>
+<script src="/_seite/arbeit.js" defer></script>
+<script src="/_seite/sicherheit.js" defer></script>
+<script src="/_seite/rahmen.js" defer></script>
 <script src="/_seite/app.js" defer></script>
 </head>
 <body data-page="ueber">
-<header class="top" id="top"></header>
+<header class="lib" id="lib" aria-label="Projekte"></header>
 <main id="main" tabindex="-1">
+<div class="page">
+<header class="ahead"><h1>Über Projuvo</h1></header>
 <div class="doc">
 <section class="area">
 <h2>Projuvo</h2>
@@ -22,7 +33,7 @@
 <section class="area">
 <h2>Lizenzen</h2>
 <div>
-<details><summary>Schrift Sofia Sans Semi Condensed (SIL Open Font License 1.1)</summary><pre id="ofl">wird gelesen</pre></details>
+<details><summary>Schrift Red Hat Display (SIL Open Font License 1.1)</summary><pre data-licence="schrift-lizenz.txt">wird gelesen</pre></details>
 <details><summary>Webserver nginx (BSD mit zwei Klauseln)</summary><pre>/* 
  * Copyright (C) 2002-2021 Igor Sysoev
  * Copyright (C) 2011-2026 Nginx, Inc.
@@ -153,7 +164,8 @@ SOFTWARE.</pre></details>
 </div>
 </section>
 </div>
+<p class="credit">Mit <span class="heart" role="img" aria-label="Liebe">♥</span> gemacht</p>
+</div>
 </main>
-<footer class="foot" id="foot"></footer>
 </body>
 </html>

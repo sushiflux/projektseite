@@ -1,0 +1,598 @@
+/* The three other views of the overview (rows, tiles, what matters first), the line that chooses them, and the numbers
+   as bars, cards or rings. Their room is the one beside the library, so they ask it for its width, not the window. */
+/* ---- overview: the line that chooses view, filter and sorting ---- */
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:12px}
+.controls .sg{flex:none;padding:0 16px}
+.controls .sg svg{width:18px;height:18px}
+/* the room of the bolder active word is kept, so that a choice moves nothing beside it */
+.steady{display:inline-grid}.steady::after{content:attr(data-words)/'';height:0;overflow:hidden;visibility:hidden;font-weight:600}
+.sg .num{min-width:2ch;color:var(--dim);font-weight:600;font-variant-numeric:tabular-nums;text-align:left}
+.sg[aria-current] .num{color:var(--accent-ink)}
+.controls .short{display:none}
+.sortbox{position:relative;margin-left:auto}
+.sortbtn{display:flex;align-items:center;justify-content:center;gap:8px;min-width:48px;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:var(--r);background:none;white-space:nowrap}
+.sortbtn:is(:hover,[aria-expanded=true]){background:var(--panel)}
+.sortbtn .pre{color:var(--dim)}
+/* the longest name keeps the width, so that nothing moves with another choice */
+.sortbtn .val{display:grid;font-weight:600;text-align:left}
+.val>span,.val::before{grid-area:1/1}.val::before{content:attr(data-longest);visibility:hidden}
+.sortbtn svg{width:18px;height:18px;color:var(--accent-ink)}
+.sortbtn .caret{transition:transform .16s}.sortbtn[aria-expanded=true] .caret{transform:rotate(180deg)}
+.sortmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:15;min-width:max(100%,230px);padding:6px 0;border:1px solid var(--edge);border-radius:8px;background:var(--panel);box-shadow:var(--shade)}
+.sortmenu a{position:relative;display:flex;align-items:center;min-height:48px;padding:0 20px;white-space:nowrap}
+.sortmenu a:hover{background:var(--soft)}.sortmenu a:focus-visible{outline-offset:-4px}
+.sortmenu a[aria-current]{background:var(--soft);font-weight:700}
+.sortmenu a[aria-current]::before{content:'';position:absolute;inset:0 auto 0 0;width:3px;background:var(--accent-ink)}
+.nomatch{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 24px;padding:28px 20px;text-align:center}
+.nomatch p{font-size:21px;font-weight:700}
+
+@container room (min-width:2160px){
+.controls{font-size:18px}.controls .sg,.sortbtn{min-height:52px}.sortmenu a{min-height:52px}
+}
+/* the display of the numbers makes the line longer: it gives up its own drawings and a little air first, below 1440 px
+   also the long names of the filter and the word "Sortiert" */
+@container room (min-width:720px) and (max-width:1619px){
+.controls .anzeige svg{display:none}
+}
+@container room (min-width:1240px) and (max-width:1619px){
+.controls .sg{padding:0 12px}
+}
+@container room (min-width:1240px) and (max-width:1399px){
+.controls .filters .long,.sortbtn .pre{display:none}.controls .filters .short{display:block}
+}
+
+/* ---- overview: what every view shares ---- */
+.tiles{display:grid;gap:var(--gap)}
+.tiles>li{display:flex;min-width:0}
+.tile{position:relative;display:flex;flex:1;flex-direction:column;min-width:0;border-radius:8px;background:var(--panel)}
+.tile h2,.tile h3{display:flex;min-width:0}
+/* nothing left to do steps back */
+.tiles .tile:where(:not(.waits,.urgent):not(:has(.shares i:not(.s-f,.k-good)))){background:color-mix(in srgb,var(--panel) 62%,var(--ground));box-shadow:0 0 0 1px var(--line)}
+.tiles .zl:has(.shares i):not(:has(.shares i:not(.s-f,.k-good))) .shares{opacity:.5}
+/* the area the list is sorted by */
+.by-mockups [data-row=mockups],.by-roadmap [data-row=roadmap],.by-sicherheit [data-row=sicherheit]{background:color-mix(in srgb,var(--accent-ink) 9%,transparent)}
+.ago{color:var(--dim);font-size:15px}
+.flag{display:inline-flex;align-items:center;gap:6px;width:fit-content;min-height:28px;padding:2px 10px;border-radius:var(--r);background:var(--accent);color:var(--on-accent);font-size:15px;font-weight:700;white-space:nowrap}
+.flag.urgent{background:var(--urgent);color:var(--on-urgent)}.flag.urgent svg{width:16px;height:16px}
+.flag.hole{background:color-mix(in srgb,var(--luecke) 15%,var(--panel));color:var(--luecke)}
+.flag.unset{visibility:hidden}
+.name{display:flex;flex:1;align-items:center;gap:11px;min-width:0;min-height:48px;font-size:21px;font-weight:700;line-height:1.1}
+.name:hover{color:var(--accent-ink)}
+/* the link on the name lies over the whole tile; the rows with a page of their own lie above it */
+.name::after{content:'';position:absolute;inset:0;border-radius:8px}
+.tiles .tile:has(.name:hover){box-shadow:0 0 0 2px var(--accent-ink)}
+.name:focus-visible{outline:none}.name:focus-visible::after{outline:3px solid var(--focus);outline-offset:-3px}
+.tile a.zl{position:relative;z-index:1}
+.nm{min-width:0;overflow-wrap:anywhere}
+/* the sign height --s sizes logo and wordmark, so that nothing moves between widths */
+.name{--s:34px}
+.name .sign{width:34px;height:34px;padding:6px;border-radius:var(--r);background:var(--plate);color:var(--plate-ink)}
+.zl{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-content:start;min-width:0}
+.zt{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;min-height:24px}
+.zt b{display:flex;align-items:center;gap:6px;font-weight:700;line-height:20px;white-space:nowrap}
+.zt small{min-width:0;color:var(--dim);font-size:15px;line-height:18px;text-align:right;overflow-wrap:anywhere}
+.zt small.waits{color:var(--accent-ink);font-weight:600}
+.zt svg{width:18px;height:18px;color:var(--accent-ink);transition:transform .16s ease}
+a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg{transform:translateX(4px)}
+.leer .zt b{color:var(--dim)}
+.viz{display:flex;align-items:center;min-width:0}
+.viz>*{flex:1;min-width:0}
+.minus{font-size:26px;line-height:1;color:var(--dim)}
+.nothing{color:var(--dim)}
+/* if the words of one tile need two lines, every tile keeps room for two in that row. Narrow tiles always keep it for
+   the roadmap, whose numbers change while the page is open. */
+
+/* ---- one bar and the words below it, the same everywhere ---- */
+.bars{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.shares{display:flex;gap:3px;height:14px}
+.shares:empty{border:1px solid var(--line);border-radius:2px;background:var(--soft)}
+.shares i{flex:1 1 0;min-width:8px;border:1.5px solid var(--sl);border-radius:2px;background:var(--s)}
+.words{display:flex;flex-wrap:wrap;justify-content:space-between;align-content:flex-start;gap:4px 6px;min-height:20px}
+.words.w2{justify-content:flex-start;column-gap:22px}
+.w{display:inline-flex;align-items:center;gap:3px;font-size:15px;line-height:20px;letter-spacing:-.01em;white-space:nowrap}
+.w b{font-weight:600}.w.null{color:var(--dim)}.w.null b{font-weight:400}
+.chip{width:9px;height:9px;flex:none;margin-right:1px;border:1.5px solid var(--sl);border-radius:2px;background:var(--s)}
+
+/* the security row: the same bar, its own parts */
+.shares.empty{border:1.5px dashed var(--edge);border-radius:2px;background:none}
+.shares.stale i{background:repeating-linear-gradient(135deg,var(--s) 0 4px,transparent 4px 7px)}
+.words.sec-words{justify-content:flex-start;column-gap:12px}
+.wx svg{width:17px;height:17px;margin-right:3px}.w.fine svg{color:var(--f)}.w.warn{color:var(--warn)}
+.w.k-dringend:not(.null){color:var(--urgent-ink)}.w.k-dringend:not(.null) b{font-weight:700}
+.zt small.warnt{color:var(--warn);font-weight:600}
+/* what waits for the vendor: said by the note; its words in the row are there for screen readers and the boxes on hover.
+   Beside a warning it only shows where it fits on the same line, the second line is cut away */
+.words:has(.k-wait){position:relative}.words .w.k-wait{position:absolute;left:0;top:0;width:1px;height:1px;contain:strict;clip-path:inset(50%)}
+.zt small.vend{height:1lh;overflow:hidden}.zt small.vend span{display:inline-block;white-space:nowrap}
+.vn{color:var(--dim);font-weight:400}
+
+/* ---- view "Zeilen": one row per project, the four areas in columns ---- */
+.table{--namecol:250px}
+.rowhead,.v-zeilen .tile{display:grid;grid-template-columns:var(--namecol) repeat(4,minmax(0,1fr));column-gap:8px}
+.rowhead{margin-bottom:6px;padding:0 8px 0 16px}
+.col{display:flex;min-width:0}
+.colh{display:flex;flex:1;flex-direction:column;justify-content:flex-end;gap:1px;min-width:0;min-height:48px;padding:2px 10px 5px;border-radius:6px 6px 0 0}
+a.colh:hover{background:var(--panel)}a.colh:focus-visible{outline-offset:-3px}
+.colh b{display:flex;align-items:center;gap:6px;font-size:19px;font-weight:700;line-height:20px}
+.colh b svg{width:16px;height:16px;visibility:hidden;color:var(--accent-ink)}
+.col[aria-sort] .colh{box-shadow:inset 0 -3px var(--accent-ink)}.col[aria-sort] .colh b{color:var(--accent-ink)}.col[aria-sort] .colh b svg{visibility:visible}
+.legend{display:flex;flex-wrap:wrap;gap:0 10px;color:var(--dim);font-size:15px;line-height:19px}
+.legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.v-zeilen{grid-auto-rows:1fr;gap:6px}
+.v-zeilen .tile{min-height:70px;padding:2px 8px 2px 16px;overflow:hidden}
+.tiles .tile.waits::before,.tiles .tile.urgent::before,.v-big .tile::before{content:'';position:absolute;inset:0 auto 0 0;width:4px;background:var(--accent-ink)}
+.tiles .tile.waits.hole::before{background:var(--hole)}.tiles .tile.urgent::before{width:6px;background:var(--urgent)}
+.cell{display:flex;flex-direction:column;justify-content:center;min-width:0}
+.v-zeilen .name{flex:1;gap:12px;--s:40px;font-size:21px}.v-zeilen .name.longword{font-size:19px;letter-spacing:-.01em}.v-zeilen .name .sign{width:40px;height:40px;padding:7px}
+.v-zeilen .name .brand.word{--s:min(40px,calc(174px/var(--w)))}
+.namecell .ago{line-height:16px}
+.v-zeilen .zl{display:flex;flex:1;flex-direction:column;justify-content:center;gap:4px;padding:2px 10px;border-radius:6px}
+.v-zeilen a.zl:hover{background-color:var(--soft)}.v-zeilen a.zl:focus-visible{outline-offset:-3px}
+.v-zeilen .zt{flex-direction:row-reverse;gap:8px;min-height:18px}
+.v-zeilen .zt small{flex:1;text-align:left}
+.v-zeilen .zt b svg{width:16px;height:16px;opacity:.6}.v-zeilen a.zl:hover .zt b svg{opacity:1}
+.v-zeilen .viz{display:block}
+.v-zeilen .bars{gap:5px}.v-zeilen .shares{height:10px}.v-zeilen .shares i{min-width:6px;border-width:1px}
+.v-zeilen .words{justify-content:flex-start;gap:0 12px;min-height:19px}.v-zeilen .w{line-height:19px}
+.v-zeilen .minus{font-size:22px;line-height:24px}
+/* in columns the heading names the area and its colours, so the cells show only the numbers; the words stay there for
+   screen readers */
+@container room (min-width:1060px){
+.v-zeilen .lbl,.v-zeilen .wd{position:absolute;width:1px;height:1px;contain:strict;clip-path:inset(50%)}
+.v-zeilen .zt b,.v-zeilen .w{position:relative}
+}
+@container room (min-width:1060px) and (max-width:1399px){.v-zeilen .zl{padding-inline:6px 4px}.colh{padding-inline:6px 4px}.v-zeilen .words{gap:0 4px}.v-zeilen .w{gap:2px;letter-spacing:-.02em}.v-zeilen .wx{letter-spacing:-.03em}.v-zeilen .wx svg{width:14px;margin-right:1px}}
+/* wide screens: taller rows, larger letters, the words stand beside the numbers */
+@container room (min-width:2160px){
+.table{--namecol:380px}
+.rowhead,.v-zeilen .tile{column-gap:20px}
+.rowhead{padding:0 16px 0 28px}
+.legend{display:none}.colh{padding:2px 16px 8px}.colh b{font-size:22px;line-height:26px}
+.v-zeilen{gap:12px}
+.v-zeilen .tile{min-height:120px;padding:10px 16px 10px 28px}
+.v-zeilen .name{gap:18px;--s:56px;font-size:30px}.v-zeilen .name .sign{width:56px;height:56px;padding:10px}
+.v-zeilen .name .brand.word{--s:min(56px,calc(270px/var(--w)))}
+.v-zeilen .zl{gap:10px;padding:8px 16px}
+.v-zeilen .zt{min-height:22px}.v-zeilen .zt small,.v-zeilen .w,.namecell .ago{font-size:18px}.v-zeilen .zt b svg{width:20px;height:20px}
+.v-zeilen .shares{height:16px}.v-zeilen .words{gap:0 18px;min-height:22px}.v-zeilen .w{line-height:22px}
+.v-zeilen .wd{position:static;width:auto;height:auto;contain:none;clip-path:none}
+}
+/* narrower: the areas stand under the name, two beside each other, with their names and words */
+@container room (max-width:1059px){
+.rowhead{display:none}
+.v-zeilen{grid-auto-rows:auto;gap:var(--gap)}
+.v-zeilen .tile{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:4px;padding:8px 8px 8px 16px}
+.v-zeilen .namecell{grid-column:1/-1;padding-left:4px}
+.v-zeilen .zl{justify-content:flex-start;padding:6px 10px 6px 4px}
+.v-zeilen .zt{flex-direction:row;justify-content:space-between}.v-zeilen .zt small{text-align:right}
+.v-zeilen .words{gap:2px 12px}
+/* every area is as high as one with a bar, so that new numbers or none move nothing */
+.v-zeilen .zl{min-height:74px}
+/* large numbers of the roadmap and three groups of findings need a second line: it is kept in every tile */
+.v-zeilen :is([data-row=roadmap],[data-row=sicherheit]){min-height:95px}.v-zeilen :is([data-row=roadmap],[data-row=sicherheit]) .words{min-height:40px}
+}
+@container room (min-width:860px) and (max-width:1059px){.v-zeilen [data-row=roadmap]{min-height:74px}.v-zeilen [data-row=sicherheit]{min-height:74px}.v-zeilen :is([data-row=roadmap],[data-row=sicherheit]) .words{min-height:19px}}
+/* on a phone each area has the whole width */
+@container room (max-width:567px){
+.v-zeilen .tile{grid-template-columns:minmax(0,1fr);row-gap:0;padding:6px 6px 6px 14px}
+.v-zeilen .name{--s:36px}.v-zeilen .name .sign{width:36px;height:36px;padding:6px}
+.v-zeilen .zl{gap:2px;min-height:60px;padding:2px 8px 2px 4px}
+.v-zeilen .bars{gap:3px}.v-zeilen .shares{height:9px}.v-zeilen .words{gap:0 10px}
+.v-zeilen .minus{font-size:18px;line-height:22px}
+}
+/* four groups of findings need a second line here, very large numbers of the roadmap on narrower phones; the room is
+   kept, so that nothing moves */
+@container room (max-width:447px){
+.v-zeilen [data-row=sicherheit]{min-height:80px}
+.v-zeilen [data-row=sicherheit] .words{align-content:flex-start;min-height:38px}
+}
+@container room (max-width:381px){
+.v-zeilen [data-row=roadmap]{min-height:80px}
+.v-zeilen [data-row=roadmap] .words{align-content:flex-start;min-height:38px}
+}
+
+/* ---- view "Kacheln": two wide tiles side by side, the logo as a field of its own ---- */
+.v-kacheln{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr}
+.v-kacheln>li{container-type:inline-size}
+.v-kacheln .tile{display:grid;grid-template-columns:164px minmax(0,1fr);overflow:hidden;border-radius:10px}
+.bbrand{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;padding:8px 6px;border-right:1px solid var(--line);background:linear-gradient(160deg,color-mix(in srgb,var(--plate) 7%,transparent),color-mix(in srgb,var(--plate) 2%,transparent))}
+:root[data-m=dark] .bbrand{background:linear-gradient(160deg,color-mix(in srgb,var(--plate-2) 34%,transparent),color-mix(in srgb,var(--plate-2) 8%,transparent))}
+.bbrand h2{justify-content:center;max-width:100%}
+/* a very long word in a name: a little smaller, so that it is not broken apart */
+.v-kacheln .name.longword{font-size:15px;letter-spacing:-.02em}
+.v-kacheln .name{flex:none;flex-direction:column;justify-content:center;gap:4px;max-width:100%;--s:46px;font-size:19px;text-align:center}
+.v-kacheln .name .sign{width:46px;height:46px;padding:9px;border-radius:10px}
+.v-kacheln .name .brand.word{--s:min(34px,calc(146px/var(--w)))}
+.v-kacheln .name::after{border-radius:10px}
+.barea{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;gap:2px 4px;min-width:0;padding:4px 6px}
+.v-kacheln .zl{display:flex;flex-direction:column;gap:3px;min-width:0;padding:3px 8px;border-radius:6px}
+.v-kacheln a.zl:hover{background-color:var(--soft)}.v-kacheln a.zl:focus-visible{outline-offset:-3px}
+.v-kacheln .zt{min-height:22px}
+.v-kacheln .viz{display:block}
+.v-kacheln .bars{gap:4px}.v-kacheln .shares{height:12px}
+.v-kacheln .words{justify-content:flex-start;gap:0 9px;min-height:19px}.v-kacheln .w{gap:3px;line-height:19px}
+.v-kacheln .minus{line-height:34px}
+/* if the words of one tile need two lines, every tile keeps room for two in that row */
+.v-kacheln.two-mockups [data-row=mockups] .words,.v-kacheln.two-security [data-row=sicherheit] .words{min-height:38px}
+@container (max-width:639px){
+.v-kacheln [data-row=roadmap] .words,.v-kacheln [data-row=sicherheit] .words{min-height:38px}
+}
+@container room (min-width:2160px){
+.v-kacheln{gap:20px}
+.v-kacheln .tile{grid-template-columns:340px minmax(0,1fr);min-height:262px}
+.bbrand{gap:10px}
+.v-kacheln .name{gap:12px;--s:86px;font-size:30px}.v-kacheln .name.longword{font-size:24px;letter-spacing:0}.v-kacheln .name .sign{width:88px;height:88px;padding:17px}
+.v-kacheln .name .brand.word{--s:min(62px,calc(300px/var(--w)))}
+.bbrand .flag,.bbrand .ago{font-size:18px}
+.barea{gap:8px 22px;padding:10px 18px}
+.v-kacheln .zl{gap:9px;padding:10px 16px}
+.v-kacheln .zt b{font-size:21px}.v-kacheln .zt small,.v-kacheln .w{font-size:18px}.v-kacheln .w{line-height:22px}
+.v-kacheln .shares{height:16px}.v-kacheln .words{gap:0 18px;min-height:22px}
+}
+@container room (max-width:1059px){.v-kacheln{grid-template-columns:minmax(0,1fr);grid-auto-rows:auto}}
+@container room (max-width:567px){
+.v-kacheln .tile{grid-template-columns:minmax(0,1fr)}
+.bbrand{flex-direction:row;flex-wrap:wrap;justify-content:space-between;gap:4px 8px;padding:6px 10px;border-right:0;border-bottom:1px solid var(--line)}
+.v-kacheln .name{flex-direction:row;gap:10px;--s:40px;text-align:left}.v-kacheln .name .sign{width:40px;height:40px;padding:7px}
+.v-kacheln .name .brand.word{--s:min(40px,calc(180px/var(--w)))}
+.flag.unset{display:none}
+.barea{grid-template-columns:minmax(0,1fr)}
+.v-kacheln .tile [data-row=roadmap] .words,.v-kacheln .tile [data-row=sicherheit] .words{min-height:19px}
+}
+
+/* ---- view "Wichtiges zuerst": what is worked on large, the others small ---- */
+.grp{margin:0 2px 8px;font-size:20px;font-weight:700;line-height:1.2}
+.v-big+.grp{margin-top:14px}
+.v-big{grid-template-columns:repeat(3,minmax(0,1fr))}
+.v-big.n4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.v-big>li{container-type:inline-size}
+.v-big .tile{gap:6px;padding:10px 18px 12px;overflow:hidden;border-radius:10px}
+.tiles.v-big .tile:not(.waits,.urgent)::before{background:var(--line)}
+@container big (max-width:299px){.v-big .name.longword{gap:10px;--s:36px;font-size:19px}.v-big .name.longword .sign{width:36px;height:36px;padding:6px}}
+.c-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;min-width:0}
+.v-big .name::after,.v-small .name::after{border-radius:10px}
+.v-big .name{gap:12px;--s:44px;font-size:24px}.v-big .name .sign{width:44px;height:44px;padding:8px}
+.v-big .name .brand.word{--s:min(44px,calc(190px/var(--w)))}
+.c-why{color:var(--dim);font-size:15px;line-height:19px}
+.c-lead{min-height:53px;font-size:21px;font-weight:700;line-height:1.25;text-wrap:balance}
+.c-lead.none{color:var(--dim);font-size:17px;font-weight:400;line-height:26px}
+.c-lead.waits{color:var(--accent-ink)}.c-lead.waits.hole{color:var(--luecke)}.c-lead.urgent{color:var(--urgent-ink)}
+.c-lead.urgent{display:flex;align-items:flex-start;gap:7px}.c-lead svg{flex:none;width:20px;height:20px;margin-top:3px}
+.c-next{display:grid;align-content:start;gap:1px;min-height:58px;overflow-wrap:anywhere}.c-next span:first-child{color:var(--dim);font-size:15px}
+.c-rows{display:grid;margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
+.v-big .zl{position:relative;z-index:1;display:grid;grid-template-columns:82px minmax(0,1fr) minmax(150px,max-content);grid-template-areas:'l b n';align-items:center;gap:0 10px;min-height:48px;margin:0 -6px;padding:2px 6px;border-radius:4px;font-size:15px}
+.v-big a.zl:hover,.v-small a.zl:hover{background-color:var(--soft)}
+.v-big .zt,.v-big .viz,.v-big .bars,.v-small .zt,.v-small .viz,.v-small .bars{display:contents}
+.v-big .zt b{grid-area:l;color:var(--dim);font-weight:400}.v-big .zt b svg,.v-small .zt b svg{display:none}
+.v-big .shares{grid-area:b;height:9px}.v-big .shares i,.v-small .shares i{min-width:5px;border-width:1px}
+.v-big .minus,.v-big .nothing{grid-area:b;font-size:18px}
+.v-big .words{grid-area:n;justify-content:flex-end;gap:0 10px;min-height:0}
+/* only what still needs something is counted; where all is done it is said in two words */
+.v-big .w.null,.v-big .w.s-f,.v-big .words:has(.k-dringend:not(.null),.k-luecke:not(.null)) .k-update{display:none}
+.v-big .words:has(.s-f:not(.null)):not(:has(.s-o:not(.null),.s-b:not(.null),.s-r))::after{content:'alles fertig';color:var(--dim)}
+.v-big .zt small{display:none;grid-area:n;justify-self:end;text-align:right}
+.v-big .zt small.waits,.v-big .zl:has(.shares:empty) .zt small{display:block}
+.v-big .zl:has(small.waits) .words{display:none}
+.v-big .zt small:is(.part,.vend:not(.warnt)){display:block;grid-area:auto;grid-column:1/-1;justify-self:start}
+/* cards and ring leave the end of the first line free; beside the bar the words stand there, so a line below is kept, in every display alike */
+.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small.vend:not(.warnt,.part){grid-area:n;justify-self:end}
+.v-big [data-row=sicherheit]{min-height:62px}
+/* a check that failed or is old says so, unless findings already take the place */
+.v-big .zl:not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .zt small.warnt{display:block}
+.v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .words{display:none}
+.c-go{position:relative;z-index:1;align-self:flex-start;margin-top:2px}
+.c-go.pri:hover{border-color:var(--accent-ink)}
+@container (max-width:520px){
+.c-head{flex-direction:column;align-items:flex-start}
+.v-big .zl{grid-template-columns:auto minmax(0,1fr);grid-template-areas:'l n' 'b b';align-content:center;gap:5px 10px}
+.v-big .minus{height:9px;line-height:9px}
+}
+.v-small{grid-template-columns:repeat(auto-fill,minmax(min(100%,262px),1fr))}
+.v-small .tile{gap:2px;padding:6px 8px 8px}
+.v-small .name{gap:9px;min-height:48px;padding:0 6px;--s:30px;font-size:19px}.v-small .name .sign{width:30px;height:30px;padding:5px}
+.v-small .name .brand.word{--s:min(30px,calc(180px/var(--w)))}
+.c-meta{display:flex;align-items:center;justify-content:space-between;gap:2px 6px;min-height:34px;padding:0 6px}
+.c-meta .ago{min-width:0;line-height:16px;text-wrap:balance}
+.c-meta .flag{flex:none;margin-left:auto;padding:2px 8px}
+.c-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 4px;margin-top:auto}
+.v-small .zl{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;gap:4px;min-width:0;min-height:48px;padding:0 6px;border-radius:4px}
+.v-small .zt b{color:var(--dim);font-size:15px;font-weight:400}
+.v-small .zt small,.v-small .words{display:none}
+.v-small .zl:has(small.waits) .zt b{color:var(--accent-ink);font-weight:700}
+.v-small .shares{height:9px}
+.v-small .minus,.v-small .nothing{height:9px;font-size:15px;line-height:9px}
+/* the numbers lie over the card while the pointer or the focus is on a bar; nothing moves */
+.v-small a.zl:hover,.v-small a.zl:focus-visible{z-index:3}
+.v-small a.zl::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 4px);left:0;width:max-content;max-width:240px;padding:6px 10px;border-radius:4px;background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge),var(--shade);font-size:15px;line-height:1.35;pointer-events:none;display:none}
+.c-grid>:nth-child(even)::after{left:auto;right:0}
+.v-small a.zl:hover::after,.v-small a.zl:focus-visible::after{display:block}
+@container room (min-width:2160px){
+.grp{margin-bottom:14px;font-size:24px}.v-big+.grp{margin-top:34px}
+.v-big{gap:20px;grid-template-columns:repeat(4,minmax(0,1fr))}.v-big.n3{grid-template-columns:repeat(3,minmax(0,1fr))}.v-big .tile{gap:14px;padding:22px 30px 28px}
+.v-big .name{gap:16px;--s:60px;font-size:32px}.v-big .name .sign{width:60px;height:60px;padding:11px}
+.v-big .name .brand.word{--s:min(60px,calc(280px/var(--w)))}
+.c-why,.c-meta .ago,.c-meta .flag{font-size:18px}.c-why{line-height:23px}.c-meta{min-height:32px}.c-meta .ago{line-height:18px}.c-lead{min-height:70px;font-size:28px}.c-lead.none{font-size:21px;line-height:35px}.c-next{font-size:20px;min-height:76px}.c-next span:first-child{font-size:17px}.v-big .flag{font-size:18px}
+.v-big .zl{min-height:52px;font-size:18px}.v-big .w,.v-big .zt small{font-size:18px}.v-big .shares{height:14px}
+.c-go{min-height:56px;font-size:20px}
+.v-small{gap:20px;grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.v-small .tile{gap:8px;padding:12px 16px 14px}
+.v-small .name{--s:42px;font-size:24px}.v-small .name .sign{width:42px;height:42px;padding:8px}.v-small .name .brand.word{--s:min(42px,calc(250px/var(--w)))}
+.c-grid{gap:4px 8px}.v-small .zl{min-height:60px;gap:8px}.v-small .zt b,.v-small a.zl::after{font-size:17px}.v-small .shares{height:12px}
+}
+@container room (min-width:2160px){
+@container (min-width:521px){.v-big .zl{grid-template-columns:120px minmax(0,1fr) minmax(210px,max-content)}}
+}
+@container room (max-width:1239px){.v-big.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container room (max-width:1059px){.v-big,.v-big.n4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container room (max-width:727px){.v-big,.v-big.n4{grid-template-columns:minmax(0,1fr)}.c-lead,.c-next{min-height:0}}
+
+/* ---- loading: the same shapes, without content ---- */
+.tiles.skel .zl{display:grid;gap:4px;min-width:0;padding:2px 10px}.tiles.skel .ph.line{height:10px;margin:2px 0}
+.tiles.skel .name::after{content:none}
+
+/* ---- the numbers as cards ("Ziffern") or as a ring: laid over the bar and its words, which keep their room, their size
+   and their text for screen readers, so that rows and columns stay where they are ---- */
+.anz-ring .bars{position:relative}
+.ovbody:is(.anz-ziffern,.anz-ring) .bars>.shares{visibility:hidden}
+.ovbody:is(.anz-ziffern,.anz-ring) .bars>.words{opacity:0}
+.v-big>li{container-name:big}
+
+/* a card is a slight step of the surface with its state as a line on the left edge: the number, below it what it counts;
+   the whole area stays the one link. The containers carry names: "cards" and "ringbox" are the laid over boxes, "area"
+   the room of an area, "big" a large card */
+.v-big>li{container-name:big}
+.ncs{position:absolute;inset:-3px 0;min-width:0;container:cards/inline-size}
+.ng{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;height:100%}
+/* "dringend" is the longest name of a column */
+.n4>.ng{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}
+.nc{position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;overflow:hidden;padding:0 0 0 9px;border-radius:4px;background:color-mix(in srgb,var(--ink) 6%,transparent);white-space:nowrap}
+.nc::before{content:'';position:absolute;inset:0 auto 0 0;width:4px;border-right:1px solid var(--sl);background:var(--s)}
+.nc.null::before{width:1px;border-right-width:0;background:var(--edge)}
+.nc.c1{grid-column:1}.nc.c2{grid-column:2}.nc.c3{grid-column:3}.nc.c4{grid-column:4}.nc.s-r{grid-column:2/-1}
+.nc b{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:18px}
+.nc.null b{color:var(--dim);font-weight:500}
+.nc.k-dringend:not(.null) b{color:var(--urgent-ink)}
+.nc .wd{color:var(--dim);font-size:15px;line-height:16px;letter-spacing:-.02em}
+.nc .short{display:none}
+/* one sentence instead of numbers: nothing to count, or a result that must not count as good */
+.nc.say{flex-direction:row;grid-column:1/-1;align-items:center;justify-content:flex-start;gap:7px;padding-right:4px;font-size:15px;line-height:16px;white-space:normal}
+.nc.say.after{grid-column:2/-1}
+.nc.say b{font-size:inherit;line-height:inherit}
+.nc.say:not(.s-f)::before{content:none}
+.nc.say svg{width:17px;height:17px}.nc.say.s-f svg{color:var(--f)}
+.nc.say.doubt{color:var(--warn)}
+/* a failed or old result is framed in dashes, its zeros too; so is what reads as "nothing there" while a part is missing */
+.nc.say.doubt,.ncs.stale .nc,.ncs.unsure :is(.nc.null,.nc.say),.ncs.unsure:not(:has(.nc.null)) .nc{outline:1px dashed var(--warn);outline-offset:-1px}
+.nc.say.never{outline:1px dashed var(--edge);outline-offset:-1px}
+/* a check is under way: the lines turn the quiet grey of the bar, nothing moves */
+.ncs.checking .nc::before{content:'';width:4px;border-right:1px solid var(--neutral);background:var(--line)}
+.anz-ziffern .bars{position:relative}
+/* rows and tiles: two lines in a card need this height; the four of the security area stand two and two where it is narrow */
+.anz-ziffern :is(.v-zeilen,.v-kacheln) .viz{container:area/inline-size}
+.anz-ziffern .v-kacheln .bars{min-height:40px}
+@container room (max-width:1059px){.anz-ziffern .v-zeilen .bars{min-height:40px}}
+@container area (max-width:369px){
+/* the words under the cards give up their own room here, so that every area of a kind has the same height */
+.anz-ziffern .v-kacheln .zl .bars>.words{height:0;min-height:0}.v-kacheln .bars:has(>.n4){min-height:90px}
+@container room (max-width:1059px){.anz-ziffern .v-zeilen .zl .bars>.words{height:0;min-height:0}.v-zeilen .bars:has(>.n4){min-height:90px}}
+}
+@container cards (max-width:369px){
+:is(.v-zeilen,.v-kacheln) .n4>.ng{grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(.v-zeilen,.v-kacheln) .n4 .nc{grid-area:auto}
+:is(.v-zeilen,.v-kacheln) .n4 :is(.say,.nc:has(+.say)){grid-column:1/-1}
+}
+/* three cards of the security area have longer words than the others and stand two and one where it is narrow */
+@container area (max-width:219px){.anz-ziffern .v-kacheln .bars:has(>.threat){min-height:90px}}
+@container cards (max-width:219px){
+.v-kacheln .threat>.ng{grid-template-columns:repeat(2,minmax(0,1fr))}
+.v-kacheln .threat .nc{grid-area:auto}
+.v-kacheln .threat .k-update.c3,.v-kacheln .threat :is(.say,.nc:has(+.say)){grid-column:1/-1}
+}
+@container cards (max-width:219px){.nc .wd .long{display:none}.nc .wd .short{display:inline}.nc .wd{letter-spacing:-.03em}.nc.say.after svg,.nc.say .more{display:none}.nc.say{gap:5px}}
+@container cards (max-width:189px){.nc.say .long{display:none}.nc.say .short{display:inline}}
+/* the two of a changelog share the width; where cards carry no words their place says what they count */
+:is(.v-zeilen,.v-kacheln) .ng:has(.c1):has(.c3):not(:has(.c2,.s-r)){grid-template-columns:repeat(2,minmax(0,1fr))}
+:is(.v-zeilen,.v-kacheln) .ng:has(.c1):has(.c3):not(:has(.c2,.s-r))>.c3{grid-column:2}
+/* rows in columns: the heading names the states, the cards hold the numbers alone. A total must never be read as
+   "fertig": its word stays */
+@container room (min-width:1060px) and (max-width:2159px){
+.v-zeilen .n4>.ng{grid-template-columns:1.25fr repeat(3,minmax(0,1fr))}.v-zeilen .n4 .nc{grid-row:1}.v-zeilen .n4 .nc.c1{grid-column:1}.v-zeilen .n4 .say{grid-column:1/-1}.v-zeilen .n4 .say.after{grid-column:2/-1}
+.v-zeilen .n3>.ng:has(.c2){grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr)}.v-zeilen .n3.threat>.ng{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.2fr)}
+.v-zeilen .nc b{font-size:20px}.v-zeilen .nc.wide b,.v-zeilen .n4 .tri b{font-size:16px;letter-spacing:-.03em}.v-zeilen .nc.say b{font-size:inherit}
+.v-zeilen .nc.s-r{flex-direction:row;align-items:center;justify-content:flex-start;gap:5px}.v-zeilen .nc.s-r .wd{position:static;width:auto;height:auto;contain:none;clip-path:none}
+.cardkey:not(:has(.s-b,.k-luecke)){grid-template-columns:repeat(2,minmax(0,1fr))}.cardkey:not(:has(.s-b,.k-luecke))>.s-f{grid-column:2}
+}
+/* "Wichtiges zuerst": the numbers alone, the legend above the group names them */
+:is(.v-big,.v-small) .nc:not(.s-r) .wd,.v-small .nc .more{display:none}
+:is(.v-big,.v-small) .nc.s-r{flex-direction:row;align-items:center;justify-content:flex-start;gap:4px}
+.v-small .ncs{grid-area:2/1/3/2;inset:auto 0;top:0;height:30px}
+.v-small .nc b{font-size:17px}.v-small .nc.wide b{font-size:15px;letter-spacing:-.04em}.v-small .ng{gap:3px}.v-small .nc{padding-left:8px}
+:is(.v-big,.v-small) .nc.say{white-space:nowrap}:is(.v-big,.v-small) .nc.say b{font-size:15px}
+.v-small .ng:has(.after){grid-template-columns:auto repeat(3,minmax(0,1fr))}.v-small .nc.say.after{padding:0 0 0 3px}
+.anz-ziffern .v-small .shares{height:30px}.anz-ziffern .v-small :is(.minus,.nothing){height:30px;line-height:30px}
+/* the note of a partly checked result stands below the name and is wider than it: the ring starts beside it */
+@container big (min-width:521px){.anz-ring .v-big .zl:has(small.part) .ringview{left:34px}.anz-ziffern .v-big .zl{grid-template-rows:minmax(36px,auto) auto}}
+@container big (max-width:520px){.anz-ziffern .v-big .shares{height:32px}.anz-ziffern .v-big :is(.minus,.nothing){height:32px;line-height:32px}}
+@container room (min-width:2160px){
+.v-zeilen .nc b,.v-kacheln .nc b{font-size:20px;line-height:20px}.nc .wd,.nc.say{font-size:16px;line-height:17px}:is(.v-big,.v-small) .nc b{font-size:19px}.nc.say svg{width:21px;height:21px}.v-zeilen .nc.say b,.v-kacheln .nc.say b{font-size:inherit}
+.anz-ziffern .v-kacheln .bars{min-height:46px}
+}
+
+/* a ring: the share that is done, or what the findings are made of; beside it what is open, in words */
+.ringview{position:absolute;inset:0;display:flex;align-items:center;gap:10px;min-width:0;container:ringbox/inline-size;white-space:nowrap}
+.ring{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px}
+.ring>svg{grid-area:1/1;width:100%;height:100%;fill:none}
+.ring .arc{stroke:var(--s);stroke-width:5}
+.ring .edge{stroke:var(--sl);stroke-width:6.6}
+.ring.thin .arc{stroke-width:3}.ring.thin .edge{stroke-width:3.6}
+.ring .track{stroke:var(--edge);stroke-width:2}
+.ring .track.dashed{stroke-dasharray:4 4.33}
+.ring .track.broken{stroke:var(--warn);stroke-width:5;stroke-dasharray:5 3.33}
+.rc{grid-area:1/1;position:relative;display:grid;place-items:center;font-size:15px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.rc svg{width:19px;height:19px;color:var(--dim)}
+.rc svg.doubt{color:var(--warn)}.rc svg.k-luecke{color:var(--hole)}.rc svg.k-update{color:var(--update)}.rc svg.fine,.rc svg.done{color:var(--f)}.rc svg.k-dringend{color:var(--urgent-ink)}.rc svg.k-ende{color:var(--end)}
+.says{display:flex;flex-wrap:wrap;align-content:center;gap:0 12px;min-width:0;font-size:17px;line-height:18px}
+.phr{white-space:nowrap}.phr b{font-weight:700;font-variant-numeric:tabular-nums}
+.phr.dim{color:var(--dim)}.phr.alarm{color:var(--urgent-ink);font-weight:700}.phr.warn{color:var(--warn);font-weight:700}
+.phr .short{display:none}
+@container ringbox (max-width:189px){.says{font-size:15px}.phr .long{display:none}.phr .short{display:inline}}
+.numtip{position:fixed;left:0;top:0;z-index:35;display:grid;gap:1px;max-width:min(380px,calc(100vw - 16px));padding:8px 12px;border-radius:6px;background:var(--panel);color:var(--ink);box-shadow:0 0 0 1px var(--edge),var(--shade);font-size:15px;line-height:1.35;pointer-events:none}
+.numtip b{font-weight:700}.numtip small{color:var(--dim)}
+.phcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.tiles.skel .ph.nb{height:24px;border-radius:4px}
+.phring{display:flex;align-items:center;gap:10px}.tiles.skel .ph.disc{flex:none;width:34px;height:34px;border-radius:50%}.phring .line{flex:1}
+
+/* view "Zeilen": in columns the heading names the states, so the cards hold the numbers alone */
+.cardkey{display:none}
+@container room (min-width:1060px) and (max-width:2159px){
+/* the names of the columns lie over the legend of the bar, which keeps the height of the heading; a line in the colour
+   of the state spans the column, like the line on the edge of its cards */
+.anz-ziffern .colh{position:relative}
+.anz-ziffern .legend{visibility:hidden}
+.cardkey{position:absolute;left:10px;right:10px;bottom:5px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:2px 4px;color:var(--dim);font-size:15px;line-height:19px}
+.cardkey:has(.k-dringend){grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1.2fr);letter-spacing:-.03em}
+.cardkey.four{grid-template-columns:1.25fr repeat(3,minmax(0,1fr));letter-spacing:-.015em}
+.cardkey>span{grid-row:1;padding-bottom:1px;background:linear-gradient(var(--sl),var(--sl)) left bottom/100% 2px no-repeat;white-space:nowrap}
+.cardkey>:is(.s-o,.k-dringend){grid-column:1}
+.cardkey>:is(.s-b,.k-luecke){grid-column:2}
+.cardkey>:is(.s-f,.k-update,.k-ende){grid-column:3}
+.cardkey.four>.k-update{grid-column:4}
+}
+@container room (min-width:1160px) and (max-width:1239px){
+.cardkey.four>:is(.k-dringend,.k-luecke,.k-update){grid-row:2}
+}
+@container room (min-width:1060px) and (max-width:1159px){
+.cardkey.four>:is(.k-luecke,.k-update){grid-row:2}
+}
+@container room (min-width:1060px) and (max-width:1239px){
+/* the last name is wider than its column: it runs on to the left */
+.cardkey.four>.k-update{display:flex;justify-content:flex-end}
+}
+/* a ring within the height of the bar and its words; in wide columns a large one, left of the name of the area and its
+   numbers: only the note makes room, the hidden words keep theirs */
+.v-zeilen .ring{width:38px;height:38px}
+@container room (min-width:1360px){
+.anz-ring .v-zeilen a.zl>.zt,.anz-ring .v-zeilen span.zl:not(.leer)>.zt{padding-left:62px}
+.anz-ring .v-zeilen .ringview{left:62px}
+.v-zeilen .ring{position:absolute;left:-62px;bottom:-1px;width:52px;height:52px}
+.v-zeilen .rc svg{width:22px;height:22px}
+.v-zeilen .says{font-size:18px;line-height:19px}
+}
+.ring.unsure::after{content:'';position:absolute;inset:-3px;border:1px dashed var(--warn);border-radius:50%;pointer-events:none}
+
+/* view "Wichtiges zuerst", the large cards: the numbers take the place of bar and words, the note keeps its own */
+.v-big .ncs,.v-big .ringview{grid-area:1/2/2/4;inset:auto 162px auto 0;top:50%;height:34px;margin-top:-17px}
+.v-big .ring{width:40px;height:40px}
+/* bar and words in one line stand at the top of their row: cards and ring start there too. The room beside them is
+   fixed, so a longer note takes a second line */
+@container big (min-width:521px){
+.v-big .ncs,.v-big .ringview{top:0;margin-top:0}
+.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small:is(.waits,.warnt){max-width:150px;white-space:normal}
+}
+@container big (max-width:520px){
+.v-big .ncs{grid-area:2/1/3/3;inset:auto 0;top:50%;height:32px;margin-top:-16px}
+.anz-ring .v-big .zt b,.anz-ring .v-big .zt small.part{position:relative;left:46px}
+/* a list that waits is said in place of the words, as beside the bar, so that its long note has a line of its own */
+.anz-ring .v-big .zt small.waits{position:absolute;grid-area:auto;left:52px;bottom:4px;line-height:1.2}
+.anz-ring .v-big .zl:has(small.waits) .says{display:none}
+.anz-ring .v-big :is(.minus,.nothing){margin-left:46px}
+.v-big .ringview{grid-area:auto;inset:0 6px;top:0;height:auto;margin-top:0}
+.v-big .ring{position:absolute;left:0;top:50%;translate:0 -50%}
+.v-big .says{position:absolute;left:46px;right:0;top:50%;margin-top:2px;flex-wrap:nowrap;overflow:hidden}
+.v-big .zl:has(small.part) .ring{top:calc(50% - 9px);width:36px;height:36px}
+.v-big .zl:has(small.part) .says{margin-top:-7px}
+/* a failed check with urgent findings: two things to say, the urgent one stands beside the name of the area */
+.v-big .says:has(.phr~.phr){overflow:visible}
+.v-big .says .phr~.phr{position:absolute;right:0;bottom:100%}
+}
+/* too narrow for words beside four numbers: the legend above the small cards names them */
+/* four large cards in a narrow window: where there is a note, the room of the ring is counted, so that it wraps beside
+   the name instead of lying on it; where there is a note it speaks for the words of the ring, as beside the bar; the long note of a list
+   that waits takes two lines below the name */
+@container big (max-width:299px){
+.anz-ring .v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .zt b,.anz-ring .v-big .zl:has(.shares:empty):has(.zt small) .zt b{left:0;margin-left:46px}
+.anz-ring .v-big .zl:has(small.warnt):not(:has(.k-dringend:not(.null),.k-luecke:not(.null))) .says,.anz-ring .v-big .zl:has(.shares:empty):has(.zt small) .says{display:none}
+/* in every display, so that nothing moves when it changes */
+.v-big .zl:has(small.waits){align-content:start;min-height:66px;padding-top:5px}
+.anz-ring .v-big .zt small.waits{text-align:left}
+}
+/* a row without numbers keeps its words where the bar view has them */
+.anz-ring .v-small .zl:not(:has(.nothing)){padding-left:46px}
+.anz-ring .v-small .zl>.ringview{inset:0}
+.v-small .ring{position:absolute;left:3px;top:50%;translate:0 -50%;width:38px;height:38px}
+.v-small .says{position:absolute;left:46px;right:0;bottom:3px;flex-wrap:nowrap;overflow:hidden;font-size:15px}
+.v-small .phr~.phr{display:none}
+.anz-ring .v-small .zl:has(small.waits) .zt b{color:var(--accent-ink)}
+/* the column names, at the right of the heading and out of the flow: the heading keeps its height */
+.anz-ziffern .grp{position:relative}
+.key{position:absolute;right:2px;top:50%;translate:0 -50%;display:flex;gap:0 22px;color:var(--dim);font-size:15px;font-weight:500;line-height:16px;white-space:nowrap}
+.keyline{display:flex;align-items:center;justify-content:flex-end;gap:0 10px}
+.keyline>span{display:inline-flex;align-items:center;gap:4px}
+@container room (max-width:1059px){.key{flex-direction:column;align-items:flex-end}}
+@container room (max-width:567px){
+/* beside the heading, in the room it leaves, however long it is */
+.anz-ziffern .grp{display:flex;align-items:center;gap:8px}.grp>[data-k=text]{flex:none}
+.key{position:static;translate:none;flex:1;min-width:0;margin-left:auto;align-items:flex-end;line-height:15px;letter-spacing:-.01em}.keyline{flex-wrap:wrap;gap:0 6px}
+/* a line in the colour of the state instead of the square: all four names fit beside the heading */
+.key .kl,.key .chip{display:none}.keyline>span{background:linear-gradient(var(--sl),var(--sl)) left bottom/100% 2px no-repeat}
+}
+
+@container room (min-width:2160px){
+.says{font-size:20px;line-height:22px}
+.anz-ring .v-zeilen a.zl>.zt,.anz-ring .v-zeilen span.zl:not(.leer)>.zt{padding-left:88px}
+.anz-ring .v-zeilen .ringview{left:88px}
+.v-zeilen .ring{left:-88px;width:72px;height:72px}
+.v-zeilen .says{font-size:22px;line-height:24px}.v-zeilen .rc{font-size:19px}.v-zeilen .rc svg{width:28px;height:28px}.v-kacheln .ring{width:56px;height:56px}.v-kacheln .rc{font-size:17px}.v-big .ring{width:44px;height:44px}
+@container big (min-width:521px){.v-big .ncs,.v-big .ringview{height:42px;right:150px}.ovbody:is(.anz-ziffern,.anz-ring) .v-big .zt small:is(.waits,.warnt){max-width:140px;line-height:19px}}
+.v-small .says{font-size:18px}.v-small .ring{width:48px;height:48px}
+.anz-ring .v-small .zl:not(:has(.nothing)){padding-left:60px}.v-small .says{left:60px}
+.key{font-size:18px;line-height:20px}
+}
+
+/* room inside the cards: number and word never stick to the edges. In the rows and in the wide tiles the card reaches a
+   little over its bar, so that nothing moves; where word stands below number, the line itself becomes higher */
+.v-kacheln .zl{gap:6px}
+/* the rows of a desktop window have the room for it; where they are stacked, the line grows instead */
+@container room (min-width:1060px){.v-zeilen .zl{gap:7px}}
+/* two narrow tiles side by side: the logo field and the margins give way, so no word in a card is cut */
+@container room (min-width:1060px){
+@container (max-width:639px){
+.v-kacheln .tile{grid-template-columns:152px minmax(0,1fr)}.v-kacheln .name{font-size:17px}.v-kacheln:has(.longword) .tile{grid-template-columns:164px minmax(0,1fr)}.v-kacheln .name .brand.word{--s:min(30px,calc(116px/var(--w)))}
+.v-kacheln .barea{gap:2px;padding-inline:2px}.v-kacheln .zl{padding-inline:5px}
+/* a sentence in place of the numbers takes the second of its two reserved lines instead of running out of the tile */
+.v-kacheln .words>.wx{white-space:normal}
+}
+}
+@container room (min-width:568px){
+@container (max-width:739px){
+/* too narrow for the name of an area and its note side by side (a version, "am PC bestätigen"): the note stands below.
+   The two areas of a line share these heights, so their bars stay level */
+.v-kacheln .zl{display:grid;grid-template-rows:subgrid;grid-row:span 2;align-content:stretch}
+.v-kacheln .zt{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0}
+.v-kacheln .zt small{text-align:left}
+}
+}
+@container room (min-width:1060px) and (max-width:2159px){
+.cardkey:not(:has(.s-b,.k-luecke)){grid-template-columns:repeat(2,minmax(0,1fr))}.cardkey:not(:has(.s-b,.k-luecke))>.s-f{grid-column:2}
+}
+
+/* ---- the control line on a phone: view across, filter in one row with the sorting at its end ---- */
+@container room (max-width:727px){
+.controls{gap:8px}
+.controls .views{flex:1 0 100%}.controls .views .sg{flex:1 1 auto;padding:0 6px}
+.controls .anzeige{flex:1 0 100%}.controls .anzeige .sg{flex:1 1 auto;padding:0 6px}
+.controls .filters{flex:1;min-width:0}.controls .filters .sg{flex:1 1 0;flex-direction:column;gap:0;min-width:0;padding:2px 2px 4px;line-height:1.15}
+.controls .long,.sortbtn .pre,.sortbtn .caret,.sortbtn .val::before{display:none}
+.controls .short{display:block}
+.sg .num{min-width:0}
+.sortbtn{flex-direction:column;gap:0;min-width:64px;padding:2px 6px 4px;font-size:15px;line-height:1.15}
+.sortbox{margin-left:0}
+}
+@container room (max-width:447px){.controls .views svg,.controls .anzeige svg{display:none}}
+
+/* where a state comes from, in the three views */
+.namecell .origin{position:relative;margin-top:-2px}
+.namecell h2:has(~ .origin) .name{min-height:44px}
+.namecell .ago~.origin{margin-top:0}
+.bbrand .origin{display:block;text-align:center}.bbrand .origin svg{display:inline;margin-right:5px;vertical-align:-2px}
+.v-small .origin{padding:0 6px 4px}
+.c-head .origin{width:100%}

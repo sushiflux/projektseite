@@ -152,6 +152,18 @@ async function stand(ordner) {
   return { pruefer: lauf === true ? 'laeuft' : lauf === false && e ? 'bereit' : 'weg', letzte: e ? zeitpunkt(e.letzte) : null, naechste: e ? zeitpunkt(e.naechste) : null, projekte };
 }
 
+/** The numbers of some projects without their findings, and without asking the checker whether it runs. */
+function knapp(namen) {
+  const e = roh(), jetzt = Date.now(), aus = {};
+  for (const name of namen) {
+    const p = eintrag(e, name);
+    let s = leer(p ? 'fehler' : 'nie', null);
+    if (p) try { s = projekt(p, jetzt); } catch (fehler) { /* a damaged result reads as failed, never as fine */ }
+    aus[name] = { stand: s.stand, geprueft: s.geprueft, alt: s.alt, teils: s.luecken_im_blick.length > 0 || (!!s.geheimnisse && s.geheimnisse.stand === 'fehler'), zahlen: s.zahlen };
+  }
+  return aus;
+}
+
 const kennt = (name) => pruefbar(eintrag(roh(), name));
 
 /** Asks the checker for a run: 202, 409 or 503. The key lies in the result folder, so nobody else can ask. */
@@ -162,4 +174,4 @@ async function pruefen() {
   return a && (a.status === 202 || a.status === 409) ? a.status : 503;
 }
 
-export default { stand, kennt, pruefen };
+export default { stand, knapp, kennt, pruefen };

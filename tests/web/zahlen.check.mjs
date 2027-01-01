@@ -5,7 +5,7 @@ import { ago, checked, finding, sampleAccount, sampleProjects, sampleSecurity, u
 const VIEWS = ['zeilen', 'kacheln', 'wichtig'];
 const DISPLAYS = ['balken', 'ziffern', 'ring'];
 // what must stay where it is when the display changes: the line above, the headings, every tile, name and row
-const STILL = '.top, .controls, .controls .seg, .sortbtn, .rowhead, .grp, .tiles .tile, .tiles .name, .tiles .zl';
+const STILL = '.lib, .stage, .waitline, .controls, .controls .seg, .sortbtn, .rowhead, .grp, .tiles .tile, .tiles .name, .tiles .zl';
 
 /**
  * The states that need the most room or a mark of their own: a failed check with urgent findings, one that never
@@ -86,7 +86,7 @@ function collisions() {
 }
 
 function register({ describe, test, assert, open, startMock, ready, boxes, inspect, shot }) {
-  async function start(mock, path = '/', options) {
+  async function start(mock, path = '/?ansicht=zeilen', options) {
     const v = await open(mock, options);
     await v.go(path);
     await ready(v.page);
@@ -142,7 +142,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
         assert.equal(await page.locator('.cardkey, .key, .numtip').count(), 0, ansicht);
       }
       await choose(page, 'views', 'zeilen');
-      assert.equal(await query(page), '');
+      assert.equal(await query(page), '?ansicht=zeilen');
       await finish(mock, v);
     });
 
@@ -151,11 +151,11 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       const v = await start(mock);
       const { page } = v;
       await choose(page, 'anzeige', 'ziffern');
-      assert.deepEqual([await current(page), await query(page)], ['ziffern', '?anzeige=ziffern']);
+      assert.deepEqual([await current(page), await query(page)], ['ziffern', '?ansicht=zeilen&anzeige=ziffern']);
       assert.deepEqual(await drawn(page), LOOK.ziffern);
       await page.focus('.anzeige a[data-k="ring"]');
       await page.keyboard.press('Enter');
-      assert.deepEqual([await current(page), await query(page)], ['ring', '?anzeige=ring']);
+      assert.deepEqual([await current(page), await query(page)], ['ring', '?ansicht=zeilen&anzeige=ring']);
       assert.deepEqual(await drawn(page), LOOK.ring);
       assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-ov')), 'anzeige=ring');
       await page.goBack();
@@ -186,11 +186,11 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       const mock = await startMock();
       for (const value of ['offen', 'torte', '%3Cb%3E', '__proto__', '']) {
         const v = await start(mock, '/?anzeige=' + value);
-        assert.deepEqual([await current(v.page), await query(v.page), await drawn(v.page)], ['balken', '', LOOK.balken], value);
+        assert.deepEqual([await current(v.page), await query(v.page), await drawn(v.page)], ['balken', '?ansicht=zeilen', LOOK.balken], value);
         assert.deepEqual(v.problems, []);
         await v.done();
       }
-      const w = await start(mock, '/', { init: () => localStorage.setItem('projektseite-uebersicht', JSON.stringify({ anzeige: 'offen', ansicht: 'kacheln' })) });
+      const w = await start(mock, '/', { init: () => localStorage.setItem('projektseite-uebersicht', JSON.stringify({ stand: 2, anzeige: 'offen', ansicht: 'kacheln' })) });
       assert.deepEqual([await current(w.page), await drawn(w.page), await w.page.locator('.v-kacheln').count()], ['balken', LOOK.balken, 1]);
       await finish(mock, w);
     });
@@ -207,9 +207,9 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
         return words === cards ? [] : [row.closest('.tile').textContent.slice(0, 20) + ' ' + row.dataset.row + ' ' + words + ' / ' + cards];
       }));
       assert.deepEqual(differing, []);
-      assert.deepEqual((await cardsOf(area(page, 'Apfelkiste', 'roadmap'))).map((c) => c.text), ['199|offen', '12|in Arbeit', '371|fertig']);
+      assert.deepEqual((await cardsOf(area(page, 'Apfelkiste', 'roadmap'))).map((c) => c.text), ['199|offen', '12|Arbeit', '371|fertig']);
       assert.deepEqual((await cardsOf(area(page, 'Apfelkiste', 'mockups'))).map((c) => [c.text, c.cls.includes('null')]),
-        [['0|offen', true], ['3|in Arbeit', false], ['69|fertig', false]]);
+        [['0|offen', true], ['3|Arbeit', false], ['69|fertig', false]]);
       // where only a total is known, it is called a total
       assert.deepEqual((await cardsOf(area(page, 'Bergblick', 'mockups'))).map((c) => c.text), ['0|offen', '2|gesamt']);
       // nothing at all stays a minus
@@ -313,9 +313,9 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
             await choose(page, 'anzeige', anzeige);
             assert.deepEqual(await boxes(page, STILL), kept, `${width} ${ansicht} ${anzeige}`);
           }
-          // the cards need room around their numbers: in the rows of a desktop window they fit, elsewhere lines grow
-          const roomy = ansicht === 'zeilen' && width >= 1100;
-          const places = () => (roomy ? boxes(page, STILL) : boxes(page, '.top, .controls, .controls .seg, .sortbtn'));
+          // the cards need room around their numbers: where the areas are columns they fit, elsewhere lines grow
+          const roomy = ansicht === 'zeilen' && width >= 1348;
+          const places = () => (roomy ? boxes(page, STILL) : boxes(page, '.lib, .stage, .waitline, .controls, .controls .seg, .sortbtn'));
           await choose(page, 'anzeige', 'balken');
           const before = await places();
           await choose(page, 'anzeige', 'ziffern');
@@ -490,7 +490,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       const mock = await startMock();
       for (const [anzeige, shape] of [['ziffern', '.phcards'], ['ring', '.phring']]) {
         for (const ansicht of VIEWS) {
-          const v = await open(mock, { init: `localStorage.setItem('projektseite-uebersicht', '${JSON.stringify({ anzeige, ansicht })}')` });
+          const v = await open(mock, { init: `localStorage.setItem('projektseite-uebersicht', '${JSON.stringify({ stand: 2, anzeige, ansicht })}')` });
           const { page } = v;
           let release;
           const gate = new Promise((done) => { release = done; });
@@ -498,7 +498,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
           await v.go('/');
           await page.waitForSelector('.tiles.skel');
           assert.ok(await page.locator('.skel ' + shape).count() > 0, `${ansicht} ${anzeige}`);
-          const top = () => boxes(page, '.top, .controls, .controls .seg, .sortbtn, .rowhead');
+          const top = () => boxes(page, '.lib, .stage, .waitline, .controls, .controls .seg, .sortbtn, .rowhead');
           const kept = await top();
           release();
           await ready(page);
@@ -547,7 +547,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       test(`failed, never, at the PC, partly unchecked, running: nothing cut or on top of something, ${width} px`, async () => {
         for (const running of [false, true]) {
           const mock = await startMock(hardStates(running));
-          const v = await start(mock, '/', { width, height: 900 });
+          const v = await start(mock, undefined, { width, height: 900 });
           const { page } = v;
           for (const ansicht of VIEWS) {
             await choose(page, 'views', ansicht);
@@ -680,7 +680,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
 
     test('while a check runs, cards and rings show it as the bar does, without movement', async () => {
       const mock = await startMock({ security: { ...urgentSecurity(), pruefer: 'laeuft' } });
-      const v = await start(mock, '/', { context: { reducedMotion: 'no-preference' } });
+      const v = await start(mock, undefined, { context: { reducedMotion: 'no-preference' } });
       const { page } = v;
       const row = () => area(page, 'Apfelkiste', 'sicherheit');
       const run = await row().locator('.shares i.k-run').evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.borderTopColor]; });
@@ -736,7 +736,7 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
       for (const mode of ['light', 'dark']) {
         test(`cards and rings in every view, ${width} px ${mode}: nothing cut, enough contrast`, async () => {
           const mock = await startMock({ security: urgentSecurity() });
-          const v = await start(mock, '/', { width, height, mode });
+          const v = await start(mock, undefined, { width, height, mode });
           const { page } = v;
           for (const ansicht of VIEWS) {
             await choose(page, 'views', ansicht);
@@ -752,10 +752,32 @@ function register({ describe, test, assert, open, startMock, ready, boxes, inspe
                 for (const e of document.querySelectorAll('.ovbody .nc b, .ovbody .nc .wd, .ovbody .nc .more, .ovbody .phr, .ovbody .ring')) {
                   if (!shown(e) || getComputedStyle(e).position === 'absolute' && !e.classList.contains('ring')) continue;
                   const holder = e.closest('.nc') || e.closest('.zl');
-                  const a = e.getBoundingClientRect(), b = holder.getBoundingClientRect();
+                  // the box of a word may be as wide as its card, the letters run on behind the edge: measure the letters
+                  const letters = document.createRange();
+                  letters.selectNodeContents(e);
+                  const a = letters.getBoundingClientRect(), b = holder.getBoundingClientRect();
                   const where = holder.closest('.tile').querySelector('.nm').textContent + ' ' + holder.closest('.zl').dataset.row + ' ' + e.textContent;
                   if (a.left < b.left - 1 || a.right > b.right + 1) out.push('sideways: ' + where);
                   if (a.top < b.top - 5 || a.bottom > b.bottom + 5) out.push('height: ' + where);
+                }
+                // the cards fill the width of their area and stay inside the tile
+                for (const e of document.querySelectorAll('.ovbody .ncs')) {
+                  if (!shown(e)) continue;
+                  const a = e.getBoundingClientRect(), tile = e.closest('.tile').getBoundingClientRect();
+                  const cards = [...e.querySelectorAll('.nc')].filter(shown).map((c) => c.getBoundingClientRect());
+                  const where = e.closest('.tile').querySelector('.nm').textContent + ' ' + e.closest('.zl').dataset.row;
+                  if (a.bottom > tile.bottom + 1 || a.right > tile.right + 1) out.push('out of the tile: ' + where);
+                  if (Math.max(...cards.map((c) => c.right)) < a.right - 2) out.push('room left over: ' + where);
+                }
+                // the names of neighbouring columns stay apart
+                for (const key of document.querySelectorAll('.cardkey')) {
+                  if (!shown(key)) continue;
+                  const names = [...key.children].map((e) => { const letters = document.createRange(); letters.selectNodeContents(e); return [e.textContent, letters.getBoundingClientRect()]; });
+                  const edge = key.getBoundingClientRect().right + 1;
+                  for (const [name, a] of names) {
+                    if (a.right > edge) out.push('column name over the edge: ' + name);
+                    for (const [other, b] of names) if (other !== name && a.top < b.bottom - 4 && b.top < a.bottom - 4 && a.left <= b.left && a.right + 2 > b.left) out.push('column names touch: ' + name + ' ' + other);
+                  }
                 }
                 // where there are no numbers, the word keeps clear of the name of its area
                 for (const e of document.querySelectorAll('.ovbody .nothing, .ovbody .minus')) {

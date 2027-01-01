@@ -46,30 +46,45 @@ const ordnerFehlt = (r) => json(r, 503, { fehler: 'ordner_fehlt', text: 'Deinen 
 /** Order of the tiles: umlauts next to their letter, upper and lower case mixed. */
 const sortierung = (s) => s.toLowerCase().replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ß/g, 'ss');
 
-async function apiProjekte(r) {
-  let ordner;
-  if (projekte.fehlt()) { ordnerFehlt(r); return; }
-  try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
+/** One entry for every project with a tile, in the order of the tiles. bauen(o, { mockups, offen, von }) makes the entry. */
+async function kacheln(r, ordner, bauen) {
   const dateien = listen.vorhandene();
   const offene = await Promise.all(ordner.map((o) => listen.offene(o.slug, dateien)));
   const her = herkunft.lesen();
   const liste = [];
   ordner.forEach((o, i) => {
     try {
-      const mockups = projekte.mockups(o);
-      const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null;
-      const von = her(o);
-      const offen = offene[i] || von.liste;
-      if (!mockups && !changelog && !offen) return;
-      const roadmap = projekte.roadmap(o);
-      liste.push({ ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft });
+      const mockups = projekte.mockups(o), von = her(o), offen = offene[i] || von.liste;
+      if (mockups || offen || projekte.hatChangelog(o)) liste.push(bauen(o, { mockups, offen, von }));
     } catch (fehler) {
       // one odd folder must never take the page down
       r.variables.hinweis = 'Projekt übersprungen: ' + o.ordner + ': ' + fehler.message;
     }
   });
-  liste.sort((a, b) => { const x = sortierung(a.ordner), y = sortierung(b.ordner); return x < y ? -1 : x > y ? 1 : 0; });
+  return liste.sort((a, b) => { const x = sortierung(a.ordner), y = sortierung(b.ordner); return x < y ? -1 : x > y ? 1 : 0; });
+}
+
+async function apiProjekte(r) {
+  let ordner;
+  if (projekte.fehlt()) { ordnerFehlt(r); return; }
+  try { ordner = projekte.ordner(); } catch (fehler) { ordnerFehler(r, fehler); return; }
+  const liste = await kacheln(r, ordner, (o, { mockups, offen, von }) => {
+    const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null, roadmap = projekte.roadmap(o);
+    return { ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft };
+  });
   json(r, 200, { projekte: liste });
+}
+
+/** What the library beside a Mockup-Zentrale shows of every project, or null: without it the page still works. */
+async function bibliothek(r) {
+  try {
+    if (projekte.fehlt()) return null;
+    const liste = await kacheln(r, projekte.ordner(), (o, { mockups, offen }) => ({ ordner: o.ordner, pfad: o.pfad, mockups: mockups && { zahlen: mockups.zahlen }, liste: !!offen, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), marke: marke.marke(o) }));
+    return { projekte: liste, sicherheit: sicherheit.knapp(liste.map((p) => p.ordner)) };
+  } catch (fehler) {
+    r.variables.hinweis = 'Bibliothek neben den Mockups fehlt: ' + fehler.message;
+    return null;
+  }
 }
 
 function apiChangelog(r, slug) {
@@ -124,11 +139,15 @@ async function api(r) {
   else nichts(r);
 }
 
-/** The start page of a Mockup-Zentrale, with the way back to the overview added. False: nginx sends the file as it is. */
-function zentrale(r, o, namen) {
-  const datei = projekte.bytes(o, namen), inhalt = datei && haus.einfuegen(datei.inhalt, o.ordner);
+/** The start page of a Mockup-Zentrale, with the frame of the site added. False: nginx sends the file as it is. */
+async function zentrale(r, o, namen) {
+  const datei = projekte.bytes(o, namen);
+  if (!datei || !haus.gilt(datei.inhalt)) return false;
+  // a mockup that loads this page into a frame learns nothing about the other projects, where the browser says so
+  const ziel = r.headersIn['Sec-Fetch-Dest'];
+  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, !ziel || ziel === 'document' ? await bibliothek(r) : null);
   if (!inhalt) return false;
-  const marke = haus.marke(datei);
+  const marke = haus.marke(inhalt);
   r.variables.regel_seite = 'mockup';
   r.headersOut['Cache-Control'] = 'no-cache';
   r.headersOut.ETag = marke;
@@ -140,7 +159,7 @@ function zentrale(r, o, namen) {
 }
 
 /** A file of the mockup folder: checked here, sent by nginx itself (ranges, large files, unchanged answers). */
-function mockup(r, o, rest) {
+async function mockup(r, o, rest) {
   if (!projekte.hatMockups(o)) { nichts(r); return; }
   const mitStrich = rest === '' || rest.endsWith('/');
   const namen = rest === '' ? [] : auslesen.teile(mitStrich ? rest.slice(0, -1) : rest);
@@ -153,7 +172,7 @@ function mockup(r, o, rest) {
     info = projekte.echt(o, ordner.concat(namen));
   } else if (mitStrich) info = null;
   if (!info || !info.isFile()) { nichts(r); return; }
-  if (namen.length === 1 && namen[0] === 'index.html' && zentrale(r, o, ordner.concat(namen))) return;
+  if (namen.length === 1 && namen[0] === 'index.html' && await zentrale(r, o, ordner.concat(namen))) return;
   // nginx decodes this address again, so every part is encoded
   r.internalRedirect((projekte.nurGithub(o) ? '/_github/_datei/' : '/_datei/') + [o.ordner].concat(ordner, namen).map(encodeURIComponent).join('/'));
 }
@@ -203,7 +222,7 @@ async function weg(r) {
   if (r.uri === '/einstellungen') { umleitung(r, '/einstellungen/'); return; }
 
   const o = projekte.nachSlug(m[1]);
-  if (rest.startsWith('/mockups/')) { if (o) mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
+  if (rest.startsWith('/mockups/')) { if (o) await mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
   const m2 = /^\/_marke\/((?:logo|wortmarke)-(?:hell|dunkel))$/.exec(rest);
   if (m2) { if (o) markeSenden(r, o, m2[1]); else nichts(r); return; }
   if (rest === '/roadmap' || rest === '/roadmap/') {

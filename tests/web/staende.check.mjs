@@ -47,7 +47,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       for (const kind of ['mockups', 'roadmap']) {
         const tile = page.locator('.area-' + kind);
         await tile.locator('.tlist.small').waitFor();
-        assert.ok(await size(tile.locator('.tlist.big .tx span').first()) >= 19, kind);
+        assert.ok(await size(tile.locator('.tlist.big .tx span').first()) >= 17, kind);
         assert.equal(await size(tile.locator('.tlist.small .tx span').first()), 15, kind);
         assert.equal(await tile.locator('.finh').textContent(), (kind === 'mockups' ? 7 : 5) + ' fertig', kind);
         // said to a screen reader line by line, not by the colour of the heading alone
@@ -97,16 +97,18 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
-    test('the tile keeps its size with a lot open, some and nothing', async () => {
-      const seen = new Set();
+    test('a block never grows beyond its room, and its neighbours keep theirs, with a lot open, some and nothing', async () => {
+      const seen = new Set(), heights = [];
       const many = { gekuerzt: false, zahlen: { alle: 60, offen: 40, arbeit: 20, fertig: 0 }, punkte: Array.from({ length: 60 }, (x, i) => point('1.' + (i + 1), i < 40 ? 'offen' : 'arbeit', null)) };
       for (const state of [{ road: road() }, { road: many }, { road: long(30) }]) {
         const { mock, v, page } = await start(state, '/sternwarte/', { width: 1440 });
         await page.locator('.area-roadmap .tlist, .area-roadmap .alldone').first().waitFor();
-        for (const at of await boxes(page, '.quad > .area')) seen.add(at.split(',').slice(2).join('x'));
+        seen.add((await boxes(page, '.area-mockups, .area-sicherheit, .area-changelog')).map((at) => at.split(',').slice(2).join('x')).join(' '));
+        heights.push(Number((await boxes(page, '.area-roadmap'))[0].split(',')[3]));
         await finish(mock, v);
       }
-      assert.equal(seen.size, 1, [...seen].join(' '));
+      assert.equal(seen.size, 1, [...seen].join(' | '));
+      assert.ok(Math.max(...heights) <= 680, heights.join(' '));
     });
 
     test('an older Zentrale that only knows totals: open large, the total quiet', async () => {
@@ -114,7 +116,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { mock, v, page } = await start({ projects }, '/sternwarte/', { width: 1440 });
       const tile = page.locator('.area-mockups');
       await tile.locator('.tlist, .alldone').first().waitFor();
-      assert.equal(await size(tile.locator('.nc.s-r b')), 28);
+      assert.equal(await size(tile.locator('.nc.s-r b')), 32);
       assert.equal(await tile.locator('.nc.s-o.null').count(), 1, 'nothing open recedes');
       assert.equal(await tile.locator('.alldone').count(), 1);
       await finish(mock, v);
@@ -130,7 +132,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { mock, v, page } = await start({ road: road() }, '/sternwarte/', { width: 1440 });
       const tile = page.locator('.area-roadmap');
       await tile.locator('.tlist.small').waitFor();
-      const boxed = () => boxes(page, '.quad > .area, .quad .thead, .quad .tnum, .quad .fld');
+      const boxed = () => boxes(page, '.game .tile4, .game .thead, .game .tnum, .game .fld');
       const before = await boxed(), all = await listed(page, 'roadmap');
       await tile.locator('.fld.s-o').click();
       assert.equal(query(page), '?roadmap=offen');
@@ -176,7 +178,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { mock, v, page } = await start({ road: road() }, '/sternwarte/?roadmap=quatsch&sicherheit=nichts', { width: 1440 });
       const tile = page.locator('.area-roadmap');
       await tile.locator('.tlist.small').waitFor();
-      assert.deepEqual(await pressed(page), []);
+      assert.deepEqual(await pressed(page.locator('main')), []);
       assert.equal((await listed(page, 'roadmap')).length, 7);
       await tile.locator('.fld.s-o').click();
       assert.deepEqual(await pressed(tile), ['offen']);
@@ -249,7 +251,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.deepEqual(await row.locator('.fld').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width))).then((w) => new Set(w).size), 1);
       await row.locator('.fld[data-value="arbeit"]').click();
       assert.equal(query(page), '?zeige=arbeit');
-      assert.deepEqual(await page.locator('.rg h2 span').allTextContents(), ['In Arbeit']);
+      assert.deepEqual(await page.locator('.rg h2 .rgh > span:not(.zs):not(.rgn)').allTextContents(), ['in Arbeit']);
       assert.equal(await page.locator('.fin').count(), 0);
       await row.locator('.fld[data-value="fertig"]').click();
       assert.equal(await page.locator('.rg').count(), 0);
@@ -261,7 +263,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.deepEqual(await pressed(row), ['fertig']);
       await inspect(page, 'roadmap filtered');
       await row.locator('.fld[data-value="fertig"]').click();
-      assert.deepEqual(await page.locator('.rg h2 span').allTextContents(), ['Offen', 'In Arbeit']);
+      assert.deepEqual(await page.locator('.rg h2 .rgh > span:not(.zs):not(.rgn)').allTextContents(), ['offen', 'in Arbeit']);
       assert.equal(await page.locator('.fin').count(), 1);
       await finish(mock, v);
     });
@@ -279,7 +281,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         assert.equal(await of('.area-roadmap .fld.s-f'), 'green');
         for (const [kind, colour] of [['dringend', 'red'], ['luecke', 'orange'], ['ende', 'petrol'], ['update', 'violet']]) {
           assert.equal(await of(`.area-sicherheit .fld.k-${kind}`), colour, kind);
-          assert.equal(family(await page.locator(`.area-sicherheit .is.g-${kind} svg`).first().evaluate((e) => getComputedStyle(e).color)), colour, kind + ' label');
+          assert.equal(family(await page.locator(`.area-sicherheit .is[data-st="${kind}"] svg`).first().evaluate((e) => getComputedStyle(e).color)), colour, kind + ' label');
         }
         assert.equal(await of('.area-sicherheit .fld.k-wait'), 'grey');
         assert.equal(await of('.area-changelog .fld.s-o.null, .area-mockups .fld.null'), 'grey');
@@ -291,39 +293,35 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
 
   describe('the head of the pages below a project', { concurrency: 8 }, () => {
     const NO_LOGO = /404/;
-    /** Every page below a project: where it is, and what names it. */
-    const PAGES = [['roadmap/', 'Roadmap'], ['sicherheit/', 'Sicherheit'], ['changelog/', 'Changelog'], ['mockups/', 'Mockups']];
+    /** Every page below a project this site draws: where it is, and what names it. */
+    const PAGES = [['roadmap/', 'Roadmap'], ['sicherheit/', 'Sicherheit'], ['changelog/', 'Changelog']];
     const headOf = (page) => page.evaluate(() => {
       const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width }; };
-      const own = document.querySelector('.ps-way') || document.querySelector('.way.in');
-      const [back, sep, title] = own.children;
-      const bar = document.querySelector('header.top'), tools = bar.querySelector('.ps-tools, .tools');
-      return { label: back.getAttribute('aria-label'), href: back.getAttribute('href'), links: own.querySelectorAll('a').length, title: title.textContent,
-        pictures: back.querySelectorAll('img').length, titlePictures: title.querySelectorAll('img, .sign').length, weight: Number(getComputedStyle(title).fontWeight),
-        size: parseFloat(getComputedStyle(title).fontSize), cut: title.scrollWidth > title.clientWidth + 1,
-        back: box(back), sep: sep.getClientRects().length ? box(sep) : null, page: box(title), tools: box(tools), name: back.textContent };
+      const back = document.querySelector('.stage .title a'), title = document.querySelector('main h1'), tabs = [...document.querySelectorAll('.tabs a')];
+      return { label: back.getAttribute('aria-label'), href: back.getAttribute('href'), title: title.textContent, heads: document.querySelectorAll('main h1').length,
+        pictures: back.querySelectorAll('img').length, text: back.textContent, titlePictures: title.querySelectorAll('img, .sign').length, cut: back.scrollWidth > back.clientWidth + 1,
+        tabs: tabs.map((e) => [e.textContent, e.getAttribute('href')]), on: tabs.filter((e) => e.getAttribute('aria-current') === 'page').map((e) => e.textContent),
+        back: box(back), stage: box(document.querySelector('.stage')), page: box(title), shown: box(tabs.find((e) => e.getAttribute('aria-current'))) };
     });
 
     for (const [marked, kinds] of [['logo and wordmark', { sternwarte: { logo: 'logo', wortmarke: 'word' } }], ['neither', {}]]) {
-      test(`house, the project as one way back, then the page, with ${marked}`, async () => {
+      test(`the project as the way back, its tabs with this page marked, then the page, with ${marked}`, async () => {
         const mock = await startMock({ ...brands(sampleProjects(), kinds), zentrale: 'stages' });
         for (const w of [360, 1000, 1280, 1440]) {
           const v = await open(mock, { width: w });
           for (const [at, name] of PAGES) {
             const label = `${at} ${w}`;
             await v.go('/sternwarte/' + at);
-            await v.page.waitForSelector(at === 'mockups/' ? '.ps-haus' : '.way.in');
-            if (kinds.sternwarte) await v.page.waitForFunction(() => document.querySelectorAll('.ps-project img, .whose img').length === 2).catch(async () => { throw new Error(label + ': ' + await v.page.evaluate(() => (document.querySelector('.ps-project, .whose') || document.body).outerHTML.slice(0, 600)) + ' ' + v.problems.join(' | ')); });
+            await v.page.waitForSelector('.stage.low .title a');
+            await ready(v.page);
             const h = await headOf(v.page);
-            assert.deepEqual([h.label, h.href, h.links, h.title, h.titlePictures], ['Zurück zu Sternwarte', '/sternwarte/', 1, name, 0], label);
-            assert.equal(h.pictures, kinds.sternwarte ? 2 : 0, label);
-            assert.ok(h.weight >= 500 && h.weight <= 600 && h.size <= 19 && !h.cut, label + ' ' + JSON.stringify(h));
-            assert.ok(h.back.bottom <= 57 && h.page.bottom <= 57, label + ': outside the first line');
-            assert.ok(h.page.right <= h.tools.left + 1 && h.back.right <= h.tools.left + 1, label + ': under the buttons');
-            if (w >= 600) {
-              assert.ok(h.back.right <= h.sep.left + 1 && h.sep.right <= h.page.left + 1, label + ': order');
-              assert.ok(Math.abs((h.back.top + h.back.bottom) - (h.page.top + h.page.bottom)) <= 4, label + ': one line');
-            }
+            assert.deepEqual([h.label, h.href, h.title, h.heads, h.titlePictures], ['Zurück zu Sternwarte', '/sternwarte/', name, 1, 0], label);
+            assert.deepEqual([h.pictures, h.text], kinds.sternwarte ? [1, ''] : [0, 'Sternwarte'], label);
+            assert.deepEqual(h.tabs, [['Übersicht', '/sternwarte/'], ['Sicherheit', '/sternwarte/sicherheit/'], ['Mockups', '/sternwarte/mockups/'], ['Changelog', '/sternwarte/changelog/'], ['Roadmap', '/sternwarte/roadmap/']], label);
+            assert.deepEqual(h.on, [name], label);
+            assert.ok(!h.cut && h.back.top >= h.stage.top && h.back.bottom <= h.stage.bottom && h.page.top >= h.stage.bottom, label + ' ' + JSON.stringify(h));
+            // the tab of this page is in sight, also where the row of tabs scrolls
+            assert.ok(h.shown.left >= h.stage.left - 1 && h.shown.right <= h.stage.right + 1, label + ' ' + JSON.stringify(h.shown));
           }
           await v.done();
         }
@@ -331,19 +329,15 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       });
     }
 
-    test('a long name without a logo is shortened, never the page name, and nothing overlaps', async () => {
+    test('a long name without a logo is shown in full, and nothing overlaps', async () => {
       const long = 'Bergblick-Verwaltungsportal';
       const { mock, v, page } = await start({}, `/bergblick-verwaltungsportal/roadmap/`, { width: 360 });
-      await page.waitForSelector('.way.in');
       const h = await headOf(page);
-      assert.equal(h.label, 'Zurück zu ' + long);
-      assert.ok(!h.cut && h.title === 'Roadmap' && h.back.width > 90, JSON.stringify(h));
-      assert.ok(h.back.right <= h.tools.left + 1 && h.page.right <= h.tools.left + 1, JSON.stringify(h));
-      // the one place where a name may be cut; the whole of it stays on the link
-      assert.equal(await page.getAttribute('.whose', 'title'), 'Zurück zu ' + long);
-      assert.equal(await page.$eval('.whose .nm', (e) => getComputedStyle(e).textOverflow), 'ellipsis');
+      assert.deepEqual([h.label, h.text, h.title], ['Zurück zu ' + long, long, 'Roadmap']);
+      assert.ok(!h.cut && h.back.right <= 360 && h.page.top >= h.stage.bottom, JSON.stringify(h));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
-      await page.click('.whose');
+      await inspect(page, 'long name');
+      await page.click('.stage .title a');
       await ready(page);
       assert.equal(new URL(page.url()).pathname, '/bergblick-verwaltungsportal/');
       await finish(mock, v, NO_LOGO);
@@ -354,8 +348,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     test('a finished step unfolds by click and by keyboard, and stays unfolded through news and reload', async () => {
       const { mock, v, page } = await start({ road: road() }, '/sternwarte/roadmap/', { width: 1440 });
       assert.deepEqual(await page.locator('.fli .rnum').allTextContents(), ORDERED);
-      assert.ok(await size(page.locator('.rg .rtt').first()) >= 22);
-      assert.equal(await size(page.locator('.fli .ft').first()), 16);
+      assert.ok(await size(page.locator('.rg .rtt').first()) >= 18);
+      assert.equal(await size(page.locator('.fli .ft').first()), 15);
       const line = page.locator('.fl[data-line="2.10"]');
       await line.click();
       assert.equal(await line.getAttribute('aria-expanded'), 'true');
@@ -388,7 +382,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
 
     test('columns where there is room; an unfolded text pushes only its own', async () => {
-      for (const [w, columns] of [[360, 1], [1080, 2], [1440, 3], [1920, 4]]) {
+      for (const [w, columns] of [[360, 1], [1080, 1], [1440, 2], [1920, 2], [2560, 4]]) {
         const { mock, v, page } = await start({ road: long(20) }, '/sternwarte/roadmap/', { width: w });
         assert.equal(await page.locator('.fcol').count(), columns, w + ' px');
         if (columns > 1) {
@@ -431,44 +425,39 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const mock = await startMock({ zentrale: 'stages' });
       const v = await open(mock, options);
       await v.go('/sternwarte/mockups/' + path);
-      await v.page.waitForSelector('.ps-haus');
+      await v.page.waitForFunction(() => !document.documentElement.classList.contains('ps-wait') && document.getElementById('ps-lib') && getComputedStyle(document.documentElement).getPropertyValue('--card'));
       return { mock, v, page: v.page };
     };
     const seenPictures = (page) => page.$$eval('img[src^="data:"]', (els) => els.filter((e) => e.getClientRects().length).length);
 
-    for (const [w, mode, perRow] of [[360, 'light', 1], [1080, 'dark', 2], [1440, 'light', 3], [1920, 'dark', 4]]) {
+    for (const [w, mode, perRow] of [[360, 'light', 1], [1080, 'dark', 2], [1280, 'dark', 2], [1440, 'light', 2], [1920, 'dark', 3]]) {
       test(`tiles without a picture, finished ones too, ${w} px ${mode}`, async () => {
         const { mock, v, page } = await zentrale({ width: w, mode });
         await page.waitForSelector('.ps-card.s-fertig');
         assert.equal(await seenPictures(page), 0);
-        assert.deepEqual(await page.locator('.ps-band b').allTextContents(), ['Offen', 'In Arbeit', 'Fertig', 'Fertig', 'Fertig', 'Fertig']);
-        assert.deepEqual(await page.locator('.ps-card .tn b').allTextContents(), [6, 5, 4, 3, 2, 1].map((n) => 'Mockup ' + n));
+        assert.deepEqual(await page.locator('#app .grp h2').allTextContents(), ['offen', 'in Arbeit', 'fertig']);
+        assert.deepEqual(await page.locator('.ps-card .ps-num b').allTextContents(), [6, 5, 4, 3, 2, 1].map((n) => 'Mockup ' + n));
         for (const card of await page.locator('.ps-card').all()) {
-          assert.ok(await size(card.locator('.tn b')) > await size(card.locator('.th')), 'which mockup it is stands out');
-          // as high as its content: the state, then at once the text, no empty place of a picture
-          const at = await card.locator('.tc').boundingBox(), band = await card.locator('.ps-band').boundingBox();
-          assert.ok(Math.abs(at.y - (band.y + band.height)) <= 1, 'something between the state and the text');
-          assert.ok(await size(card.locator('.th')) >= 19);
+          // as high as its content: the title at once, no empty place of a picture
+          const at = await card.locator('.tc').boundingBox(), title = await card.locator('.th').boundingBox();
+          assert.ok(title.y - at.y <= 24, 'something above the title');
+          assert.ok(await size(card.locator('.th')) >= (await card.evaluate((e) => e.classList.contains('s-fertig')) ? 16 : 18));
         }
         const done = page.locator('.ps-card.s-fertig');
-        assert.deepEqual(await page.locator('.tile[data-topic="drei"]').evaluate((e) => ['.ps-about', '.tx span', '.td'].map((s) => e.querySelector(s).getClientRects().length > 0 && e.querySelector(s).textContent)),
-          ['Wie das Programm heißen soll.', 'Der zweite Vorschlag, so wie er ist.', '2026-12-27']);
-        assert.equal(await page.textContent('.tile[data-topic="fuenf"] .ps-band span'), 'verworfen');
-        const places = await done.evaluateAll((els) => els.map((e) => {
-          const r = e.getBoundingClientRect(), foot = e.querySelector('.tf').getBoundingClientRect();
-          return { x: Math.round(r.x), y: Math.round(r.y), bottom: Math.round(r.bottom), foot: Math.round(foot.bottom) };
-        }));
+        const shown = (topic, wanted) => page.locator(`.tile[data-topic="${topic}"]`).evaluate((e, all) => all.map((s) => e.querySelector(s).getClientRects().length > 0 && e.querySelector(s).textContent), wanted);
+        assert.deepEqual(await shown('drei', ['.ps-about', '.tx span', '.ps-meta']), ['Wie das Programm heißen soll.', 'Der zweite Vorschlag, so wie er ist.', 'Name27.12.2026']);
+        assert.deepEqual(await shown('fuenf', ['.ps-more']), ['verworfen']);
+        assert.deepEqual(await shown('eins', ['.ps-meta', '.go', '.wq']), ['Aussehen30.12.2026', 'Öffnen', '0 von 1 beantwortet']);
+        const places = await done.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), bottom: Math.round(r.bottom), width: Math.round(r.width) }; }));
         assert.equal(new Set(places.map((p) => p.x)).size, perRow, 'finished per row');
-        // tiles of a row end together and their date stands at the bottom
-        for (const p of places) for (const q of places) if (p.y === q.y) assert.deepEqual([p.bottom, p.foot], [q.bottom, q.foot]);
-        assert.equal(await page.textContent('.tile.s-offen .ps-date'), '30. Dezember 2026');
-        assert.equal(await page.textContent('.tile.s-bau .ps-go'), 'Öffnen');
-        assert.equal(await page.locator('.ps-line, .ps-col, .ps-more').count(), 0);
+        // tiles of a row end together; what is open or in progress is larger than what is finished
+        for (const p of places) for (const q of places) if (p.y === q.y) assert.equal(p.bottom, q.bottom);
+        if (perRow > 1) assert.ok((await page.locator('.tile.s-offen').boundingBox()).width > places[0].width * 1.5);
 
-        // the four entries of the filter look the same; only the line marks the chosen one
-        const entries = () => page.$$eval('#app .top .seg .sg', (els) => els.map((e) => {
+        // the four entries of the filter look the same; only its ground and the line mark the chosen one
+        const entries = () => page.$$eval('#app > .top .seg .sg', (els) => els.map((e) => {
           const s = getComputedStyle(e), b = getComputedStyle(e.querySelector('b'));
-          return { look: [s.fontSize, s.fontWeight, s.paddingLeft, s.paddingRight, s.backgroundColor, b.fontSize, b.fontWeight, String(e.getBoundingClientRect().height), e.querySelectorAll('i').length].join(), line: s.boxShadow + getComputedStyle(e, '::after').content + s.borderBottomColor + s.borderBottomWidth, on: e.classList.contains('on') };
+          return { look: [s.fontSize, s.fontWeight, s.paddingLeft, s.paddingRight, b.fontSize, b.fontWeight, String(e.getBoundingClientRect().height)].join(), line: s.backgroundColor + s.boxShadow + getComputedStyle(e, '::after').content + s.borderBottomWidth, on: e.classList.contains('on') };
         }));
         const all = await entries();
         assert.equal(all.length, 4);
@@ -498,9 +487,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { mock, v, page } = await zentrale({ width: 1440 }, '#zwei');
       await page.waitForSelector('#app.p-mockup .mpic');
       assert.equal(await seenPictures(page), 0);
-      assert.equal(await page.locator('.mh h1 .ps-no').count(), 1);
-      assert.match(await page.textContent('.mh h1 .ps-no'), /^Mockup \d+$/);
-      assert.doesNotMatch(await page.textContent('.mh .meta'), /Mockup/);
+      // which mockup it is stands once, below its name
+      assert.equal((await page.textContent('.mh')).match(/Mockup \d+/g).length, 1);
       assert.equal(await page.textContent('.mpic .see'), 'Groß ansehen');
       assert.ok((await page.locator('.mpic').boundingBox()).height >= 44);
       await page.click('.mpic');
@@ -524,12 +512,13 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(busy.mock, busy.v, NO_LOGO);
     });
 
-    test('an older Zentrale stays as it is', async () => {
+    test('an older Zentrale keeps its own list, library and stage beside it', async () => {
       const mock = await startMock({ zentrale: 'old' });
       const v = await open(mock);
       await v.go('/sternwarte/mockups/');
-      await v.page.waitForSelector('.ps-haus');
-      assert.equal(await v.page.locator('.ps-card, .ps-band').count(), 0);
+      await v.page.waitForFunction(() => !document.documentElement.classList.contains('ps-wait') && document.getElementById('ps-lib') && getComputedStyle(document.documentElement).getPropertyValue('--card'));
+      assert.equal(await v.page.locator('.ps-card').count(), 0);
+      assert.equal(await v.page.locator('.stage').isVisible() && await v.page.locator('.lib .book[aria-current]').isVisible(), true);
       assert.equal(await v.page.locator('ol.list > li:visible h2').textContent(), 'Die neue Startseite');
       await finish(mock, v, NO_LOGO);
     });

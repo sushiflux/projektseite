@@ -1,9 +1,9 @@
-/* Fields, buttons and the box for a problem, shared by the sign-in page and the account page. The colours come from the
-   page that loads this file. */
+/* Fields, buttons and the box for a problem, shared by the sign-in page and the account page. The colours come from
+   grundlage.css. */
 .field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .field label{font-weight:700}
 .inwrap{position:relative;display:flex}
-.field input{width:100%;min-width:0;min-height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;font-size:18px}
+.field input{width:100%;min-width:0;min-height:48px;padding:0 14px;border:1px solid var(--edge);border-radius:6px;background:var(--soft);color:var(--ink);font:inherit;font-size:17px}
 .field input[aria-invalid=true]{border-color:var(--urgent-ink);box-shadow:inset 0 0 0 1px var(--urgent-ink)}
 .inwrap input{padding-right:52px}
 .eye{position:absolute;top:0;right:0;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}

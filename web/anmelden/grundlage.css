@@ -1,0 +1,29 @@
+/* The font, the colours and the measures of every page. They lie beside the sign-in page, because only its folder can be
+   read without a session, and the frame around a Mockup-Zentrale takes them from here as well. */
+@font-face{font-family:'Red Hat Display';font-weight:300 900;font-display:block;src:url(schrift.woff2) format('woff2')}
+
+:root{
+/* grounds from back to front, lines, text */
+--ground:#e6e8ec;--side:#dadde3;--panel:#f3f4f6;--soft:#fff;--line:#c9cdd5;--edge:#737d8d;--ink:#161a21;--dim:#4c5563;
+--btn:#1b212b;--btn-ink:#fff;--accent-ink:#1a57c4;--focus:#1a57c4;
+--shade:0 18px 40px -16px rgb(6 9 15/.5);
+/* states and findings as text and sign. --warn (brown) is only for failed or old checks, always with its dashed frame and
+   its sign */
+--offen:#1a57c4;--arbeit:#6b4f00;--fertig:#16653a;--dringend:#b92020;--luecke:#934000;--ende:#1a5262;--update-ink:#6236c8;--hersteller:#4c5563;
+--warn:#7d4317;--dan:#a33027;--ondan:#fff;--heart:#16653a;--urgent-ink:#b92020;
+/* the same as filled shapes (bars, rings, lines), each with its edge */
+--o:#2b62cf;--b:#f5c531;--b-edge:#8a6500;--f:#1f8a4e;--neutral:#6f7982;--urgent:#b92020;--on-urgent:#fff;--hole:#c75a00;--end:#1a5262;--update:#7c48c6;
+/* the ground of the computed signs */
+--plate:#0e3e4b;--plate-2:#1a5262;--plate-ink:#f3f9fb;--accent:#dce6fb;--on-accent:#123d8a;
+--deep:#10141c;--side-w:288px;--pad:40px;--gap:12px;--r:6px}
+:root[data-m=dark]{
+--ground:#141920;--side:#0e1218;--panel:#1b212a;--soft:#242c37;--line:#2b3440;--edge:#6d7b8f;--ink:#eef1f6;--dim:#a7b1c0;
+--btn:#eef1f6;--btn-ink:#12161d;--accent-ink:#7db0ff;--focus:#7db0ff;--shade:0 18px 40px -12px rgb(0 0 0/.85);
+--offen:#7db0ff;--arbeit:#f0c253;--fertig:#62cb92;--dringend:#ff7a75;--luecke:#ff9f55;--ende:#7cc6da;--update-ink:#bda5ff;--hersteller:#a7b1c0;
+--warn:#e9b58c;--dan:#f0b3aa;--ondan:#2b100c;--heart:#62cb92;--urgent-ink:#ff8f8a;
+--o:#6690f2;--b-edge:#f5c531;--f:#3dbb74;--neutral:#8f9ba6;--urgent:#ff6470;--on-urgent:#2a0906;--hole:#ffa033;--end:#4d9db5;--update:#b48cff;
+--accent:#1f3358;--on-accent:#bcd4ff}
+@media(max-width:1240px){:root{--side-w:256px;--pad:28px}}
+@media(min-width:1900px){:root{--side-w:336px;--pad:56px}}
+@media(max-width:899px){:root{--side-w:0px;--pad:20px}}
+@media(max-width:599px){:root{--pad:16px}}

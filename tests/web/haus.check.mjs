@@ -1,4 +1,4 @@
-// Headless checks of the house on every page, of the tile as a whole and of web/haus.js inside a Mockup-Zentrale.
+// Headless checks of the way home on every page, of the tile as a whole and of web/haus.js inside a Mockup-Zentrale.
 // Runs as part of check.mjs, which hands over its helpers.
 // PROJEKTSEITE_ZENTRALE=<folder intern/mockups of a project> additionally checks against a generated Zentrale.
 import { join } from 'node:path';
@@ -7,7 +7,10 @@ import { MOCKUP_CSP } from './mock.mjs';
 const GENERATED = process.env.PROJEKTSEITE_ZENTRALE;
 const SHOTS = process.env.PROJEKTSEITE_SHOTS;
 
-function register({ describe, test, assert, open, startMock, ready, inspect, shot, houseAt }) {
+/** The rows of the overview; its default view, the shelves, has checks of its own. */
+const ROWS = '/?ansicht=zeilen';
+
+function register({ describe, test, assert, open, startMock, ready, inspect, shot, homeAt }) {
   const finish = async (mock, v, ignore) => {
     // the browser warns about the sandbox of mockup pages itself, on every one of them
     assert.deepEqual(v.problems.filter((p) => !/escape its sandboxing/.test(p) && !(ignore && ignore.test(p))), []);
@@ -16,7 +19,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
   };
   const path = (page) => new URL(page.url()).pathname;
 
-  describe('the house', { concurrency: 8 }, () => {
+  describe('the way home', { concurrency: 8 }, () => {
     for (const width of [390, 1440]) {
       test(`on every page, always at the same place, ${width} px`, async () => {
         const mock = await startMock();
@@ -24,24 +27,20 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         const { page } = v;
         for (const at of ['/', '/sternwarte/', '/sternwarte/changelog/', '/sternwarte/sicherheit/', '/sicherheit/', '/gibt-es-nicht/', '/_seite/ueber.html']) {
           await v.go(at);
-          if (at.includes('ueber')) await page.waitForSelector('.house');
+          if (at.includes('ueber')) await page.waitForSelector('.lib .book', { state: 'attached' });
           else await ready(page);
-          await houseAt(page, at);
-          assert.equal(await page.locator('.house:visible').count(), 1, at);
-          assert.equal(await page.getAttribute('.house', 'aria-current'), at === '/' ? 'page' : null, at);
-          // a page without a head of its own has the house in its place; only one of them shows
-          const shown = page.locator('.house:visible');
-          await shown.hover();
-          assert.deepEqual(await shown.evaluate((e) => [getComputedStyle(e, '::after').content, getComputedStyle(e, '::after').visibility]), ['"Alle Projekte"', 'visible'], at);
-          const tip = await shown.evaluate((e) => e.getBoundingClientRect().left + parseFloat(getComputedStyle(e, '::after').width));
-          assert.ok(tip < width, at + ': tooltip leaves the window');
-          await inspect(page, 'house ' + at);
+          await homeAt(page, at);
+          // on a phone the name in the slim bar leads home, else name and first row of the library
+          const shown = page.locator('.lib a[href="/"]:visible');
+          assert.equal(await shown.count(), width < 900 ? 1 : 2, at);
+          assert.equal(await page.getAttribute('.lib .homeRow[href="/"]', 'aria-current'), at === '/' ? 'page' : null, at);
+          await inspect(page, 'way home ' + at);
         }
-        // the path reads house, project, page
+        // the path reads home, project, page
         await v.go('/sternwarte/changelog/');
         await ready(page);
-        assert.deepEqual(await page.$$eval('.top a.house, .top a.whose', (els) => els.map((e) => e.getAttribute('href'))), ['/', '/sternwarte/']);
-        await page.locator('.house:visible').click();
+        assert.equal(await page.getAttribute('.stage .title a', 'href'), '/sternwarte/');
+        await page.locator('.lib a[href="/"]:visible').last().click();
         await ready(page);
         assert.equal(path(page), '/');
         assert.deepEqual(v.problems.filter((p) => !/404/.test(p)), []);
@@ -55,7 +54,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       const v = await open(mock);
       await v.go('/');
       await v.page.waitForSelector('.problem, .state');
-      await houseAt(v.page, 'nothing readable');
+      await homeAt(v.page, 'nothing readable');
       await finish(mock, v, /./);
     });
   });
@@ -65,7 +64,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       const mock = await startMock();
       const v = await open(mock);
       const { page, context } = v;
-      await v.go('/');
+      await v.go(ROWS);
       await ready(page);
       const tile = page.locator('.tiles .tile', { has: page.locator('.nm', { hasText: 'Sternwarte' }) });
       // what lies under the middle and the corners of every part
@@ -112,10 +111,10 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       const mock = await startMock();
       const v = await open(mock);
       const { page } = v;
-      await v.go('/');
+      await v.go(ROWS);
       await ready(page);
-      await page.focus('.house');
-      for (let i = 0; i < 30 && !(await page.evaluate(() => document.activeElement.matches('a.name'))); i++) await page.keyboard.press('Tab');
+      await page.focus('.lib .homeRow');
+      for (let i = 0; i < 60 && !(await page.evaluate(() => document.activeElement.matches('a.name'))); i++) await page.keyboard.press('Tab');
       const ring = await page.evaluate(() => {
         const e = document.activeElement, s = getComputedStyle(e, '::after'), t = e.closest('.tile').getBoundingClientRect();
         return { style: s.outlineStyle, width: parseFloat(s.width), height: parseFloat(s.height), tile: [t.width, t.height] };
@@ -132,7 +131,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       const mock = await startMock();
       const v = await open(mock, { width: 390, height: 640 });
       const { page } = v;
-      await v.go('/');
+      await v.go(ROWS);
       await ready(page);
       for (const where of ['.name', '[data-row="mockups"]']) {
         await page.evaluate(() => scrollTo(0, 0));
@@ -155,75 +154,192 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
     });
   });
 
-  // ---------- web/haus.js inside a Mockup-Zentrale ----------
-  /** Everything visible in the top bar lies inside the window and the bar, and no two controls touch each other. */
-  const barFits = async (page, label) => {
+  // ---------- web/haus.js around a Mockup-Zentrale ----------
+  // library and stage stand in shadow trees, which the selectors of Playwright look into
+  const framed = (page) => page.waitForFunction(() => !document.documentElement.classList.contains('ps-wait') && document.getElementById('ps-lib') && getComputedStyle(document.documentElement).getPropertyValue('--card'));
+  const shownAt = (page, selector) => page.locator(selector).first().boundingBox();
+  /** Everything to click in the head of the page lies inside the window, and no two controls touch each other. */
+  const headFits = async (page, label) => {
     const bad = await page.evaluate(() => {
-      const out = [], bar = document.querySelector('#app > .top').getBoundingClientRect();
-      const parts = [...document.querySelectorAll('#app > .top a, #app > .top button, #app > .top input')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+      const out = [], lib = document.getElementById('ps-lib').shadowRoot, stage = document.getElementById('ps-stage').shadowRoot;
+      const wanted = 'a, button, input', drawer = lib.querySelector('.drawer');
+      const parts = [...lib.querySelectorAll('.lhead a, .lhead button'), ...stage.querySelectorAll('.title a'), ...document.querySelectorAll('#app > .top :is(' + wanted + ')')]
+        .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
       const name = (e) => (e.getAttribute('aria-label') || e.textContent || e.tagName).trim().slice(0, 20);
       const boxes = parts.map((e) => [name(e), e.getBoundingClientRect(), e]);
-      for (const [n, r] of boxes) if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < bar.top - 0.5 || r.bottom > bar.bottom + 0.5) out.push('outside: ' + n + ' ' + [r.left, r.right, r.top, r.bottom].map(Math.round));
+      for (const [n, r] of boxes) if (r.left < -0.5 || r.right > innerWidth + 0.5 || r.top < -0.5) out.push('outside: ' + n + ' ' + [r.left, r.right, r.top].map(Math.round));
       boxes.forEach(([n, a, e], i) => boxes.slice(i + 1).forEach(([m, b, f]) => {
         if (!e.contains(f) && !f.contains(e) && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('overlap: ' + n + ' / ' + m);
       }));
-      // text of a link must not be cut
-      for (const e of parts) if (e.matches('.ps-haus a') && e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + name(e));
-      const main = [...document.querySelectorAll('#app > main')].find((e) => e.getClientRects().length);
-      if (main && main.getBoundingClientRect().top < bar.bottom - 1.5) out.push('the bar covers the page: ' + Math.round(bar.bottom) + ' ' + Math.round(main.getBoundingClientRect().top));
+      const main = [...document.querySelectorAll('#app > main')].find((e) => e.getClientRects().length), top = document.querySelector('#app > .top').getBoundingClientRect();
+      if (main && main.getBoundingClientRect().top < top.bottom - 1.5) out.push('the head covers the page');
+      if (drawer && getComputedStyle(drawer).visibility !== 'hidden' && main && main.getBoundingClientRect().left < drawer.getBoundingClientRect().right - 1) out.push('the library covers the page');
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push('wider than the window');
       return out;
     });
     assert.deepEqual(bad, [], label);
   };
-  const house = (page) => page.evaluate(() => {
-    const bar = document.querySelector('#app > .top'), a = bar.querySelector('.ps-home');
-    const r = a.getBoundingClientRect();
-    return { first: bar.firstElementChild.className, count: document.querySelectorAll('.ps-haus').length, size: [r.width, r.height], x: Math.round(r.x),
-      links: [...bar.querySelectorAll('.ps-haus a')].map((e) => [e.getAttribute('href'), e.getAttribute('aria-label') || e.textContent, e.getAttribute('data-tip')]) };
-  });
+  const TABS = [['Übersicht', '/sternwarte/'], ['Sicherheit', '/sternwarte/sicherheit/'], ['Mockups', '/sternwarte/mockups/'], ['Changelog', '/sternwarte/changelog/'], ['Roadmap', '/sternwarte/roadmap/']];
 
-  // a project without a logo answers 404 for it, the bar then does without
+  // a project without a logo answers 404 for it, the library then shows its computed sign
   const NO_LOGO = /404/;
-  describe('the house in the Mockup-Zentrale', { concurrency: 8 }, () => {
-    for (const [width, mode] of [[390, 'light'], [390, 'dark'], [768, 'light'], [1080, 'light'], [1440, 'dark'], [1920, 'light']]) {
-      test(`first in the top bar, through every step, ${width} px ${mode}`, async () => {
+  describe('the frame around the Mockup-Zentrale', { concurrency: 8 }, () => {
+    for (const [width, mode] of [[360, 'light'], [390, 'dark'], [768, 'light'], [1080, 'light'], [1440, 'dark'], [1920, 'light']]) {
+      test(`library and stage as on every page, through every step, ${width} px ${mode}`, async () => {
         const mock = await startMock({ zentrale: true });
         const v = await open(mock, { width, mode });
         const { page } = v;
+        await v.go('/sternwarte/');
+        await ready(page);
+        const site = { books: await page.locator('.lib .book').allTextContents(), word: await shownAt(page, '.lib .brand2'), stage: await shownAt(page, '.stage') };
         await v.go('/sternwarte/mockups/');
-        await page.waitForSelector('.ps-haus');
-        // the house stands where it does on every page of the site
-        const want = { first: 'ps-haus', count: 1, size: [48, 48], x: width < 760 ? 12 : 16,
-          links: [['/', 'Alle Projekte', 'Alle Projekte'], ['/sternwarte/', 'Zurück zu Sternwarte', null]] };
-        assert.deepEqual(await house(page), want);
-        await barFits(page, 'overview of the Zentrale ' + width);
-        // the Zentrale empties its bar on every step
+        await framed(page);
+        // the same library with the same rows at the same place, this project marked in it
+        assert.deepEqual(await page.locator('.lib .book').allTextContents(), site.books);
+        assert.deepEqual(await shownAt(page, '.lib .brand2'), site.word);
+        assert.equal(await page.locator('.lib .book[aria-current]').count(), 1);
+        assert.match(await page.locator('.lib .book[aria-current]').textContent(), /Sternwarte/);
+        const stage = async () => {
+          const at = await shownAt(page, '.stage');
+          assert.deepEqual([at.x, at.width], [site.stage.x, site.stage.width]);
+          assert.deepEqual(await page.$$eval('.tabs a', (els) => els.map((e) => [e.textContent, e.getAttribute('href')])), TABS);
+          assert.equal(await page.textContent('.tab[aria-current="page"]'), 'Mockups');
+          assert.equal(await page.getAttribute('.stage .title a', 'href'), '/sternwarte/');
+        };
+        await stage();
+        assert.equal(await page.textContent('.ps-title'), 'Mockups');
+        await headFits(page, 'start ' + width);
+        // the Zentrale empties its head on every step
         await page.click('#open');
         await page.waitForSelector('#app.p-mockup .path');
-        await page.waitForSelector('.top .ps-haus:first-child');
-        assert.deepEqual(await house(page), want);
-        await barFits(page, 'one mockup ' + width);
-        await page.keyboard.press('Escape');
-        await page.waitForSelector('#app.p-dash .top .ps-haus:first-child');
-        const colours = await page.$eval('.ps-home', (e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).color]);
-        assert.deepEqual(colours, ['rgb(26, 82, 98)', 'rgb(243, 249, 251)']);
-        // the slim petrol bar of the site, with its font
-        const bar = await page.$eval('#app > .top', (e) => [getComputedStyle(e).backgroundImage.includes('rgb(14, 62, 75)'), getComputedStyle(document.body).fontFamily.includes('Sofia Sans')]);
-        assert.deepEqual(bar, [true, true]);
-        assert.deepEqual(await page.$$eval('.ps-tools a', (els) => els.map((e) => [e.getAttribute('href'), e.getAttribute('aria-label')])),
-          [['/einstellungen/', 'Einstellungen'], ['/_seite/ueber.html', 'Über Projuvo']]);
+        await stage();
+        assert.equal(await page.locator('.ps-title').isVisible(), false);
+        await headFits(page, 'one mockup ' + width);
+        // the tab of this page leads back to the start, without loading the page again
+        await page.evaluate(() => { window.same = true; });
+        await page.click('.tab[aria-current="page"]');
+        await page.waitForSelector('#app.p-dash');
+        assert.equal(await page.evaluate(() => window.same), true);
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).fontFamily.includes('Red Hat Display') && document.fonts.check("16px 'Red Hat Display'")), true);
         await inspect(page, `Zentrale ${width} ${mode}`);
-        await page.click('.ps-home');
+        await shot(page, `zentrale-${width}-${mode}`);
+        await page.click('.lib .brand2');
         await ready(page);
         assert.equal(path(page), '/');
         await page.goBack();
-        await page.waitForSelector('.ps-haus');
-        await page.click('.ps-project');
+        await framed(page);
+        await page.click('.stage .title a');
         await ready(page);
         assert.equal(path(page), '/sternwarte/');
         await finish(mock, v, NO_LOGO);
       });
     }
+
+    for (const [width, height, bar] of [[360, 740, 112], [1080, 800, 112], [1280, 720, 56], [1440, 900, 56], [2560, 1400, 56]]) {
+      test(`the variants of a question have the whole window below a slim bar, ${width} px`, async () => {
+        const mock = await startMock({ zentrale: 'stages' });
+        const v = await open(mock, { width, height });
+        const { page } = v;
+        await v.go('/sternwarte/mockups/#zwei&frage=r');
+        await framed(page);
+        await page.waitForSelector('#app.p-frage .cell');
+        assert.equal(await page.locator('.stage').isVisible(), false);
+        assert.equal(await page.locator('.lib .drawer').isVisible(), false);
+        const room = await shownAt(page, '#app > main');
+        assert.deepEqual([room.x, room.y, room.width, room.height], [0, bar, width, height - bar]);
+        await headFits(page, 'question ' + width);
+        // the project in the bar, the library as a drawer over the page; Escape closes it and nothing else
+        assert.equal(await page.getAttribute('.lib .lplace', 'href'), '/sternwarte/');
+        const before = await shownAt(page, '.cell');
+        await page.click('.lib .menu');
+        await page.waitForFunction(() => document.getElementById('ps-lib').shadowRoot.activeElement);
+        assert.equal(await page.locator('.lib .drawer').isVisible(), true);
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('.lib .drawer').isVisible(), false);
+        assert.equal(await page.evaluate(() => document.getElementById('app').className), 'p-frage');
+        // a click beside it closes it as well
+        await page.click('.lib .menu');
+        await page.mouse.click(width - 10, height - 10);
+        assert.equal(await page.locator('.lib .drawer').isVisible(), false);
+        assert.deepEqual(await shownAt(page, '.cell'), before);
+        await inspect(page, 'question ' + width);
+        // and back to library and stage
+        await page.evaluate(() => { location.hash = '#zwei'; });
+        await page.waitForSelector('#app.p-mockup');
+        assert.equal(await page.locator('.stage').isVisible(), true);
+        assert.equal(await page.locator('.lib .drawer').isVisible(), width >= 900);
+        await finish(mock, v, NO_LOGO);
+      });
+    }
+
+    test('one mockup opens at its top, the way back to the place in the list, also after loading again', async () => {
+      const mock = await startMock({ zentrale: 'stages' });
+      const v = await open(mock, { width: 1000, height: 500 });
+      const { page } = v;
+      await v.go('/sternwarte/mockups/');
+      await framed(page);
+      await page.evaluate(() => scrollTo(0, 400));
+      await page.waitForFunction(() => scrollY === 400);
+      await page.evaluate(() => { location.hash = '#drei'; });
+      await page.waitForSelector('#app.p-mockup');
+      await page.waitForFunction(() => scrollY === 0);
+      await page.goBack();
+      await page.waitForSelector('#app.p-dash');
+      await page.waitForFunction(() => scrollY === 400);
+      await page.reload();
+      await framed(page);
+      await page.waitForFunction(() => scrollY === 400);
+      await finish(mock, v, NO_LOGO);
+    });
+
+    test('nothing of the former look shows before the frame is there, and the page never stays empty', async () => {
+      const mock = await startMock({ zentrale: true });
+      for (const broken of [false, true]) {
+        const v = await open(mock, { mode: 'dark' });
+        const { page } = v;
+        await page.addInitScript(() => {
+          window.early = [];
+          const look = () => {
+            const b = document.body;
+            if (b && getComputedStyle(b).visibility === 'visible' && !document.getElementById('ps-lib')) window.early.push(performance.now());
+            if (performance.now() < 1500) requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        });
+        if (broken) await page.route('**/_seite/buehne.js', (r) => r.abort());
+        await v.go('/sternwarte/mockups/');
+        if (broken) {
+          // the mockups are what matters: without the frame they are still there
+          await page.waitForFunction(() => getComputedStyle(document.body).visibility === 'visible');
+          assert.equal(await page.locator('#stub').isVisible(), true);
+        } else {
+          await framed(page);
+          await page.waitForTimeout(300);
+          assert.deepEqual(await page.evaluate(() => window.early), []);
+        }
+        await v.done();
+      }
+      await mock.close();
+    });
+
+    test('without the facts from the server: the list of the last page, else this project alone', async () => {
+      const mock = await startMock({ zentrale: true, noFacts: true });
+      const v = await open(mock);
+      const { page } = v;
+      await v.go('/sternwarte/mockups/');
+      await framed(page);
+      assert.equal(await page.locator('.stage').isVisible(), true);
+      assert.equal(await page.locator('.lib .book').count(), 0);
+      await v.go('/');
+      await ready(page);
+      const names = await page.locator('.lib .book .nm').allTextContents();
+      await v.go('/sternwarte/mockups/');
+      await framed(page);
+      assert.deepEqual(await page.locator('.lib .book .nm').allTextContents(), names);
+      // nothing is known about the checks here, so nothing is said to be fine
+      assert.doesNotMatch((await page.locator('.lib .book').allTextContents()).join(' '), /nichts zu tun/);
+      await finish(mock, v, NO_LOGO);
+    });
 
     test('one theme for the whole site, the words of the site and what a mockup is about', async () => {
       const mock = await startMock({ zentrale: true });
@@ -234,11 +350,11 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       await ready(page);
       await page.evaluate(() => localStorage.setItem('sternwarte-mockup-m', 'light'));
       await v.go('/sternwarte/mockups/');
-      await page.waitForSelector('.ps-haus');
+      await framed(page);
       const mode = () => page.evaluate(() => [document.documentElement.dataset.m, /clr-mode=(\w+)/.exec(document.cookie)[1]]);
       assert.deepEqual(await mode(), ['dark', 'dark']);
       // switching there is remembered for the site
-      await page.click('#app > .top > .mode');
+      await page.click('.lib [data-act="theme"]');
       await page.waitForFunction(() => /clr-mode=light/.test(document.cookie));
       assert.deepEqual(await mode(), ['light', 'light']);
       await v.go('/sternwarte/');
@@ -247,9 +363,9 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       await v.go('/sternwarte/mockups/');
       await page.waitForSelector('.ps-about');
       assert.deepEqual(await page.locator('.ps-about').allTextContents(), ['Worum es geht und was die Ansicht enthält.', 'Eine Notiz steht dafür ein.']);
-      assert.equal(await page.textContent('.seg .bau'), 'In Arbeit 1');
-      assert.equal(await page.getAttribute('.seg .bau', 'aria-label'), 'In Arbeit, 1 Mockup');
-      assert.equal(await page.textContent('.grp h2'), 'In Arbeit');
+      assert.equal(await page.textContent('#app .seg .f-bau'), 'in Arbeit 1');
+      assert.equal(await page.getAttribute('#app .seg .f-bau', 'aria-label'), 'In Arbeit, 1 Mockup');
+      assert.equal(await page.textContent('.grp h2'), 'in Arbeit');
       assert.deepEqual(await page.locator('.st > span').allTextContents(), ['in Arbeit', 'in Arbeit']);
       // every step draws anew, the words and texts come back once
       await page.click('#open');
@@ -265,18 +381,18 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
       const { page } = v;
       await v.go('/sternwarte/mockups/?zentrale=1');
       await page.waitForSelector('#stub');
-      assert.equal(await page.locator('.ps-haus').count(), 0);
+      assert.equal(await page.locator('#ps-lib').count(), 0);
       await v.go('/sternwarte/mockups/');
-      await page.waitForSelector('.ps-haus');
+      await framed(page);
       await page.addScriptTag({ url: mock.address + '/_seite/haus.js?again' });
-      assert.equal(await page.locator('.ps-haus').count(), 1);
+      assert.equal(await page.locator('#ps-lib').count(), 1);
       await page.evaluate(() => new Promise((done) => {
         const frame = document.createElement('iframe');
         frame.onload = () => setTimeout(done, 100);
         frame.src = location.pathname;
         document.body.appendChild(frame);
       }));
-      assert.equal(await page.frames()[1].locator('.ps-haus').count(), 0);
+      assert.equal(await page.frames()[1].locator('#ps-lib').count(), 0);
       await finish(mock, v, NO_LOGO);
     });
 
@@ -295,11 +411,11 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
             const v = await open(mock, { width, height, mode });
             const { page } = v;
             await v.go('/sternwarte/mockups/');
-            await page.waitForSelector('.ps-haus');
+            await framed(page);
             const look = async (name) => {
               await page.waitForTimeout(250);
-              await page.waitForSelector('#app > .top > .ps-haus:first-child');
-              await barFits(page, name + ' ' + width + ' ' + mode);
+              await framed(page);
+              await headFits(page, name + ' ' + width + ' ' + mode);
               if (SHOTS) await page.screenshot({ path: join(SHOTS, `${width}-${mode}-zentrale-${name}.png`) });
             };
             await look('overview');

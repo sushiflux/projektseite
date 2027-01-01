@@ -89,7 +89,7 @@ const LESBAR = {
   '/': 200, '/sicherheit/': 200, '/sicherheit': 301, '/einstellungen/': 200, '/einstellungen': 301, '/_api/einstellungen': 200, ['/' + S + '/']: 200, ['/' + S]: 301, ['/' + S + '/changelog/']: 200, ['/' + S + '/roadmap/']: 200, ['/' + S + '/sicherheit/']: 200,
   ['/' + S + '/mockups/']: 200, ['/' + S + '/mockups/index.html']: 200, ['/' + S + '/mockups/bild.png']: 200, ['/' + S + '/mockups/gross.bin']: 200, ['/' + S + '/_marke/logo-hell']: 200, '/nurliste/': 200,
   '/_api/status': 200, '/_api/projekte': 200, '/_api/sicherheit': 200, ['/_api/changelog/' + S]: 200, ['/_api/roadmap/' + S]: 200, '/_seite/app.js': 200, '/_seite/style.css': 200, '/_seite/ueber.html': 200, '/_seite/konto.html': 200,
-  '/_seite/favicon.svg': 200, '/_seite/logo-mark-dark-bg.svg': 200, '/_seite/anmelden/wordmark-dark-bg.svg': 200,
+  '/_seite/favicon.svg': 200, '/_seite/wordmark-light-bg.svg': 200, '/_seite/anmelden/wordmark-dark-bg.svg': 200,
   '/anmelden/mockups/': 200, '/anmelden/mockups/konto.js': 200, '/anmelden/changelog/': 200, '/anmelden/roadmap/': 200, '/anmelden/sicherheit/': 200, '/anmelden/mockups': 301, '/anmelden/_marke/logo-hell': 200, '/_api/changelog/anmelden': 200,
 };
 const NIE = [

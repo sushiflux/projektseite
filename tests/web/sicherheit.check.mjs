@@ -2,6 +2,8 @@
 // and the page across all projects. Runs as part of check.mjs, which hands over its helpers.
 import { sampleProjects, sampleSecurity, urgentSecurity, securityOf, checked, finding, report, ago, key, secrets, licence, licences, bsi } from './mock.mjs';
 
+/** The rows of the overview; its default view, the shelves, has checks of its own. */
+const ROWS = '/?ansicht=zeilen';
 const clone = (data) => structuredClone(data);
 const later = (data) => ({ ...data, letzte: ago(0), pruefer: 'bereit' });
 
@@ -64,7 +66,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   describe('security: rows and head', { concurrency: 8 }, () => {
     test('the fourth row of a tile in every state, and only a full result says that all is well', async () => {
       const security = urgentSecurity();
-      const t = await openPage({ security }, '/');
+      const t = await openPage({ security }, ROWS);
       const { page, mock } = t;
       let got = await rows(page);
       assert.deepEqual(got.Apfelkiste.words, ['2 dringend', '1 Lücke', '1 Support', '4 Updates']);
@@ -118,7 +120,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const results = (gaps) => securityOf(Object.fromEntries(names.map((n) => [n, n === 'Zeitwerk'
           ? checked([finding('dringend', 'foto-kit'), finding('update', 'React')], { luecken_im_blick: gaps })
           : checked([], { luecken_im_blick: gaps })])));
-        const t = await openPage({ security: results([]) }, '/', { width });
+        const t = await openPage({ security: results([]) }, ROWS, { width });
         const { page, mock, v } = t;
         const sizes = () => boxes(page, '.tiles .tile, .tiles .zl, .tiles .zt, .tiles .viz');
         const full = await sizes();
@@ -145,14 +147,15 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         assert.equal(await card.locator('.thead small').textContent(), 'teils ungeprüft');
         assert.match(await card.locator('a.go').getAttribute('aria-label'), /teils ungeprüft/);
         assert.match(await card.locator('.tline').textContent(), /Nicht alles konnte geprüft werden/);
-        assert.equal(await page.locator('main :is(.i-good, .k-good, .fine)').count(), 0);
+        // the shield beside the time of the check says only that there was one
+        assert.equal(await page.locator('main :is(.i-good, .k-good, .fine):not(.chk *)').count(), 0);
         await inspect(page, 'partly checked project ' + width);
         await v.go('/apfelkiste/sicherheit/');
         await ready(page);
         assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
         assert.match(await page.textContent('.sstate p'), /nicht geprüft werden/);
         assert.match(await page.textContent('.gaps'), /Indirekt benutzte \.NET-Pakete/);
-        assert.equal(await page.locator('main :is(.i-good, .fine)').count(), 0);
+        assert.equal(await page.locator('main :is(.i-good, .fine):not(.chk *)').count(), 0);
         await inspect(page, 'partly checked security ' + width);
 
         // across all projects, with and without findings
@@ -166,19 +169,18 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         await page.waitForSelector('.sstate');
         assert.equal(await page.textContent('.sstate h2'), 'Nichts gefunden');
         assert.match(await page.textContent('.sstate p'), /nicht geprüft werden/);
-        assert.equal(await page.locator('main :is(.i-good, .fine)').count(), 0);
+        assert.equal(await page.locator('main :is(.i-good, .fine):not(.chk *)').count(), 0);
         await finish(t);
       });
     }
 
     test('the head: urgent projects first, the way to all findings, when it was checked last', async () => {
-      const t = await openPage({ security: urgentSecurity(), open: { sternwarte: { kanal: 'nightly', zeilen: 3 } } }, '/', { width: 1920 });
+      const t = await openPage({ security: urgentSecurity(), open: { sternwarte: { kanal: 'nightly', zeilen: 3 } } }, ROWS, { width: 1920 });
       const { page, mock } = t;
-      const entries = await page.$$eval('.wait .todos a', (els) => els.map((e) => [e.getAttribute('href'), e.classList.contains('urgent'), e.textContent]));
+      const entries = await page.$$eval('.waitline .todos a', (els) => els.map((e) => [e.getAttribute('href'), !!e.querySelector('[data-st="dringend"]'), e.textContent]));
       assert.deepEqual(entries.slice(0, 3).map((e) => [e[0], e[1]]), [['/apfelkiste/sicherheit/', true], ['/zeitwerk/sicherheit/', true], ['/sternwarte/changelog/', false]]);
       assert.match(entries[0][2], /Apfelkiste.*2 dringend/);
-      assert.equal(await page.getAttribute('.chk .allf', 'href'), '/sicherheit/');
-      assert.equal(await page.getAttribute('.chk .allf', 'aria-label'), 'Alle Befunde');
+      assert.equal(await page.textContent('.lib .homeRow[href="/sicherheit/"]'), 'Sicherheit');
       assert.equal(await page.textContent('.chk .when'), '1 Prüfung gescheitert');
       const ok = securityOf({ Apfelkiste: checked() }, { letzte: ago(0) });
       mock.state.security = ok;
@@ -192,36 +194,36 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
 
     for (const width of [390, 1080, 1440]) {
       test(`many urgent entries and lists that come later never make the head grow, ${width} px`, async () => {
-        const t = await openPage({ security: securityOf({}) }, '/', { width });
+        const t = await openPage({ security: securityOf({}) }, ROWS, { width });
         const { page, mock } = t;
-        const head = async () => Math.round((await page.locator('.top').boundingBox()).height);
+        const head = async () => Math.round((await page.locator('.waitline').boundingBox()).height);
         const height = await head();
         const names = sampleProjects().map((p) => p.ordner);
         mock.state.security = securityOf(Object.fromEntries(names.map((n) => [n, checked([finding('dringend', 'foto-kit')])])));
         mock.state.open = Object.fromEntries(sampleProjects().map((p) => [decodeURIComponent(p.pfad), { kanal: 'nightly', zeilen: 1 }]));
         await refresh(page);
-        await page.waitForSelector('.wait .more');
-        await page.waitForFunction(() => document.querySelectorAll('.wait .todos a.urgent').length === 7);
+        await page.waitForSelector('.waitline .more');
+        await page.waitForFunction(() => document.querySelectorAll('.waitline .pop .tw[data-st="dringend"]').length === 7);
         assert.equal(await head(), height);
-        await page.click('.wait .more');
-        assert.equal(await page.locator('.pop a.urgent').count(), 7);
-        assert.equal(await page.locator('.pop a').count(), await page.locator('.wait .todos a').count());
+        await page.click('.waitline .more');
+        assert.equal(await page.locator('.pop .tw[data-st="dringend"]').count(), 7);
+        assert.equal(await page.locator('.pop a').count(), 7 + 7 + 2);
         await inspect(page, 'urgent ' + width);
         await finish(t);
       });
     }
 
     test('„Jetzt prüfen“: it runs, nothing jumps, the result comes by itself', async () => {
-      const t = await openPage({ security: urgentSecurity() }, '/');
+      const t = await openPage({ security: urgentSecurity() }, ROWS);
       const { page, mock, v } = t;
-      const calm = await boxes(page, '.top .chk, .top .now, .top .when, .tiles .tile, .tiles .zl');
+      const calm = await boxes(page, '.waitline, .waitline .now, .tiles .tile, .tiles .zl');
       await page.click('.chk .now');
       await page.waitForSelector('.chk .when.going');
       assert.deepEqual(mock.state.posts.map((p) => p.origin), [mock.address]);
       assert.equal(await page.getAttribute('.chk .now', 'aria-busy'), 'true');
       assert.equal(await page.textContent('.chk .when'), 'Prüfung läuft');
-      assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Jetzt prüfen');
-      assert.deepEqual(await boxes(page, '.top .chk, .top .now, .top .when, .tiles .tile, .tiles .zl'), calm);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.act), 'check');
+      assert.deepEqual(await boxes(page, '.waitline, .waitline .now, .tiles .tile, .tiles .zl'), calm);
       // a second press does not start a second check
       await page.click('.chk .now', { force: true });
       assert.equal(mock.state.posts.length, 1);
@@ -237,13 +239,13 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
 
     test('a check that cannot start says so in its own notice, to be copied', async () => {
-      const t = await openPage({ security: urgentSecurity(), checkStatus: 503 }, '/', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
+      const t = await openPage({ security: urgentSecurity(), checkStatus: 503 }, ROWS, { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
       const { page, mock } = t;
-      const calm = await boxes(page, '.top, .tiles .tile');
+      const calm = await boxes(page, '.lib, .stage, .waitline, .tiles .tile');
       await page.click('.chk .now');
       await page.waitForSelector('.notice');
       assert.match(await page.textContent('.notice .head'), /nicht gestartet.*Prüfdienst ist nicht erreichbar.*503/);
-      assert.deepEqual(await boxes(page, '.top, .tiles .tile'), calm);
+      assert.deepEqual(await boxes(page, '.lib, .stage, .waitline, .tiles .tile'), calm);
       await inspect(page, 'check notice');
       await page.click('.notice .swap');
       await page.waitForSelector('.notice .swap.done');
@@ -265,7 +267,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
 
     for (const [name, secFail] of [['an error', 500], ['no JSON', 'text'], ['no answer', 'hang']]) {
       test(`security ${name}: the rest of the page works as before`, async () => {
-        const t = await openPage({ secFail }, '/');
+        const t = await openPage({ secFail }, ROWS);
         const { page, mock } = t;
         assert.equal(await page.locator('.tiles .tile').count(), 7);
         assert.equal(await page.locator('.tiles [data-row="changelog"]').count(), 7);
@@ -310,14 +312,14 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const t = await openPage({ security: urgentSecurity() }, '/apfelkiste/sicherheit/', { width: 1920 });
       const { page } = t;
       assert.equal(await page.title(), 'Sicherheit · Apfelkiste · Projuvo');
-      assert.equal(await page.getAttribute('.top .whose', 'href'), '/apfelkiste/');
+      assert.equal(await page.getAttribute('.stage .title a', 'href'), '/apfelkiste/');
       assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js']);
       // updates follow as a compact list
       assert.deepEqual(await page.locator('.uplist h3').allTextContents(), ['React', 'Tailwind CSS', 'TypeScript', 'Vite']);
       assert.equal(await page.textContent('.ups h2'), '4 Updates');
       assert.equal(await page.locator('.uplist .ver').first().textContent(), '2.4.13.0.0');
       assert.ok((await page.locator('.cards').boundingBox()).y < (await page.locator('.ups').boundingBox()).y);
-      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['2dringend', '1Lücke', '1Support endet', '4Updates', '0beim Hersteller']);
+      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['8alle', '2dringend', '1Lücke', '1Support endet', '4Updates', '0beim Hersteller']);
       assert.match(await page.textContent('.counts .seen'), /64 Pakete, 2 Images angesehen/);
       assert.match(await page.textContent('.gaps'), /Nicht geprüft werden konnte:.*Indirekt benutzte \.NET-Pakete/);
       const card = (name) => page.locator('.card', { has: page.locator('h2', { hasText: name }) });
@@ -469,7 +471,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.equal(await page.locator('.hints li').count(), 2);
       await up('Identity').locator('summary').click();
       await inspect(page, 'dev and hints');
-      await v.go('/');
+      await v.go(ROWS);
       await ready(page);
       assert.doesNotMatch(await page.textContent('body'), /Lücken in Images/);
       await v.go('/sicherheit/');
@@ -494,7 +496,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     };
 
     test('keys in the code: a card per file, what to do, the value never shown, and the tile counts the same', async () => {
-      const t = await openPage({ security: withKeys() }, '/');
+      const t = await openPage({ security: withKeys() }, ROWS);
       const { page } = t;
       const tile = (await rows(page)).Apfelkiste;
       assert.deepEqual(tile.words, ['2 dringend', '2 Lücken', '1 Update']);
@@ -502,7 +504,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
 
       await t.v.go('/apfelkiste/sicherheit/');
       await ready(page);
-      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['2dringend', '2Lücken', '1Update', '0beim Hersteller']);
+      assert.deepEqual(await page.$$eval('.counts .fld', (els) => els.map((e) => e.textContent)), ['5alle', '2dringend', '2Lücken', '1Update', '0beim Hersteller']);
       // keys come first within their group
       assert.deepEqual(await page.locator('.cards h2').allTextContents(), ['server/src/einstellungen.js', 'foto-kit', 'tools/altes-skript.ps1', 'zip-lesen']);
       assert.equal(await page.locator('.cards .card').count(), 4);
@@ -547,7 +549,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         // an older result knows none of this
         'Bergblick-Verwaltungsportal': checked(),
       });
-      const t = await openPage({ security }, '/');
+      const t = await openPage({ security }, ROWS);
       const { page } = t;
       const tiles = await rows(page);
       assert.deepEqual(tiles.Apfelkiste.words, ['1 dringend']);
@@ -609,7 +611,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         'Müller': checked([], { lizenzen: licences([], 'nichts', 0) }),
         Nordlicht: checked([], { lizenzen: licences([], 'teils', 1) }),
       });
-      const t = await openPage({ security }, '/');
+      const t = await openPage({ security }, ROWS);
       const { page } = t;
       assert.doesNotMatch(await page.textContent('.tiles'), /Lizenz/);
       assert.deepEqual((await rows(page)).Sternwarte.words, ['Alles gut, nichts gefunden']);
@@ -701,7 +703,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const { page } = t;
       const clean = async (label) => {
         await page.evaluate(() => { for (const d of document.querySelectorAll('details')) d.open = true; });
-        assert.equal(await page.locator('main img, main script, main b b, header img').count(), 0, label);
+        assert.equal(await page.locator('main img, main script, main b b').count(), 0, label);
         const hrefs = await page.$$eval('a[href]', (els) => els.map((e) => e.getAttribute('href')));
         assert.deepEqual(hrefs.filter((h) => !/^(\/(?!\/)|https:\/\/example\.org\/)/.test(h)), [], label);
         assert.doesNotMatch(await page.title(), /broken/, label);
@@ -731,7 +733,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const { page } = t;
         assert.equal(await page.locator('.card').count() + await page.locator('.up').count(), 150);
         assert.equal(await page.locator('.up').count(), 37);
-        assert.ok((await page.locator('.ups').boundingBox()).height < 37 * (width > 1000 ? 45 : 130), 'the updates stay compact');
+        assert.ok((await page.locator('.ups').boundingBox()).height < 37 * (width > 1000 ? 92 : 145), 'the updates stay compact: two lines each ');
         const card = page.locator('.card', { has: page.locator('h2', { hasText: 'sehr-viel' }) });
         const before = (await card.boundingBox()).height;
         assert.equal(await card.locator('.reps summary').textContent(), '39 weitere Meldungen');
@@ -754,7 +756,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       const t = await openPage({ security: urgentSecurity() }, '/sicherheit/', { width: 1920 });
       const { page } = t;
       assert.equal(await page.title(), 'Sicherheit aller Projekte · Projuvo');
-      assert.equal(await page.locator('.chk .allf').count(), 0);
+      assert.equal(await page.getAttribute('.lib .homeRow[href="/sicherheit/"]', 'aria-current'), 'page');
       const first = page.locator('.xr').first();
       assert.equal(await first.locator('h2').textContent(), 'foto-kit');
       assert.equal(await first.locator('.xh p').textContent(), 'Dringend in 2 Projekten');
@@ -863,8 +865,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       // everything by urgency, the updates at the end
       assert.deepEqual((await row.locator('.tlist .tx .nam').allTextContents()).slice(0, 5), ['farb-helfer', 'foto-kit', 'zip-lesen', 'Node.js', 'React']);
       assert.deepEqual((await row.locator('.tlist .is').allTextContents()).slice(0, 5), ['dringend', 'dringend', 'Lücke', 'Support endet', 'Update']);
-      // it is the first of the four tiles
-      assert.equal(await page.locator('.quad > *').first().getAttribute('data-k'), 'sicherheit');
+      // it stands on top of the side column
+      assert.equal(await page.locator('.sideCol > *').first().getAttribute('data-k'), 'sicherheit');
       await row.locator('a.go').click();
       await ready(page);
       assert.equal(new URL(page.url()).pathname, '/apfelkiste/sicherheit/');
@@ -1028,7 +1030,7 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
     }
 
     test('neither the overview nor the page across all projects offers the buttons', async () => {
-      const t = await openAt({ security: urgentSecurity() }, '/');
+      const t = await openAt({ security: urgentSecurity() }, ROWS);
       assert.equal(await t.page.locator('.copyrow, [data-act^="copy-"]').count(), 0);
       await t.v.go('/sicherheit/');
       await ready(t.page);
@@ -1109,7 +1111,8 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
       };
       const t = await openAt({ security: copySample() }, '/apfelkiste/', { init });
       const { page } = t;
-      const calm = await boxes(page, '.top, .quad > .area, .copyrow .btn');
+      await page.locator('.area-sicherheit .copy-updates').scrollIntoViewIfNeeded();
+      const calm = await boxes(page, '.stage, .game .area, .copyrow .btn');
       await page.click('.area-sicherheit .copy-updates');
       await page.waitForSelector('.notice pre');
       assert.match(await page.textContent('.notice .head'), /^Die Updates ließen sich nicht kopieren\./);
@@ -1117,7 +1120,7 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
       assert.equal(await page.evaluate(() => String(getSelection()).trim()), UPDATES.trim());
       assert.equal(await page.locator('.notice .swap').count(), 1);
       assert.equal(await page.locator('.copy-updates.done').count(), 0);
-      assert.deepEqual(await boxes(page, '.top, .quad > .area, .copyrow .btn'), calm);
+      assert.deepEqual(await boxes(page, '.stage, .game .area, .copyrow .btn'), calm);
       await inspect(page, 'copy failed');
       await page.click('.notice [data-act="dismiss"]');
       await page.waitForSelector('.notice', { state: 'detached' });
@@ -1182,10 +1185,10 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
     }
 
     test('overview: the filter „Mit Lücken“ and the sorting go by what can be closed', async () => {
-      const t = await openAt(waiting(), '/?zeige=luecken');
+      const t = await openAt(waiting(), '/?ansicht=zeilen&zeige=luecken');
       const names = () => t.page.locator('.tiles .tile .nm').allTextContents();
       assert.deepEqual(await names(), ['Apfelkiste']);
-      await t.v.go('/?sortiert=sicherheit');
+      await t.v.go('/?ansicht=zeilen&sortiert=sicherheit');
       await ready(t.page);
       assert.equal((await names())[0], 'Apfelkiste');
       await finish(t);
@@ -1202,7 +1205,7 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
       assert.deepEqual((await box.locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()), ['0 dringend', '1 Lücke', '1 Update', '2 beim Hersteller']);
       await inspect(t.page, 'tile with vendor');
       // the same tile keeps its size when only the waiting ones are left
-      const frame = () => boxes(t.page, '.quad > .area, .quad .thead, .quad .tnum');
+      const frame = () => boxes(t.page, '.game .area, .game .thead, .game .tnum');
       const calm = await frame();
       const next = waiting();
       next.projekte.Apfelkiste = next.projekte.Sternwarte;
@@ -1249,9 +1252,9 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
     test('urgent without a repair is never hidden: on top, in the head, with a way out that is only proposed', async () => {
       const security = securityOf({ Apfelkiste: checked([finding('luecke', 'zip-lesen'), stuck('alt-paket'),
         finding('dringend', 'foto-kit', { ziel: null, meldungen: [report({ ausgenutzt: true, stufe: 'kritisch', behoben: null })] })]) });
-      const t = await openAt(security, '/');
+      const t = await openAt(security, ROWS);
       const { page, v } = t;
-      assert.match(await page.locator('.top').textContent(), /dringend/);
+      assert.match(await page.locator('.waitline').textContent(), /dringend/);
       await v.go('/apfelkiste/');
       await ready(page);
       assert.deepEqual(await page.locator('.area-sicherheit .tlist .nam').allTextContents(), ['foto-kit', 'zip-lesen', 'alt-paket']);
@@ -1291,7 +1294,7 @@ function registerVendor({ describe, test, assert, open, startMock, ready, refres
         await shot(page, 'job-' + width);
         // a link to one that is folded away opens it
         const id = await job.locator('.card').nth(2).getAttribute('id');
-        await v.go('/');
+        await v.go(ROWS);
         await v.go('/apfelkiste/sicherheit/#' + encodeURIComponent(id));
         await page.waitForSelector('.job .card.aimed');
         assert.equal(await page.evaluate(() => document.activeElement.id), id);

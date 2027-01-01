@@ -269,17 +269,7 @@ window.ProjektSicherheit = function (H) {
     const has = !!(e && e.geprueft);
     const found = !!e && (total(e.z) > 0 || e.funde.length > 0 || e.secrets.files.length > 0 || e.z.hersteller > 0);
     const toDo = found && (total(e.z) > 0 || e.funde.some((f) => !f.waits) || e.secrets.files.length > 0);
-    // a project without packages and images still counts if a key was found in its code
-    const fine = !!e && (e.stand === 'ok' || e.stand === 'nichts');
-    let kind;
-    if (e && e.stand === 'nichts' && !found) kind = 'none';
-    else if (S.data.pruefer === 'weg') kind = 'gone';
-    else if (!e || e.stand === 'nie' || (fine && !e.geprueft)) kind = 'never';
-    else if (!fine) kind = 'failed';
-    else if (e.alt) kind = 'old';
-    else if (toDo) kind = 'found';
-    else if (found) kind = S.fail ? 'unread' : 'wait';
-    else kind = S.fail ? 'unread' : e.gaps.length ? 'part' : 'good';
+    const kind = H.verdict(e, { found, toDo, gone: S.data.pruefer === 'weg', unread: !!S.fail });
     return { kind, e, z: has ? e.z : NO_NUMBERS };
   }
   const isStale = (kind) => kind === 'failed' || kind === 'old' || kind === 'gone' || kind === 'unread';
@@ -313,12 +303,12 @@ window.ProjektSicherheit = function (H) {
   const fielded = (s) => s.kind === 'found' || s.kind === 'wait' || (['gone', 'unread', 'old'].includes(s.kind) && total(s.z) > 0);
   const KINDS_SHOWN = (z) => [...GROUPS.filter((g) => g !== 'ende' || z.ende), 'hersteller'];
   /** The numbers of one project as fields: tile and page. "Support endet" has one only if there is such a finding. */
-  function fieldsOf(s, filter, cls) {
+  function fieldsOf(s, filter, cls, lead) {
     const has = s.e ? !!s.e.geprueft : !!s.has;
-    return H.fields(KINDS_SHOWN(s.z).map((g) => {
+    return H.fields([lead || null, ...KINDS_SHOWN(s.z).map((g) => {
       const vendor = g === 'hersteller', n = s.z[g];
-      return H.field(filter, g, vendor ? 'k-wait' : 'k-' + g, has ? n : '–', [el('span', { t: vendor ? AT_VENDOR : many[g](n) })], icon(vendor ? 'old' : g));
-    }), cls);
+      return H.field(filter, g, vendor ? 'k-wait' : 'k-' + g, has ? n : '–', [el('span', { t: vendor ? AT_VENDOR : many[g](n) })], H.stateSign(g));
+    })].filter(Boolean), cls);
   }
   /** What a filter of this project may name, with how many it finds. */
   const countsOf = (name) => {
@@ -436,7 +426,7 @@ window.ProjektSicherheit = function (H) {
     if (s.kind === 'found') line = isPartial(s) ? SAYS.part : open.length && open.every((x) => x.group === 'update') ? 'Nichts Dringendes, nur Updates.' : '';
     if (s.kind === 'wait') line = NOTHING_TO_DO + '.' + (isPartial(s) ? ' ' + SAYS.part : '');
     // without fields the head of the tile says how many wait; with them the field does
-    return { kind: s.kind, note: noteOf(s), vendor: n && !fielded(s) ? n + ' ' + AT_VENDOR : '', spoken: spoken(s), urgent: s.z.dringend, items, waits: [WAITS, WAITS_HERE], line, doubt: isStale(s.kind) };
+    return { kind: s.kind, total: total(s.z) + n, note: noteOf(s), vendor: n && !fielded(s) ? n + ' ' + AT_VENDOR : '', spoken: spoken(s), urgent: s.z.dringend, items, waits: [WAITS, WAITS_HERE], line, doubt: isStale(s.kind) };
   }
 
   // ---------- head ----------
@@ -463,21 +453,20 @@ window.ProjektSicherheit = function (H) {
   function checkButton(cls, key) {
     const busyNow = running();
     return el('button', { c: 'btn swap ' + cls + (busyNow ? ' busy' : ''), k: key, a: { type: 'button', 'data-act': 'check', 'aria-label': 'Jetzt prüfen', 'aria-busy': busyNow ? 'true' : null, 'aria-disabled': busyNow ? 'true' : null } },
-      [el('span', { c: 'l1', t: 'Jetzt prüfen' }), el('span', { c: 'l2', a: { 'aria-hidden': 'true' } }, [spinner()])]);
+      [el('span', { c: 'l1' }, [icon('shield'), el('span', { t: 'Jetzt prüfen' })]), el('span', { c: 'l2', a: { 'aria-hidden': 'true' } }, [spinner()])]);
   }
 
-  function head(withAll) {
+  /** When the last check was and the button for a new one: the same pair wherever it is offered. */
+  function head() {
     const st = headState();
     // the two longest texts keep the width, as generated content so that they are no text of the page
     const text = el('span', { c: 'wt', a: { 'data-a': 'Prüfer nicht erreichbar', 'data-b': '100 Prüfungen gescheitert' } }, [el('span', { t: st.text })]);
     return el('div', { c: 'chk', k: 'chk' }, [
-      withAll ? el('a', { c: 'allf', k: 'allf', a: { href: '/sicherheit/', 'aria-label': 'Alle Befunde' } }, [icon('shield'), el('span', { c: 'al' }, [el('span', { c: 'allw', t: 'Alle ' }), 'Befunde'])]) : null,
-      el('div', { c: 'run', k: 'run' }, [
-        el('p', { c: 'when ' + st.cls, k: 'when', a: { role: 'status' } }, [el('span', { c: 'wi', k: 'wi-' + st.ic }, [icon(st.ic, st.ic === 'spin' ? 'spin' : '')]), text]),
-        checkButton('now', 'now')])]);
+      el('p', { c: 'when ' + st.cls, k: 'when', a: { role: 'status' } }, [el('span', { c: 'wi', k: 'wi-' + st.ic }, [icon(st.ic, st.ic === 'spin' ? 'spin' : '')]), text]),
+      checkButton('now', 'now')]);
   }
 
-  /** Urgent findings for the head of the overview. */
+  /** Urgent findings for the line of what waits. */
   function urgent(projects) {
     if (!S.data) return [];
     const out = [];
@@ -486,10 +475,13 @@ window.ProjektSicherheit = function (H) {
       if (s.kind === 'none' || !s.z.dringend) continue;
       const d = s.e.geprueft;
       const old = s.kind === 'old' ? ', vor ' + age(d) + ' Tagen' : s.kind === 'failed' || s.kind === 'gone' ? ', Stand ' + dayMonth(d) : '';
-      out.push({ p, kind: 'sicherheit', urgent: true, what: s.z.dringend + ' dringend' + old, label: s.z.dringend + ' dringend bei ' + p.ordner + old + ', Befunde ansehen' });
+      out.push({ p, kind: 'sicherheit', s: 'dringend', urgent: true, what: s.z.dringend + ' dringend' + old, label: s.z.dringend + ' dringend bei ' + p.ordner + old + ', Befunde ansehen' });
     }
     return out;
   }
+  /** Projects with holes that can be closed and nothing urgent; those with something urgent are named already. */
+  const holes = (projects) => projects.map((p) => [p, figures(p.ordner)]).filter(([, z]) => z && z.luecke && !z.dringend)
+    .map(([p, z]) => ({ p, kind: 'sicherheit', s: 'luecke', what: count(z.luecke, 'Lücke', 'Lücken'), label: count(z.luecke, 'Lücke', 'Lücken') + ' bei ' + p.ordner + ' schließen' }));
 
   // ---------- pieces of the security pages ----------
   const tag = (g) => el('span', { c: 'gtag t-' + g }, [icon(g), el('span', { t: TITLE[g] })]);
@@ -633,14 +625,14 @@ window.ProjektSicherheit = function (H) {
     const rest = reports.slice(1), image = main.art === 'image';
     return el('li', { c: 'card t-' + top + aimedAt(key), k: key, a: target(key) }, [
       el('div', { c: 'ch' }, [tag(top), el('small', { t: KIND[main.art] || main.art })]),
-      el('h2', {}, breakable(main.programm)),
-      el('div', { c: 'vers' }, [...lines.values()].map((line) => version(...line))),
-      el('p', { c: 'pl', t: sentence(own, top, reports, finds.filter((f) => f.gruppe === 'ende')) }),
-      el('p', { c: 'do', t: action(own, top) }),
-      usedIn(unique(finds.flatMap((f) => f.wo)), id, devNote(finds)),
-      el('div', { c: 'reps' }, reports.length ? [report(reports[0], image),
-        rest.length ? details(id + ' rep', count(rest.length, 'weitere Meldung', 'weitere Meldungen'),
-          el('div', { c: 'scroll' }, [el('ul', {}, rest.map((m) => el('li', {}, [report(m, image)])))])) : null] : [])]);
+      el('div', { c: 'cl' }, [el('h2', {}, breakable(main.programm)),
+        el('div', { c: 'vers' }, [...lines.values()].map((line) => version(...line))),
+        usedIn(unique(finds.flatMap((f) => f.wo)), id, devNote(finds))]),
+      el('div', { c: 'cr' }, [el('p', { c: 'do', t: action(own, top) }),
+        el('p', { c: 'pl', t: sentence(own, top, reports, finds.filter((f) => f.gruppe === 'ende')) }),
+        reports.length ? el('div', { c: 'reps' }, [report(reports[0], image),
+          rest.length ? details(id + ' rep', count(rest.length, 'weitere Meldung', 'weitere Meldungen'),
+            el('div', { c: 'scroll' }, [el('ul', {}, rest.map((m) => el('li', {}, [report(m, image)])))])) : null]) : null])]);
   }
 
   // ---------- keys in the code: the value itself is never part of the data ----------
@@ -662,12 +654,9 @@ window.ProjektSicherheit = function (H) {
     const kinds = kindsOf(file.hits).map(([art, hits]) => el('p', { c: 'sk' }, [el('b', { t: art }), ' ', el('span', { t: lineText(hits) })]));
     return el('li', { c: 'card secret t-' + file.gruppe + aimedAt('key|' + file.datei), k: secretKey(name, file), a: target('key|' + file.datei) }, [
       el('div', { c: 'ch' }, [tag(file.gruppe), el('small', { t: SECRET })]),
-      el('h2', {}, breakable(file.datei)),
-      el('div', { c: 'vers' }, kinds.length > 4 ? [...kinds.slice(0, 3), details(name + ' ' + file.datei + ' arten', (kinds.length - 3) + ' weitere Arten', el('div', {}, kinds.slice(3)))] : kinds),
-      el('p', { c: 'pl', t: words.what }),
-      el('p', { c: 'do', t: words.todo }),
-      el('div', { c: 'used' }, [el('p', { t: HIDDEN })]),
-      el('div', { c: 'reps' })]);
+      el('div', { c: 'cl' }, [el('h2', {}, breakable(file.datei)),
+        el('div', { c: 'vers' }, kinds.length > 4 ? [...kinds.slice(0, 3), details(name + ' ' + file.datei + ' arten', (kinds.length - 3) + ' weitere Arten', el('div', {}, kinds.slice(3)))] : kinds)]),
+      el('div', { c: 'cr' }, [el('p', { c: 'do', t: words.todo }), el('p', { c: 'pl', t: words.what }), el('div', { c: 'used' }, [el('p', { t: HIDDEN })])])]);
   }
 
   /** The same finding on the page across all projects, with its project. */
@@ -770,9 +759,8 @@ window.ProjektSicherheit = function (H) {
   }
   const jobCard = (slug, x) => el('li', { c: 'card job t-luecke' + aimedAt(x.key), k: x.key, a: target(x.key) }, [
     el('div', { c: 'ch' }, [tag('luecke'), el('small', { t: JOB_KIND[x.art] })]),
-    el('h2', {}, breakable(x.name)),
-    el('p', { c: 'pl', t: jobText(x) }),
-    el('p', { c: 'do', t: JOB_TODO }),
+    el('div', { c: 'cl' }, [el('h2', {}, breakable(x.name))]),
+    el('div', { c: 'cr' }, [el('p', { c: 'do', t: JOB_TODO }), el('p', { c: 'pl', t: jobText(x) })]),
     details(slug + ' ' + x.key, count(x.programs.length, 'Paket', 'Pakete') + ' einzeln ansehen',
       el('ul', { c: 'cards' }, x.programs.map((own) => programCard(slug, own.key, own.finds))))]);
 
@@ -834,7 +822,7 @@ window.ProjektSicherheit = function (H) {
     const scope = [e.pakete || !e.images ? count(e.pakete, 'Paket', 'Pakete') : '', e.images ? count(e.images, 'Image', 'Images') : ''].filter(Boolean).join(', ') + ' angesehen';
     return el('section', { c: 'sum report' + (isStale(s.kind) || S.fail ? ' warnframe' : ''), k: 'sum', a: { 'aria-label': 'Stand der Prüfung' } }, [
       el('div', { c: 'counts', k: 'counts' }, [
-        el('div', { c: 'pfields', k: 'fields', a: { role: 'group', 'aria-label': 'Liste filtern' } }, [fieldsOf(s, fielded(s) ? { name: 'zeige', chosen } : null)]),
+        el('div', { c: 'pfields', k: 'fields', a: { role: 'group', 'aria-label': 'Liste filtern' } }, [fieldsOf(s, fielded(s) ? { name: 'zeige', chosen } : null, '', fielded(s) ? H.field({ name: 'zeige', chosen }, '', 'all', KINDS_SHOWN(s.z).reduce((sum, g) => sum + s.z[g], 0), ['alle']) : null)]),
         el('span', { c: 'seen', k: 'seen' }, [el('span', { t: has ? scope : 'noch nichts angesehen' })]),
         copyRow(p)]),
       stateLine(p.ordner, s),
@@ -1271,5 +1259,5 @@ window.ProjektSicherheit = function (H) {
   /** Changes whenever something security shows would change, also by the passing of time. */
   const signature = () => [S.text, S.fail && S.fail.kind + S.fail.status, running(), settled(), headState().text, new Date().toDateString()].join('\u0001');
 
-  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, fielded, fields: fieldsOf, counts: countsOf, word: shortWord, icon, row, tile, copyRow, copy, page, all, head, urgent, fit, skeleton, actionNotice, loadNotice, dismiss };
+  return { start, refresh, schedule, check, settled, signature, names, figures, known, look, hasEnde, fielded, fields: fieldsOf, counts: countsOf, word: shortWord, icon, row, tile, copyRow, copy, page, all, head, urgent, holes, fit, skeleton, actionNotice, loadNotice, dismiss };
 };

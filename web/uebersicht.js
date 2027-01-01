@@ -1,12 +1,15 @@
-// The overview: all projects as rows, as tiles or with what matters first, and the one line above them that chooses
-// the view, the display of the numbers, the filter and the sorting. The choice is part of the address and is remembered in the browser. The order on
-// screen changes only when the user asks for it or loads the page again, never through a refresh in the background.
+// The overview: a stage for the project worked on most, the line of what waits, and below it all projects as shelves of
+// covers, as rows, as tiles or with what matters first. One line above them chooses the view and, where the view has
+// them, the display of the numbers, the filter and the sorting. The choice is part of the address and is remembered in
+// the browser. The order on screen changes only when the user asks for it or loads the page again, never through a
+// refresh in the background.
 window.ProjektUebersicht = function (H) {
   'use strict';
   const { el, icon, str, sec, num, byName } = H;
+  const { work, touched, localDay, dayWords, WINDOW } = window.projuvoArbeit;
   const doc = document;
   // value, words, short words on a phone (views: icon)
-  const VIEWS = [['zeilen', 'Zeilen', 'rows'], ['kacheln', 'Kacheln', 'tiles'], ['wichtig', 'Wichtiges zuerst', 'first']];
+  const VIEWS = [['regal', 'Regal', 'shelf'], ['zeilen', 'Zeilen', 'rows'], ['kacheln', 'Kacheln', 'tiles'], ['wichtig', 'Wichtiges zuerst', 'first']];
   const DISPLAYS = [['balken', 'Balken', 'bars'], ['ziffern', 'Ziffern', 'digits'], ['ring', 'Ring', 'ring']];
   const SORTS = [['name', 'Name', 'Name'], ['zuletzt', 'Zuletzt bearbeitet', 'Zuletzt'], ['arbeit', 'Oft bearbeitet', 'Oft'], ['mockups', 'Offene Mockups', 'Mockups'], ['roadmap', 'Offene Roadmap', 'Roadmap'], ['sicherheit', 'Sicherheitslücken', 'Lücken'], ['updates', 'Updates', 'Updates']];
   const FILTERS = [['alle', 'Alle', 'Alle'], ['wartet', 'Wartet auf dich', 'Wartet'], ['luecken', 'Mit Lücken', 'Lücken'], ['offen', 'Offenes', 'Offen']];
@@ -14,9 +17,10 @@ window.ProjektUebersicht = function (H) {
   const AREAS = ['mockups', 'changelog', 'roadmap', 'sicherheit'];
   const LABELS = { mockups: 'Mockups', changelog: 'Changelog', roadmap: 'Roadmap', sicherheit: 'Sicherheit' };
   const STORE = 'projektseite-uebersicht';
-  const DAY_MS = 86400000;
-  // "work" counts the days with work in the last WINDOW days; so many projects stand large at most
-  const WINDOW = 14, TOP = 4;
+  // so many projects stand large at most in "Wichtiges zuerst"
+  const TOP = 4;
+  // a view remembered before there were shelves is not taken over: everybody sees them once
+  const SINCE = 2;
   const NOTHING = { wartet: 'Gerade wartet nichts auf dich.', luecken: 'Gerade gibt es keine Lücke, die du schließen kannst.', offen: 'Gerade ist nirgends etwas offen.' };
 
   // ---------- the choice: address first, then this history entry, then what the browser remembers ----------
@@ -29,15 +33,19 @@ window.ProjektUebersicht = function (H) {
     try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; }
   }
   /** The store keeps the chosen sorting as "wahl". Before it was "sortiert", where "name" stood also when nobody chose it. */
-  const pack = (c) => ({ ansicht: c.ansicht, anzeige: c.anzeige, zeige: c.zeige, wahl: c.sortiert });
+  const pack = (c) => ({ stand: SINCE, ansicht: c.ansicht, anzeige: c.anzeige, zeige: c.zeige, wahl: c.sortiert });
   const keptSort = (kept) => ('wahl' in kept ? kept.wahl : kept.sortiert === 'name' ? null : kept.sortiert);
   function read() {
     const query = new URLSearchParams(location.search), kept = (history.state && history.state.ov) || stored();
     const out = {};
+    // an address that filters, sorts or draws without naming a view means one that can
+    const only = !query.has('ansicht') && ['anzeige', 'sortiert', 'zeige'].some((key) => query.has(key));
     // "ansicht" comes first: the default of the sorting depends on it
     for (const [key, options] of Object.entries(PARTS)) {
       const asked = query.has(key);
-      const value = asked ? query.get(key) : key === 'sortiert' ? keptSort(kept) : kept[key];
+      let value = asked ? query.get(key) : key === 'sortiert' ? keptSort(kept) : kept[key];
+      if (key === 'ansicht' && !asked) value = kept.stand !== SINCE ? '' : value;
+      if (key === 'ansicht' && only && (!value || value === 'regal')) value = 'zeilen';
       const known = options.some((o) => o[0] === value);
       if (key === 'sortiert') out[key] = known && !(asked && value === fallback(key, out.ansicht)) ? value : null;
       else out[key] = known ? value : options[0][0];
@@ -47,7 +55,8 @@ window.ProjektUebersicht = function (H) {
   /** The address of a choice; defaults are left out, except the one a link is there to set. */
   function address(c, always) {
     const query = new URLSearchParams();
-    for (const key of Object.keys(PARTS)) {
+    // the shelves always show all projects in the order of the work: nothing else counts there
+    for (const key of c.ansicht === 'regal' ? ['ansicht'] : Object.keys(PARTS)) {
       const base = fallback(key, c.ansicht), value = c[key] || base;
       if (value !== base || key === always) query.set(key, value);
     }
@@ -84,27 +93,10 @@ window.ProjektUebersicht = function (H) {
   const openSteps = (p) => Number(p.roadmap && p.roadmap.zahlen && p.roadmap.zahlen.offen) || 0;
   const MATCH = {
     alle: () => true,
-    wartet: (p) => !!p.liste || openMockups(p) > 0 || (figures(p) || {}).dringend > 0,
+    wartet: (p) => !!p.liste || openMockups(p) > 0 || MATCH.luecken(p),
     luecken: (p) => { const z = figures(p); return !!z && z.dringend + z.luecke > 0; },
     offen: (p) => openSteps(p) > 0 || openMockups(p) > 0,
   };
-  const touched = (p) => { const t = typeof p.zuletzt === 'string' ? Date.parse(p.zuletzt) : NaN; return Number.isNaN(t) ? null : t; };
-  /** Number of a calendar day of this browser. */
-  const localDay = (ms) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY_MS; };
-  /**
-   * The work of the last 14 days: { known, ages, score }. "ages" are the days with work as days before today, the youngest
-   * first. Every day counts, a newer one more: 14 for today, 1 for the oldest. Where the source does not tell the days
-   * (known false), the day of "zuletzt" stands for them.
-   */
-  function work(p) {
-    const today = localDay(Date.now()), known = Array.isArray(p.arbeitstage);
-    let ages;
-    if (known) ages = p.arbeitstage.map((t) => (/^\d{4}-\d\d-\d\d$/.test(t) ? today - Date.parse(t) / DAY_MS : NaN));
-    else { const t = touched(p); ages = t === null ? [] : [today - localDay(t)]; }
-    // a day ahead of the clock or time zone of this browser is today
-    ages = [...new Set(ages.filter((a) => a < WINDOW).map((a) => Math.max(0, a)))].sort((a, b) => a - b);
-    return { known, ages, score: ages.reduce((sum, a) => sum + WINDOW - a, 0) };
-  }
   // what a sorting compares, the larger first; null where a project has nothing to say and goes to the end
   const VALUE = {
     name: () => [],
@@ -148,7 +140,6 @@ window.ProjektUebersicht = function (H) {
   }
 
   // ---------- shared pieces ----------
-  const dayWords = (n) => (n <= 0 ? 'heute' : n === 1 ? 'gestern' : 'vor ' + n + ' Tagen');
   function ago(p) {
     const t = touched(p);
     return t === null ? '' : dayWords(localDay(Date.now()) - localDay(t));
@@ -168,12 +159,12 @@ window.ProjektUebersicht = function (H) {
     return el('small', { c: 'ago', k: 'ago', t: text });
   }
   const rowsOf = (p) => AREAS.map((kind) => num.dress(kind === 'sicherheit' ? sec.row(p) : H.row(kind, p), kind, p, state().anzeige));
-  const marks = (p, reason) => { const w = reason.get(p.pfad); return w ? (w.urgent ? ' urgent' : ' waits') : ''; };
+  const marks = (p, reason) => { const w = reason.get(p.pfad); return w ? (w.urgent ? ' urgent' : w.s === 'luecke' ? ' waits hole' : ' waits') : ''; };
   const item = (p, attrs, tile) => el('li', { c: H.enter(), k: str(p.pfad), a: attrs }, [tile]);
   function flag(w) {
     if (w && w.urgent) return el('span', { c: 'flag urgent', k: 'flag' }, [icon('urgent'), 'dringend']);
     // its room is kept, so that news never push the name
-    return el('span', { c: 'flag' + (w ? '' : ' unset'), k: 'flag', a: { 'aria-hidden': w ? null : 'true' }, t: 'wartet auf dich' });
+    return el('span', { c: 'flag' + (w ? (w.s === 'luecke' ? ' hole' : '') : ' unset'), k: 'flag', a: { 'aria-hidden': w ? null : 'true' }, t: 'wartet auf dich' });
   }
 
   // ---------- rows: one per project, the four areas in columns ----------
@@ -240,13 +231,14 @@ window.ProjektUebersicht = function (H) {
     if (!w) return 'Hier wartet gerade nichts.';
     if (w.kind === 'changelog') return w.atPc ? 'Eine Liste wartet darauf, dass du sie am PC bestätigst.' : 'Eine Liste wartet darauf, dass du sie prüfst.';
     if (w.kind === 'mockups') { const n = openMockups(p); return n === 1 ? 'Ein Mockup wartet auf deine Wahl.' : n + ' Mockups warten auf deine Wahl.'; }
-    const n = (figures(p) || {}).dringend;
+    const z = figures(p) || {}, n = z.dringend;
+    if (!w.urgent) return z.luecke === 1 ? 'Eine Lücke kannst du schließen.' : z.luecke + ' Lücken kannst du schließen.';
     return n === 1 ? 'Ein dringender Befund sollte behoben werden.' : n + ' dringende Befunde sollten behoben werden.';
   }
   function next(p) {
-    const step = p.naechstes && str(p.naechstes.titel) ? p.naechstes : null;
+    const step = H.nextStep(p);
     const z = p.roadmap && p.roadmap.zahlen;
-    const [label, text] = step ? [step.stand === 'arbeit' ? 'In Arbeit laut Roadmap' : 'Als Nächstes laut Roadmap', str(step.titel)]
+    const [label, text] = step ? [step.stand === 'arbeit' ? 'In Arbeit laut Roadmap' : 'Als Nächstes laut Roadmap', step.title]
       : ['Als Nächstes', !p.roadmap ? 'Keine Roadmap.' : z && !(z.offen || z.arbeit) ? 'Nichts Offenes in der Roadmap.' : '–'];
     return el('p', { c: 'c-next', k: 'next' }, [el('span', { t: label }), el('span', { t: text })]);
   }
@@ -259,7 +251,7 @@ window.ProjektUebersicht = function (H) {
     return item(p, {}, el('article', { c: 'tile' + marks(p, reason) }, [
       el('div', { c: 'c-head', k: 'head' }, [el('h3', {}, [H.nameLink(p)]), el('p', { c: 'c-why', k: 'why', t: why(p) }), H.originNote(p)]),
       // what waits is said here in a sentence; its room is the same without it
-      el('p', { c: 'c-lead' + (!w ? ' none' : w.urgent ? ' urgent' : ' waits'), k: 'lead' }, [w && w.urgent ? icon('urgent') : null, el('span', { k: 'text', t: lead(p, w) })]),
+      el('p', { c: 'c-lead' + (!w ? ' none' : w.urgent ? ' urgent' : w.s === 'luecke' ? ' waits hole' : ' waits'), k: 'lead' }, [w && w.urgent ? icon('urgent') : null, el('span', { k: 'text', t: lead(p, w) })]),
       next(p),
       el('div', { c: 'c-rows', k: 'rows' }, rowsOf(p).map((node) => describe(node, p, false))),
       el('a', { c: 'btn c-go' + (open ? ' pri' : ''), k: 'go', t: words, a: { href: H.hrefOf(p) + to } })]));
@@ -306,12 +298,22 @@ window.ProjektUebersicht = function (H) {
       el('ul', { c: 'sortmenu', k: 'menu', a: { id: 'sortmenu', 'aria-label': 'Sortieren nach', hidden: menuOpen ? null : '' } },
         SORTS.map(([value, words]) => el('li', { k: value }, [el('a', { t: words, a: { href: linkTo('sortiert', value), 'data-ov': 'sortiert=' + value, 'aria-current': v.sortiert === value ? 'true' : null } })]))),
     ]);
-    return el('div', { c: 'controls', k: 'controls' }, [views, displays, filters, sort]);
+    return el('div', { c: 'controls' + (v.ansicht === 'regal' ? ' solo' : ''), k: 'controls' }, v.ansicht === 'regal' ? [views] : [views, displays, filters, sort]);
   }
 
   const bodyClass = () => 'ovbody anz-' + state().anzeige + ' by-' + (state().sortiert === 'updates' ? 'sicherheit' : state().sortiert);
 
+  /** The stage and the line of what waits stand above every view. */
+  const above = (all, wait) => [el('h1', { c: 'sr', k: 'h1', t: 'Übersicht' }), H.stageOf.bigStage(onStage(all)), H.stageOf.waitLine(wait, sec.head(), H.popOpen())];
+  const below = (kids) => el('div', { c: 'room', k: 'room' }, kids);
+  /** The project worked on most. It stays on the stage until the page is loaded again. */
+  function onStage(all) { const [on, off] = H.frame.groups(all); return on[0] || off[0] || null; }
+
   function render(all, wait) {
+    if (state().ansicht === 'regal') {
+      const [on, off] = H.frame.groups(all);
+      return [...above(all, wait), below([controls(all), el('div', { c: 'ovbody', k: 'body-regal' }, [H.stageOf.shelves(on, off)])])];
+    }
     const reason = new Map();
     for (const w of wait) if (!reason.has(w.p.pfad)) reason.set(w.p.pfad, w);
     const v = state();
@@ -322,12 +324,14 @@ window.ProjektUebersicht = function (H) {
         el('p', { t: v.zeige === 'luecken' && !sec.known() ? 'Die Sicherheitsprüfung ist noch nicht gelesen.' : NOTHING[v.zeige] || 'Nichts zu zeigen.' }),
         el('a', { c: 'btn', t: 'Alle zeigen', a: { href: linkTo('zeige', 'alle'), 'data-ov': 'zeige=alle' } })])];
     } else content = v.ansicht === 'kacheln' ? [tilesView(data)] : v.ansicht === 'wichtig' ? firstView(data) : [rowsView(data)];
-    return [controls(all), el('div', { c: bodyClass(), k: 'body-' + v.ansicht }, content)];
+    return [...above(all, wait), below([controls(all), el('div', { c: bodyClass(), k: 'body-' + v.ansicht }, content)])];
   }
 
   /** Placeholders in the shape of the remembered view. */
   function skeleton() {
     const v = state();
+    const top = [H.stageOf.bareStage('big'), H.stageOf.bareWaits()];
+    if (v.ansicht === 'regal') return [...top, below([controls(null), el('div', { c: 'ovbody', k: 'skel' }, [H.stageOf.bareShelves()])])];
     const ph = (cls) => el('span', { c: 'ph ' + cls });
     // where the numbers will stand, in the shape of the chosen display
     const figures = v.anzeige === 'ziffern' ? () => [el('span', { c: 'phcards' }, [ph('nb'), ph('nb'), ph('nb')])]
@@ -344,7 +348,7 @@ window.ProjektUebersicht = function (H) {
     } else {
       content = [el('div', { c: 'table' }, [rowHead(), cards(8, 'v-zeilen', () => [el('span', { c: 'cell namecell' }, [name()]), ...four().map((r) => el('span', { c: 'cell' }, [r]))])])];
     }
-    return [controls(null), el('div', { c: bodyClass(), k: 'skel' }, content)];
+    return [...top, below([controls(null), el('div', { c: bodyClass(), k: 'skel' }, content)])];
   }
 
   // ---------- acting on a choice ----------
@@ -423,5 +427,5 @@ window.ProjektUebersicht = function (H) {
     if (menuOpen && e.target.closest('.sortbox') && e.relatedTarget && !e.relatedTarget.closest('.sortbox')) setMenu(false);
   }
 
-  return { state, forget, render, skeleton, click, keydown, focusout };
+  return { state, onStage, forget, render, skeleton, click, keydown, focusout };
 };

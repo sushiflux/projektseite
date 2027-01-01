@@ -1,27 +1,39 @@
-// Adds the house (the way back to the overview) to the start page of a Mockup-Zentrale while it is served. The file itself
-// belongs to another project and is never changed.
-// The line names the project's folder: the page may not ask for it itself, and its head names the project as every other
-// page of the project does.
-const sicher = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const zeile = (projekt) => '<script src="/_seite/haus.js" data-projekt="' + sicher(projekt) + '" defer></script>\n';
-// fetched early, so that haus.js finds the look of the site ready; on its own this line changes nothing
-const VORAB = '<link rel="preload" as="style" href="/_seite/zentrale.css">\n';
-const KENNZEICHEN = '_zentrale/app.js'; // only a generated Zentrale loads this
-const FASSUNG = 'haus3'; // goes into the ETag: change it together with zeile() and VORAB
+// Adds the frame of the site (library, stage, colours) to the start page of a Mockup-Zentrale while it is served. The file
+// itself belongs to another project and is never changed.
+// The page may not ask for anything itself (connect-src 'none'), so what the library shows of the projects comes with it,
+// and only in the page a person opens: names, numbers and days, no titles and no paths.
+import crypto from 'crypto';
 
-/** The page with one line before its </head> and one before its last </body>, or null when it is no Zentrale or has none. Works on bytes: nothing else changes. */
-function einfuegen(inhalt, projekt) {
+const sicher = (text) => String(text).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// as data, never as code; without "<" nothing in it can end the element
+const daten = (stand) => (stand ? '<script type="application/json" id="projuvo-stand">' + JSON.stringify(stand).replace(/</g, '\\u003c') + '</script>\n' : '');
+const zeile = (projekt) => '<script src="/_seite/haus.js" data-projekt="' + sicher(projekt) + '" defer></script>\n';
+// Before the first painting: the page stays empty in the colour of the site until haus.js shows it, but never longer than a
+// moment. Inside a frame, or as a view within a question, nothing of this applies.
+const WARTEN = '<style>html.ps-wait{background:#e6e8ec}html.ps-wait.ps-dark{background:#141920}html.ps-wait body{visibility:hidden}</style>\n'
+  + "<script>(function(e){if(top!==self||/[?&]zentrale=1(&|$)/.test(location.search))return;e.add('ps-wait');if(/(?:^|; )clr-mode=dark/.test(document.cookie))e.add('ps-dark');setTimeout(function(){e.remove('ps-wait','ps-dark')},2500)})(document.documentElement.classList)</script>\n";
+const STILE = ['zentrale.css', 'anmelden/grundlage.css', 'style.css', 'buehne.css', 'schmal.css'];
+const SKRIPTE = ['marke.js', 'farben.js', 'arbeit.js', 'teile.js', 'rahmen.js', 'buehne.js'];
+// fetched early, so that haus.js finds all it needs ready
+const VORAB = WARTEN + STILE.map((d) => '<link rel="preload" as="style" href="/_seite/' + d + '">\n').concat(SKRIPTE.map((d) => '<link rel="preload" as="script" href="/_seite/' + d + '">\n')).join('')
+  + '<link rel="preload" as="font" type="font/woff2" href="/_seite/anmelden/schrift.woff2" crossorigin>\n';
+const KENNZEICHEN = '_zentrale/app.js'; // only a generated Zentrale loads this
+
+/** The page with some lines before its </head> and before its last </body>, or null when it is no Zentrale or has none. Works on bytes: nothing else changes. */
+function einfuegen(inhalt, projekt, stand) {
   if (inhalt.indexOf(KENNZEICHEN) < 0) return null;
   const stelle = Math.max(inhalt.lastIndexOf('</body>'), inhalt.lastIndexOf('</BODY>'));
   if (stelle < 0) return null;
   const kopf = inhalt.indexOf('</head>'), vorn = kopf > 0 && kopf < stelle ? kopf : -1;
   return Buffer.concat((vorn < 0 ? [inhalt.subarray(0, stelle)] : [inhalt.subarray(0, vorn), Buffer.from(VORAB), inhalt.subarray(vorn, stelle)])
-    .concat([Buffer.from(zeile(projekt)), inhalt.subarray(stelle)]));
+    .concat([Buffer.from(daten(stand) + zeile(projekt)), inhalt.subarray(stelle)]));
 }
+/** Is it a page that gets the lines? Asked before the facts about the projects are gathered. */
+const gilt = (inhalt) => inhalt.indexOf(KENNZEICHEN) >= 0;
 
-/** ETag of the changed page: other than the one nginx gives the plain file, so no browser keeps a copy without the line. */
-const marke = (datei) => '"' + datei.stand.toString(16) + '-' + datei.inhalt.length.toString(16) + '-' + FASSUNG + '"';
+/** ETag over the page as it is sent, so a new number in the library counts as a new page. */
+const marke = (seite) => '"' + crypto.createHash('sha256').update(seite).digest('hex').slice(0, 32) + '"';
 
 const kennt = (kopf, eigene) => !!kopf && (kopf.trim() === '*' || kopf.split(',').some((m) => m.trim().replace(/^W\//, '') === eigene));
 
-export default { einfuegen, marke, kennt };
+export default { einfuegen, gilt, marke, kennt, VORAB };

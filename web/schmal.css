@@ -1,0 +1,16 @@
+/* The library where it has no room beside the page: a slim bar, and a drawer below it. A page of the site takes this file on
+   a narrow screen only; beside a Mockup-Zentrale haus.js turns it on as well where a design needs the whole window. */
+body{display:block}
+.lib{display:block;height:57px;border-right:0;border-bottom:1px solid var(--line)}
+.lhead{gap:10px;height:56px;padding:0 var(--pad) 0 calc(var(--pad) - 10px)}.lhead .menu{display:grid}
+.drawer{position:fixed;inset:57px auto 0 0;width:min(340px,calc(100vw - 48px));background:var(--side);box-shadow:var(--shade);visibility:hidden;translate:-100% 0;transition:translate .2s ease-out,visibility 0s .2s}
+.places{padding-top:10px}
+.lib.open .drawer{visibility:visible;translate:none;transition:translate .2s ease-out}
+/* the page behind it: a click there closes the drawer */
+.lib.open::before{content:'';position:fixed;inset:57px 0 0;background:rgb(8 11 17/.55)}
+/* the project a design belongs to, in the bar above it */
+.lplace{--s:26px;display:flex;align-items:center;gap:9px;min-width:0;max-width:260px;height:44px;padding:0 10px;border-radius:var(--r);font-size:17px;font-weight:700}
+.lplace:hover{background:var(--panel)}
+.lplace .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lplace .word{--s:34px}
+.lplace .sign{width:26px;height:26px;padding:4px;border-radius:5px;background:var(--plate);color:var(--plate-ink)}
+@media(max-width:599px){.lplace>:is(.word,.nm){display:none}.lplace{padding:0 9px}}

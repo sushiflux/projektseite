@@ -3,7 +3,7 @@
 // moves when the display changes. Everything goes into the page as text only.
 window.ProjektZahlen = function (H) {
   'use strict';
-  const { el, icon, str, sec, partsOf, field, fields } = H;
+  const { el, icon, str, sec, partsOf, field, fields, stateSign } = H;
   const doc = document, root = doc.documentElement;
   const SVG = 'http://www.w3.org/2000/svg';
   const GROUPS = ['dringend', 'luecke', 'ende', 'update'];
@@ -40,7 +40,7 @@ window.ProjektZahlen = function (H) {
     const s = sec.look(p.ordner);
     // "Support endet" has a column only while some project has such a finding
     const groups = sec.hasEnde() ? GROUPS : GROUPS.filter((g) => g !== 'ende');
-    const marks = [s.stale ? 'stale' : '', s.partial ? 'unsure' : '', s.run ? 'checking' : ''].filter(Boolean).join(' ');
+    const marks = ['threat', s.stale ? 'stale' : '', s.partial ? 'unsure' : '', s.run ? 'checking' : ''].filter(Boolean).join(' ');
     const said = saying(node, s);
     if (!said) return box(groups.length, marks, groups.map((g, i) => card('k-' + g, i + 1, s.z[g], sec.word(g, s.z[g]))));
     // a failed check still shows what is urgent
@@ -60,7 +60,7 @@ window.ProjektZahlen = function (H) {
   function plate(kind, p, words, filter) {
     let drawn;
     if (kind !== 'sicherheit') {
-      drawn = fields(partsOf(kind, p).map((x) => field(filter, FILTER_KEY[x.s], 's-' + x.s, x.shown === undefined ? x.n : x.shown, wording(x.word, x.s === 'b' ? SHORT.b : null))));
+      drawn = fields(partsOf(kind, p).map((x) => field(filter, FILTER_KEY[x.s], 's-' + x.s, x.shown === undefined ? x.n : x.shown, wording(x.word, x.s === 'b' ? SHORT.b : null), FILTER_KEY[x.s] ? stateSign(FILTER_KEY[x.s]) : null)));
     } else if (!sec.fielded(sec.look(p.ordner))) {
       // no plain numbers: one sentence says how things stand
       drawn = cards(words, kind, p);

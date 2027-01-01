@@ -1,8 +1,8 @@
-// The page of a project: four equal tiles in two rows, their numbers, their lists and how they behave with nothing,
+// The page of a project: what to do in the wide column, the rest beside it, their numbers, their lists and how they behave with nothing,
 // one entry and very many. All names are invented. Runs as part of check.mjs, which hands over its helpers.
 import { sampleProjects, sampleRoadmap, sampleSecurity, urgentSecurity, securityOf, mockupPoints, finding, checked } from './mock.mjs';
 
-const KINDS = ['sicherheit', 'mockups', 'changelog', 'roadmap'];
+const KINDS = ['roadmap', 'mockups', 'sicherheit', 'changelog'];
 const LONG = 'Ein sehr langer Titel, der in einer Kachel über mehrere Zeilen läuft und trotzdem weder abschneidet noch etwas verschiebt';
 const WORD = 'Zusammengesetzteswortohnejedetrennstellediezubreitwäre'.repeat(2);
 
@@ -34,17 +34,17 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     return { mock, v, page: v.page };
   };
   /** Kind, place and size of the four tiles, in page order. */
-  const tiles = (page) => page.$$eval('.quad > .area', (els) => els.map((e) => {
+  const tiles = (page) => page.$$eval('.game .tile4', (els) => els.map((e) => {
     const r = e.getBoundingClientRect();
     return { kind: e.getAttribute('data-k'), x: Math.round(r.x), y: Math.round(r.y + scrollY), w: Math.round(r.width), h: Math.round(r.height) };
   }));
   const tall = (page) => page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-  const tile = (page, kind) => page.locator('.quad > .area-' + kind);
+  const tile = (page, kind) => page.locator('.game .area-' + kind);
   const numbers = async (page, kind) => (await tile(page, kind).locator('.nc').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim());
   const scroller = (page, kind) => tile(page, kind).locator('.tscroll').evaluate((e) => ({ scrolls: e.scrollHeight - e.clientHeight, at: e.scrollTop,
     tab: e.getAttribute('tabindex'), role: e.getAttribute('role'), label: e.getAttribute('aria-label'), more: e.parentElement.className }));
 
-  describe('the page of a project: four tiles', { concurrency: 8 }, () => {
+  describe('the page of a project: its four blocks', { concurrency: 8 }, () => {
     for (const [width, height] of [[390, 844], [768, 1024], [1080, 800], [1440, 900], [1920, 1080]]) {
       for (const mode of ['light', 'dark']) {
         test(`${width} px ${mode}: order, grid, numbers and no bar`, async () => {
@@ -52,21 +52,20 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           const label = width + ' ' + mode;
           const at = await tiles(page);
           assert.deepEqual(at.map((t) => t.kind), KINDS, label);
-          if (width >= 900) {
-            assert.deepEqual([at[0].y, at[0].x, at[2].y], [at[1].y, at[2].x, at[3].y], label + ': not two by two');
-            assert.ok(at[1].x > at[0].x && at[2].y > at[0].y && at[1].x === at[3].x, label);
-            assert.equal(new Set(at.map((t) => t.w + 'x' + t.h)).size, 1, label + ': tiles differ in size ' + JSON.stringify(at));
-          } else {
+          if (width >= 1080) {
+            // roadmap above mockups in the wide column, security above the changelog beside them
+            const wide = width >= 1900; // there roadmap and mockups stand side by side
+            assert.deepEqual([wide ? at[0].y : at[0].x, at[0].w, at[2].x, at[2].w, at[0].y], [wide ? at[1].y : at[1].x, at[1].w, at[3].x, at[3].w, at[2].y], label + ': not in columns');
+            assert.ok(at[2].x >= at[wide ? 1 : 0].x + at[0].w && (wide || (at[0].w > at[2].w * 1.2 && at[1].y > at[0].y)) && at[3].y > at[2].y, label);
+          } else if (width < 768) {
             assert.equal(new Set(at.map((t) => t.x + ' ' + t.w)).size, 1, label + ': not one column');
             assert.ok(at.every((t, i) => !i || t.y > at[i - 1].y), label + ': order in one column');
             // nothing scrolls inside a tile
             assert.deepEqual(await page.$$eval('.tscroll', (els) => els.map((e) => [e.scrollHeight - e.clientHeight, e.getAttribute('tabindex')])), await page.$$eval('.tscroll', (els) => els.map(() => [0, '-1'])), label);
           }
-          // the four fit a desktop window
-          if (width >= 1440) assert.ok(await tall(page) <= 0, label + ': the page scrolls by ' + (await tall(page)));
           assert.equal(await page.locator('main :is(.bars, .shares)').count(), 0, label + ': a bar is left');
-          assert.equal(await page.locator('.quad .tnum').count(), 4, label);
-          assert.equal(await page.locator('.quad img:not(.brand img)').count(), 0, label + ': a picture');
+          assert.equal(await page.locator('.game .tnum').count(), 4, label);
+          assert.equal(await page.locator('.game img:not(.brand img)').count(), 0, label + ': a picture');
           assert.deepEqual(await numbers(page, 'mockups'), ['11 offen', '24 in Arbeit', '85 fertig']);
           assert.deepEqual(await numbers(page, 'changelog'), ['0 offen', '3 fertig']);
           // two cards fill the row as three do: no hole between them
@@ -87,7 +86,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         await v.go('/sternwarte/');
         await ready(page);
         assert.equal(await page.locator('main :is(.ringview, .bars, .shares)').count(), 0, display);
-        assert.equal(await page.locator('.quad .tnum .ncs').count(), 4, display);
+        assert.equal(await page.locator('.game .tnum .ncs').count(), 4, display);
         await finish(mock, v);
       }
     });
@@ -108,8 +107,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.deepEqual(await steps.locator('.tlist .tx b').allTextContents(), ['2.3', '2.2', '2.1', '1.2', '1.1']);
       assert.deepEqual(await steps.locator('.tlist .is').allTextContents(), ['offen', 'offen', 'in Arbeit', 'fertig', 'fertig']);
       // what is open or in progress is said large, the same in both tiles; finished entries are calmer
-      const looks = await page.$$eval('.quad .tlist.big .is', (els) => [...new Set(els.map((e) => getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).fontSize))]);
-      assert.deepEqual(looks, ['700 17px']);
+      const looks = await page.$$eval('.game .tlist.big .is', (els) => [...new Set(els.map((e) => getComputedStyle(e).fontWeight + ' ' + getComputedStyle(e).fontSize))]);
+      assert.deepEqual(looks, ['600 15px']);
       const ink = (sel) => page.locator(sel).first().evaluate((e) => getComputedStyle(e).color);
       assert.notEqual(await ink('.area-roadmap .tlist li.done .tx'), await ink('.area-roadmap .tlist li:not(.done) .tx'));
       await steps.locator('.tlist a').nth(2).click();
@@ -169,14 +168,14 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const buttons = card.locator('.copyrow .btn');
         assert.deepEqual(await buttons.allInnerTexts().then((x) => x.map((s) => s.trim())), ['Alles kopieren', 'Lücken kopieren', 'Updates kopieren']);
         const [frame, list, first, second, third] = await Promise.all([card, card.locator('.tbox'), buttons.nth(0), buttons.nth(1), buttons.nth(2)].map((l) => l.boundingBox()));
-        assert.ok(first.y >= list.y + list.height - 1 && [[first, second], [second, third]].every(([a, b]) => (width < 420 ? b.y >= a.y + a.height && a.x === b.x : a.y === b.y && a.x + a.width <= b.x)), 'the buttons are not below the list, side by side or on a phone one below the other');
+        assert.ok(first.y >= list.y + list.height - 1 && second.y >= first.y + first.height && (width === 900 ? third.y >= second.y + second.height && third.x === second.x : second.y === third.y && second.x + second.width <= third.x), 'the buttons are not below the list, the one for both above the others');
         assert.ok(third.x + third.width <= frame.x + frame.width && first.x >= frame.x && third.y + third.height <= frame.y + frame.height, 'the buttons stick out');
         for (const i of [0, 1, 2]) {
           assert.ok(await buttons.nth(i).evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'the link of the tile lies over a button');
           assert.ok(await buttons.nth(i).evaluate((e) => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll('.l1, .l2')].every((s) => s.getBoundingClientRect().width <= e.clientWidth - 12)), 'a label is squeezed');
         }
         if (width >= 900) {
-          const still = () => boxes(page, '.quad .thead, .quad .tnum, .quad .area, .quad .copyrow .btn');
+          const still = () => boxes(page, '.game .thead, .game .tnum, .game .area, .game .copyrow .btn');
           const calm = await still();
           await card.locator('.tscroll').evaluate((e) => { e.scrollTop = e.scrollHeight; });
           assert.deepEqual(await still(), calm, 'scrolling the list moved the buttons');
@@ -226,13 +225,14 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
 
     for (const [n, mode] of [[0, 'light'], [1, 'dark'], [40, 'light'], [40, 'dark']]) {
-      test(`${n} entries, ${mode}: equal tiles, lists scroll inside them`, async () => {
+      test(`${n} entries, ${mode}: two columns, lists scroll inside them`, async () => {
         for (const [width, height] of [[1440, 900], [1920, 1080], [1080, 800]]) {
           const { mock, v, page } = await start(filled(n), '/zeitwerk/', { width, height, mode });
           const label = `${n} entries ${width} ${mode}`;
           const at = await tiles(page);
-          assert.equal(new Set(at.map((t) => t.w + 'x' + t.h)).size, 1, label + ': tiles differ in size');
-          if (width >= 1440) assert.ok(await tall(page) <= 0, label + ': the page scrolls');
+          // on a wide screen roadmap and mockups stand side by side
+          assert.deepEqual(width < 1900 ? [at[0].x, at[0].w, at[2].x, at[2].w] : [at[0].y, at[0].w, at[2].x, at[2].w], width < 1900 ? [at[1].x, at[1].w, at[3].x, at[3].w] : [at[1].y, at[1].w, at[3].x, at[3].w], label + ': not in columns');
+          assert.ok(at.every((t) => t.h < 900), label + ': a block grows with its list ' + JSON.stringify(at));
           await inspect(page, label); await shot(page, `tiles-${n}-${width}-${mode}`);
           for (const kind of ['sicherheit', 'mockups', 'roadmap']) {
             // the roadmap also lists its one finished step
@@ -244,13 +244,13 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
             for (const kind of ['mockups', 'roadmap']) assert.equal(await tile(page, kind).locator('.alldone').textContent(), 'Alles fertigNichts ist offen oder in Arbeit.', kind);
           }
           if (n === 40) {
-            const head = () => boxes(page, '.quad .thead, .quad .tnum, .quad .area');
+            const head = () => boxes(page, '.game .thead, .game .tnum, .game .area');
             const still = await head();
             for (const kind of ['sicherheit', 'mockups', 'roadmap']) {
               const s = await scroller(page, kind);
               assert.ok(s.scrolls > 100, label + ' ' + kind + ': does not scroll');
               assert.deepEqual([s.tab, s.role, s.label !== '', s.more], ['0', 'region', true, 'tbox more-down'], label + ' ' + kind);
-              await tile(page, kind).locator('.tscroll').focus();
+              await tile(page, kind).locator('.tscroll').evaluate((e) => e.focus({ preventScroll: true }));
               await page.keyboard.press('End');
               await page.waitForFunction((k) => document.querySelector('.area-' + k + ' .tbox').className === 'tbox more-up', kind);
             }
@@ -331,9 +331,9 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
 
     test('nothing jumps while the roadmap and the check are still on their way', async () => {
-      const { mock, v, page } = await start({ roadDelay: 1500, secFail: 'hang' }, '/sternwarte/', { width: 1440 });
+      const { mock, v, page } = await start({ roadDelay: 4000, secFail: 'hang' }, '/sternwarte/', { width: 1440 });
       assert.equal(await tile(page, 'roadmap').locator('.tline').textContent(), 'Die Punkte werden gelesen.');
-      const frame = () => boxes(page, '.quad > .area, .quad .thead, .quad .tnum');
+      const frame = () => boxes(page, '.game .tile4, .game .thead, .game .tnum');
       const still = await frame();
       await page.waitForSelector('.area-roadmap .tlist');
       mock.state.secFail = null;
@@ -348,9 +348,8 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     test('a project with nothing: the minus sign, calm words, no link to nowhere', async () => {
       const bare = sampleProjects().map((p) => (p.ordner !== 'Nordlicht' ? p : { ...p, mockups: null, changelog: null, roadmap: null }));
       const { mock, v, page } = await start({ projects: bare, security: securityOf({ Nordlicht: checked([], { stand: 'nichts', geprueft: null }) }) }, '/nordlicht/');
-      assert.deepEqual(await page.locator('.quad .lead b').allTextContents(), ['–', '–', '–', '–']);
-      assert.equal(await page.locator('.quad a').count(), 0);
-      assert.equal(new Set((await tiles(page)).map((t) => t.w + 'x' + t.h)).size, 1);
+      assert.deepEqual(await page.locator('.game .lead b').allTextContents(), ['–', '–', '–', '–']);
+      assert.equal(await page.locator('.game a').count(), 0);
       await inspect(page, 'empty project'); await shot(page, 'tiles-empty');
       await finish(mock, v);
     });

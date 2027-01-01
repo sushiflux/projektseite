@@ -46,7 +46,7 @@ const STATES = [
   ['server with GitHub', serverSettings({ github: githubOn({ repos: [{ repo: 'notizblock', projekt: 'Notizblock', art: 'pc' }] }) }), '', /kommt auch vom PC, der gilt/],
 ];
 
-function register({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot, houseAt }) {
+function register({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot, homeAt }) {
   const finish = async (mock, v, ignore) => {
     assert.deepEqual(v.problems.filter((p) => !(ignore && ignore.test(p))), []);
     await v.done();
@@ -71,7 +71,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   describe('settings: every state', { concurrency: 8 }, () => {
     for (const [name, settings, query, says] of STATES) {
       test(`${name}: light and dark, phone and desktop, the same after a reload`, async () => {
-        const mock = await startMock({ settings });
+        const mock = await startMock({ settings, konto: name.startsWith('server') ? sampleAccount() : null });
         for (const [width, height, mode] of [[390, 844, 'light'], [390, 844, 'dark'], [1080, 800, 'light'], [1440, 900, 'dark'], [1920, 1080, 'light']]) {
           const v = await open(mock, { width, height, mode });
           const { page } = v;
@@ -87,7 +87,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           // a dialog holds the focus, the page behind it is out of reach
           if (await dialog(page).count()) {
             assert.equal(await page.evaluate(() => !!document.activeElement.closest('.dlg')), true, label + ': focus outside the dialog');
-            assert.deepEqual(await page.$$eval('#top, #main, #foot', (els) => els.map((e) => e.inert)), [true, true, true], label);
+            assert.deepEqual(await page.$$eval('body > :not(script, .veil, .thumb):not(:has(.dlg))', (els) => els.filter((e) => e.getClientRects().length).map((e) => e.inert)), [true, true], label);
           }
           assert.deepEqual(v.problems, [], label);
           await v.done();
@@ -405,7 +405,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
   });
 
   describe('settings: the page itself', { concurrency: 8 }, () => {
-    test('the gear is on every page, at the right, on a phone too, also with an account', async () => {
+    test('the gear is on every page at the same place, on a phone in the opened library, also with an account', async () => {
       for (const konto of [null, sampleAccount()]) {
         const mock = await startMock({ konto, settings: konto ? serverSettings() : settingsOf() });
         for (const width of [360, 390, 1440]) {
@@ -414,17 +414,18 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
           if (konto) await page.addInitScript(() => localStorage.setItem('projektseite-konto', '1'));
           for (const at of ['/', '/sternwarte/', '/sternwarte/changelog/', '/sternwarte/roadmap/', '/sternwarte/sicherheit/', '/sicherheit/', '/_seite/ueber.html', '/einstellungen/']) {
             await v.go(at);
-            await page.waitForSelector(at.includes('ueber') ? '.top .tools' : 'main[aria-busy="false"]');
-            const gear = page.locator('.top .tools a.gear');
+            await page.waitForSelector(at.includes('ueber') ? '.lib .brand2' : 'main[aria-busy="false"]');
+            const gear = page.locator('.lib .tools a[href="/einstellungen/"]');
             const label = `${konto ? 'server' : 'pc'} ${width} ${at}`;
+            await homeAt(page, label);
+            if (width < 900) await page.click('.lib .menu');
             assert.equal(await gear.isVisible(), true, label);
             assert.deepEqual([await gear.getAttribute('href'), await gear.getAttribute('aria-label'), await gear.getAttribute('aria-current')],
               ['/einstellungen/', 'Einstellungen', at === '/einstellungen/' ? 'page' : null], label);
             const box = await gear.boundingBox();
-            assert.ok(box.width >= 44 && box.height >= 44 && box.x + box.width <= width && box.y < 60, label + ' ' + JSON.stringify(box));
-            await houseAt(page, label);
+            assert.ok(box.width >= 44 && box.height >= 44 && box.x + box.width <= width && box.y + box.height <= 900 && box.y > 600, label + ' ' + JSON.stringify(box));
             if (at === '/einstellungen/') {
-              const lines = await page.$eval('.top .title > span:last-child', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+              const lines = await page.$eval('main h1', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
               assert.equal(lines, 1, label + ': the word is broken apart');
             }
           }
@@ -435,7 +436,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       }
     });
 
-    test('the page asks for no projects, moves from one address to it and leads to the sign-in', async () => {
+    test('the page asks only for what it and the library show, moves from one address to it and leads to the sign-in', async () => {
       const mock = await startMock();
       const v = await open(mock);
       const asked = [];
@@ -446,7 +447,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       assert.equal(await v.page.title(), 'Einstellungen · Projuvo');
       await refresh(v.page);
       await v.page.waitForTimeout(400);
-      assert.deepEqual([...new Set(asked)], ['/_api/einstellungen']);
+      assert.deepEqual([...new Set(asked)].sort(), ['/_api/einstellungen', '/_api/projekte', '/_api/sicherheit']);
       mock.state.away = 401;
       await refresh(v.page);
       await v.page.waitForURL((u) => u.pathname === '/anmelden/');
@@ -479,7 +480,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
     });
 
     test('a server: the command and both codes are copied as they stand', async () => {
-      const { mock, v, page } = await start({ settings: serverSettings() }, '', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
+      const { mock, v, page } = await start({ settings: serverSettings(), konto: sampleAccount() }, '', { context: { permissions: ['clipboard-read', 'clipboard-write'] } });
       const read = () => page.evaluate(() => navigator.clipboard.readText());
       const host = new URL(page.url()).host;
       for (const [button, text] of [['Code kopieren', CODE], ['Adresse kopieren', host], ['Befehl kopieren', `.\\projektseite.ps1 verbinden http://${host} ${CODE}`]]) {

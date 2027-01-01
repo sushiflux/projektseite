@@ -143,9 +143,9 @@ test('Ein Projekt vom PC kommt an, der Webserver zeigt es und der Prüfer kann e
   const version = h.frage(c, '/anmelden/version.json');
   assert.equal(version.status, 200);
   assert.match(version.text, /"version"/);
-  for (const weg of ['/anmelden/', '/anmelden/anmelden.js', '/anmelden/anmelden.css', '/anmelden/schrift.woff2', '/anmelden/zeichen.svg', '/anmelden/korn.png']) assert.equal(h.frage(c, weg).status, 200, weg);
+  for (const weg of ['/anmelden/', '/anmelden/anmelden.js', '/anmelden/anmelden.css', '/anmelden/schrift.woff2', '/anmelden/zeichen.svg', '/anmelden/grundlage.css']) assert.equal(h.frage(c, weg).status, 200, weg);
   // the logo: what the sign-in page needs is open, what only the head and the tab of the pages need is not
-  for (const [weg, offen] of [['/anmelden/wordmark-dark-bg.svg', true], ['/anmelden/zeichen.svg', true], ['/_seite/anmelden/wordmark-dark-bg.svg', false], ['/_seite/logo-mark-dark-bg.svg', false], ['/_seite/favicon.svg', false]]) {
+  for (const [weg, offen] of [['/anmelden/wordmark-dark-bg.svg', true], ['/anmelden/zeichen.svg', true], ['/_seite/anmelden/wordmark-dark-bg.svg', false], ['/_seite/wordmark-light-bg.svg', false], ['/_seite/favicon.svg', false]]) {
     assert.equal(h.frage(c, weg).status, offen ? 200 : 401, weg);
     const bild = mit(weg);
     assert.deepEqual([bild.status, bild.headers['content-type']], [200, 'image/svg+xml; charset=utf-8'], weg);

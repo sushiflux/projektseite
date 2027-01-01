@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import haus from '../../server/njs/haus.js';
 import machbar from '../../server/njs/machbar.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -229,12 +230,12 @@ const ZENTRALE = `<!doctype html><html lang="de"><head><meta charset="utf-8"><me
 window.ZENTRALE_DATA={config:{name:'Sternwarte'},topics:[{topic:'eins',about:'Worum es geht und was die Ansicht enthält.'},{topic:'zwei',about:'',note:'Eine Notiz steht dafür ein.'}]};
 document.documentElement.dataset.m=new URLSearchParams(location.search).get('m')||localStorage.getItem('sternwarte-mockup-m')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
 const app=document.getElementById('app'),top_=document.createElement('header'),main=document.createElement('main');top_.className='top';main.className='full';app.append(top_,main);
-function draw(){const sub=location.hash.length>1;app.className=sub?'p-mockup':'p-dash';top_.textContent='';
-top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte</span></a>'+(sub?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a> / Eins</nav>':'<nav class="seg" aria-label="Filter"><a href="#">Alle 3</a><a href="#">Offen 1</a><a class="bau" href="#" aria-label="Im Bau, 1 Mockup">Im Bau <b>1</b></a><a href="#">Fertig 1</a></nav>')+'<label class="sbox"><input aria-label="Suche"></label><button class="mode" type="button" aria-label="Dunkle Ansicht"></button>');
+function draw(){const sub=location.hash.replace(/^#\\/?/,'')!=='';app.className=sub?'p-mockup':'p-dash';top_.textContent='';
+top_.insertAdjacentHTML('beforeend','<a class="brand" href="#"><span>Sternwarte</span></a>'+(sub?'<nav class="path" aria-label="Pfad"><a href="#">Übersicht</a> / Eins</nav>':'<nav class="seg" aria-label="Filter"><a class="sg on" href="#">Alle <b>3</b></a><a class="sg f-offen" href="#">Offen <b>1</b></a><a class="sg f-bau" href="#" aria-label="Im Bau, 1 Mockup">Im Bau <b>1</b></a><a class="sg f-fertig" href="#">Fertig <b>1</b></a></nav>')+'<label class="sbox"><input aria-label="Suche"></label><button class="mode" type="button" aria-label="Dunkle Ansicht"></button>');
 top_.querySelector('.mode').onclick=()=>{const m=document.documentElement.dataset.m==='dark'?'light':'dark';document.documentElement.dataset.m=m;localStorage.setItem('sternwarte-mockup-m',m);draw();document.querySelector('.mode').focus()};
 main.innerHTML=sub?'<h1 id="stub">Ein Mockup</h1>':'<h1 id="stub">Mockups</h1><a id="open" href="#eins">Eins öffnen</a><section class="grp" aria-label="Im Bau"><h2>Im Bau</h2><ol class="tiles">'+['eins','zwei'].map(k=>'<li class="tile" data-topic="'+k+'"><a href="#'+k+'"><span class="tc"><span class="th">Ansicht '+k+'</span><span class="tx"><span>Gewählt</span></span><span class="tf"><span class="st b-bau"><svg></svg><span>Im Bau</span></span></span></span></a></li>').join('')+'</ol></section>';}
 addEventListener('hashchange',draw);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&location.hash)location.hash=''});draw();
-</script><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
+</script><!-- _zentrale/app.js --></body></html>`;
 
 /**
  * A stand-in with the structure of a current Zentrale: tiles with their pictures, grouped by state, one mockup with the
@@ -277,17 +278,17 @@ function draw(){
  const open=topics.filter(x=>x.stand==='offen').length;
  main.innerHTML='<div class="db">'+(!open&&(!f||f==='offen')?'<p class="calm"><span>Gerade ist nichts offen.</span></p>':'')+Object.keys(WORD).map(k=>{const l=topics.filter(x=>x.stand===k&&(!f||f===k));return l.length?'<section class="grp g-'+k+'" aria-label="'+WORD[k]+'"><div class="lh"><h2>'+WORD[k]+'</h2></div><ol class="tiles">'+l.map(tile).join('')+'</ol></section>':''}).join('')+'</div>';}
 addEventListener('hashchange',draw);draw();
-</script><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
+</script><!-- _zentrale/app.js --></body></html>`;
 
 /** A stand-in of an older Zentrale: one list of its own, no tiles. */
-const ZENTRALE_OLD = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title></head><body><div id="app"><header class="top"><b>Sternwarte</b><span class="sp"></span></header><main><ol class="list" id="list"><li class="row"><a href="#eins">Mockup 1</a> <h2>Die neue Startseite</h2></li></ol></main></div><script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body></html>`;
+const ZENTRALE_OLD = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Mockup-Zentrale</title></head><body><div id="app"><header class="top"><b>Sternwarte</b><span class="sp"></span></header><main><ol class="list" id="list"><li class="row"><a href="#eins">Mockup 1</a> <h2>Die neue Startseite</h2></li></ol></main></div><!-- _zentrale/app.js --></body></html>`;
 
 /**
  * Starts the mock. state (all optional, may be changed at any time):
  * projects, versions, open { slug: {kanal, zeilen} }, fail 'folder' | 'http' | null, failChangelog, down, version,
  * security (answer of /_api/sicherheit), secFail (a status, 'text' or 'hang'), checkStatus (of the start of a check),
  * posts (every start request seen), zentrale (serve a stand-in of the Mockup-Zentrale: true, 'stages' or 'old'),
- * zentraleFrom (a generated one),
+ * zentraleFrom (a generated one), noFacts (serve it without what the library shows),
  * konto (null: as on the PC, without any account; else see sampleAccount), herkunft { slug: {quelle, stand, …} },
  * asked (every request below /_api/konto/).
  */
@@ -305,6 +306,11 @@ export async function startMock(initial = {}) {
   const projects = () => state.projects.map((p) => ({ ...p, liste: state.open[decodeURIComponent(p.pfad)] || null,
     ...(state.herkunft ? { herkunft: state.herkunft[decodeURIComponent(p.pfad)] || null } : {}) }));
   const anmelden = join(web, 'anmelden');
+  /** The page with the lines of the real server, and with what the library shows unless a frame asks (or noFacts is set). */
+  const framed = (page, req) => haus.einfuegen(page, 'Sternwarte', state.noFacts || !['document', undefined].includes(req.headers['sec-fetch-dest']) ? null : {
+    projekte: projects().map((p) => ({ ordner: p.ordner, pfad: p.pfad, mockups: p.mockups && { zahlen: p.mockups.zahlen }, liste: !!p.liste, zuletzt: p.zuletzt, arbeitstage: p.arbeitstage, marke: p.marke })),
+    sicherheit: Object.fromEntries(Object.entries(state.security.projekte).map(([n, s]) => [n, { stand: s.stand, geprueft: s.geprueft, alt: s.alt, teils: (s.luecken_im_blick || []).length > 0, zahlen: s.zahlen }])),
+  });
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -404,12 +410,12 @@ export async function startMock(initial = {}) {
       const file = normalize(join(base, rest.slice('/mockups/'.length) || 'index.html'));
       if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || (/\.(png|jpe?g|webp)$/.test(file) ? 'image/' + extname(file).slice(1) : 'application/octet-stream');
-      const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/haus.js" data-projekt="Sternwarte" defer></script></body>') : readFileSync(file);
+      const body = file === join(base, 'index.html') ? framed(readFileSync(file), req) : readFileSync(file);
       return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
     }
     if (state.zentrale && rest === '/mockups/') {
       const page = { stages: ZENTRALE_STAGES, old: ZENTRALE_OLD }[state.zentrale] || ZENTRALE;
-      return send(res, 200, TYPES['.html'], page, { 'Content-Security-Policy': MOCKUP_CSP });
+      return send(res, 200, TYPES['.html'], framed(Buffer.from(page), req), { 'Content-Security-Policy': MOCKUP_CSP });
     }
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
     // a server collects the projects: it has no list to open, only the versions

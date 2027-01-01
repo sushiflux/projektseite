@@ -189,19 +189,32 @@ Hersteller“ grau und „Support endet“ petrol. Zu jeder Farbe steht immer au
   Roadmap-Seite klappt ein Klick auf eine fertige Zeile ihren Text auf.
 - Hinter dem Namen eines Roadmap-Punkts steht kurz, was dort gemacht wird. Das kommt aus der Zeile „Ziel: …“ unter der
   Unterphase, sonst aus dem ersten passenden Satz. Namen wie „Abschluss“ bekommen ihre Phase dazu. Ohne Text steht nur der Name.
-- Die Mockup-Seite zeigt alle Mockups als Kacheln ohne Vorschaubild, auch die fertigen. Ältere Mockup-Seiten behalten ihr
-  eigenes Aussehen.
-- Unterhalb eines Projekts steht oben links das Haus, dann Logo und Schriftzug des Projekts als Weg zurück, dann der Name
-  der Seite.
+- Die Mockup-Seite zeigt alle Mockups als Kacheln ohne Vorschaubild, auch die fertigen, diese kleiner. Ältere Mockup-Seiten
+  behalten ihre eigene Liste.
+- Unterhalb eines Projekts führt der Schriftzug oben zurück zum Projekt, die Reiter darunter zu den anderen Bereichen.
+
+### Aufbau
+
+Links steht auf jeder Seite die Liste aller Projekte, mit Suche (Enter öffnet den ersten Treffer) und den Filtern Alle,
+Aktiv (in den letzten 14 Tagen bearbeitet) und Wartet. Je Projekt steht dort, wann du zuletzt daran gearbeitet hast und was
+es zu tun gibt: Dringendes, Lücken, was auf dich wartet, Updates. Am Handy öffnet der Knopf oben links diese Liste.
+
+Die Übersicht zeigt oben groß das Projekt, an dem du am meisten arbeitest, mit seinem nächsten Schritt aus der Roadmap,
+darunter, was auf dich wartet. Die Farben der großen Fläche kommen von selbst aus dem Logo des Projekts.
+
+Die Mockup-Seite bekommt Liste, große Fläche und Reiter erst beim Ausliefern; ihre Dateien bleiben unverändert, direkt
+geöffnet sieht sie aus wie bisher. Stehen Varianten nebeneinander oder eine groß, schrumpft alles auf eine schmale Leiste,
+damit der Entwurf das ganze Fenster hat. Die Zahlen in der Liste sind dort die vom Laden der Seite.
 
 ### Ansichten, Filter, Sortieren
 
-Über den Projekten steht eine Zeile mit vier Wahlen. Sie gelten sofort, stehen in der Adresse (zum Beispiel
+Über den Projekten stehen die Wahlen. Die Ansicht „Regal“ braucht keine weitere, bei den anderen kommen Zahlen, Filter und
+Sortieren dazu. Sie gelten sofort, stehen in der Adresse (zum Beispiel
 `/?ansicht=kacheln&anzeige=ziffern&sortiert=roadmap&zeige=offen`) und bleiben im Browser gemerkt.
 
 | Wahl | Möglichkeiten |
 |---|---|
-| Ansicht | Zeilen (eine Zeile je Projekt, die Bereiche in Spalten), Kacheln (zwei je Reihe, Logo groß), Wichtiges zuerst |
+| Ansicht | Regal (Standard), Zeilen (eine je Projekt, Bereiche in Spalten), Kacheln (zwei je Reihe), Wichtiges zuerst |
 | Zahlen als | Balken (Standard), Ziffern (jede Zahl als kleine Karte), Ring (Anteil des Fertigen und was offen ist) |
 | Filter | Alle, Wartet auf dich, Mit Lücken (die du schließen kannst), Offenes (offene Roadmap oder offene Mockups) |
 | Sortiert | Name, Zuletzt bearbeitet, Oft bearbeitet, Offene Mockups, Offene Roadmap, Sicherheitslücken, Updates |
@@ -211,14 +224,14 @@ Hersteller“ grau und „Support endet“ petrol. Zu jeder Farbe steht immer au
   in „Wichtiges zuerst“, die sie selbst nennen). Ein gestrichelter brauner Ring heißt: Prüfung gescheitert oder veraltet.
 - „Wichtiges zuerst“ zeigt oben groß unter „Daran arbeitest du“ bis zu vier Projekte, an denen du in den letzten 14 Tagen
   am meisten gearbeitet hast (neuere Tage zählen mehr). Was auf dich wartet, hebt ein Projekt nicht nach oben; es ist an
-  seiner Karte markiert und steht im Kopf. Das Sortieren gilt für die übrigen, ohne eigene Wahl nach „Oft bearbeitet“.
+  seiner Karte markiert und steht unter „Wartet auf dich“. Das Sortieren gilt
+  für die übrigen, ohne eigene Wahl nach „Oft bearbeitet“.
 - Ein Arbeitstag ist ein Tag mit einem Commit (nicht Klonen, Holen oder Zweig wechseln) oder der Tag, an dem die Roadmap
   zuletzt geändert wurde.
 - Die Reihenfolge ändert sich nur durch deine Wahl oder beim neuen Laden, nie während du hinschaust.
 
-Im Kopf der Übersicht stehen offene Listen und offene Mockups als direkte Links. Damit nichts springt, behält der Kopf die
-Höhe, die er beim Laden hatte (höchstens zwei Zeilen, am Handy vier). Was später dazukommt und nicht passt, liegt hinter
-„weitere“.
+Unter „Wartet auf dich“ stehen offene Listen, offene Mockups und Lücken als direkte Links. Was nicht in die Zeile passt,
+liegt hinter „weitere“.
 
 ## Roadmap
 
