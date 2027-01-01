@@ -187,6 +187,8 @@ Hersteller“ grau und „Support endet“ petrol. Zu jeder Farbe steht immer au
   Liste.
 - Bei Mockups und Roadmap steht Offenes und in Arbeit groß, Fertiges darunter in kleinen Zeilen, das Neueste zuerst. Auf der
   Roadmap-Seite klappt ein Klick auf eine fertige Zeile ihren Text auf.
+- Hinter dem Namen eines Roadmap-Punkts steht kurz, was dort gemacht wird. Das kommt aus der Zeile „Ziel: …“ unter der
+  Unterphase, sonst aus dem ersten passenden Satz. Namen wie „Abschluss“ bekommen ihre Phase dazu. Ohne Text steht nur der Name.
 - Die Mockup-Seite zeigt alle Mockups als Kacheln ohne Vorschaubild, auch die fertigen. Ältere Mockup-Seiten behalten ihr
   eigenes Aussehen.
 - Unterhalb eines Projekts steht oben links das Haus, dann Logo und Schriftzug des Projekts als Weg zurück, dann der Name

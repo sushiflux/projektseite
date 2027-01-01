@@ -292,6 +292,44 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(one.mock, one.v);
     });
 
+    test('roadmap: each step says what is done in it, a bare name carries its phase', async () => {
+      const at = (nummer, stand, phase, titel, mehr) => ({ nummer, stand, phase, titel, mehr, datum: null });
+      const punkte = [
+        at('7.2', 'arbeit', 'Probe auf dem Server', 'Adresse, HTTPS, Mail', 'Ziel: erreichbar für Browser und Programm (außerhalb ist https Pflicht)\nFertig, wenn: Anmeldung läuft'),
+        at('4.8', 'arbeit', 'Phase 4: Gemeinschaft', 'Abschluss', 'Stand: fast fertig\n• Ziel: Alles ist geprüft und\nbeschrieben. Mehr dazu unten.'),
+        at('5.9', 'offen', 'Phase 5 – Punkte', 'Abschluss', 'Ziel: Messung. Fertig wenn: gemessen'),
+        at('5.1', 'offen', null, 'Knopf: groß', 'In Arbeit. Seit gestern.\nVeröffentlicht als Nightly\nDer Knopf wird größer. Danach kommt mehr.'),
+        at('5.2', 'offen', null, 'Nur ein Name', 'Fertig, wenn alles geht.\n○ Noch zu tun'),
+        at('5.3', 'offen', null, 'Langes Ziel', 'Ziel: ' + 'sehr viele Worte '.repeat(30)),
+        at('5.4', 'offen', null, 'Zeichen', 'Ziel: <img src=x onerror="document.title=1"> bleibt Text'),
+        at('1.1', 'fertig', 'Phasen', 'Fundament', null),
+        at('1.2', 'fertig', 'Phase 1: Anfang', 'Gerüst (vorgezogen 2026-12-26)', 'Ziel: Ein Anfang')];
+      const road = { zahlen: { alle: 9, offen: 5, arbeit: 2, fertig: 2 }, punkte, gekuerzt: false };
+      for (const width of [1440, 360]) {
+        const { mock, v, page } = await start({ road }, '/sternwarte/', { width });
+        const card = tile(page, 'roadmap');
+        await card.locator('.tlist.big').waitFor();
+        const rows = Object.fromEntries(await card.locator('.tx.num').evaluateAll((els) => els.map((e) => [e.querySelector('b').textContent, e.querySelector(':scope > span').textContent])));
+        const { 5.3: long, ...rest } = rows;
+        assert.deepEqual(rest, {
+          7.2: 'Adresse, HTTPS, Mail: erreichbar für Browser und Programm', 4.8: 'Abschluss Phase 4 (Gemeinschaft): Alles ist geprüft und beschrieben',
+          5.9: 'Abschluss Phase 5 (Punkte): Messung', 5.1: 'Knopf: groß – Der Knopf wird größer', 5.2: 'Nur ein Name',
+          5.4: 'Zeichen: <img src=x onerror="document.title=1"> bleibt Text', 1.1: 'Fundament Phase 1', 1.2: 'Gerüst: Ein Anfang' });
+        assert.match(long, /^Langes Ziel: sehr viele .* …$/);
+        assert.ok(long.length < 150, 'not short: ' + long.length);
+        await inspect(page, 'short texts ' + width); await shot(page, 'roadmap-short-' + width);
+        // one level deeper: the finished line says the same, unfolded its whole text instead
+        await v.go('/sternwarte/roadmap/');
+        await ready(page);
+        const line = page.locator('.fl[data-line="1.2"]');
+        assert.equal(await line.locator('.ft').textContent(), 'Gerüst: Ein Anfang');
+        await line.click();
+        assert.equal(await line.locator('.ft').textContent(), 'Gerüst');
+        assert.match(await page.locator('#punkt-1\\.2 .fm').textContent(), /Ziel: Ein Anfang/);
+        await finish(mock, v);
+      }
+    });
+
     test('nothing jumps while the roadmap and the check are still on their way', async () => {
       const { mock, v, page } = await start({ roadDelay: 1500, secFail: 'hang' }, '/sternwarte/', { width: 1440 });
       assert.equal(await tile(page, 'roadmap').locator('.tline').textContent(), 'Die Punkte werden gelesen.');

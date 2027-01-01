@@ -331,13 +331,16 @@ a.ve:hover{background:var(--soft)}
 .tlist.big .is .chip{width:13px;height:13px;margin:0}
 .tlist.big .tx.num{grid-template-columns:minmax(42px,auto) minmax(0,1fr);align-items:baseline;gap:0 10px}
 .tlist.big .tx.num b{font-size:19px}
-.tlist.big .tx.num span{font-size:20px;font-weight:600;line-height:1.2}
+.tlist.big .tx.num>span{font-size:20px;font-weight:600;line-height:1.2}
+/* what is done in a step, right behind its name */
+.bf{color:var(--dim);font-weight:400}.tlist.big .bf{font-size:17px}
+.tlist.small .hl,.ft .hl{font-weight:600}
 /* an open mockup waits for the user: a petrol line at the left edge */
 .tlist.big li.waits{background:linear-gradient(var(--accent-ink),var(--accent-ink)) left/4px 100% no-repeat,color-mix(in srgb,var(--accent-ink) 8%,transparent)}
 .tbox .tlist.big li.waits .ti{grid-template-columns:108px minmax(0,1fr);padding-left:10px}
 @container list (max-width:429px){
 .tbox .tlist.big .ti,.tbox .tlist.big li.waits .ti{grid-template-columns:minmax(0,1fr);padding-block:10px}
-.tlist.big .tx.num span{font-size:19px}
+.tlist.big .tx.num>span{font-size:19px}
 }
 .finh{display:flex;align-items:center;gap:8px;min-height:36px;padding-top:4px;border-bottom:1px solid var(--line);font-size:16px;font-weight:700}
 .finh .chip{width:13px;height:13px;margin:0}
@@ -346,7 +349,7 @@ a.ve:hover{background:var(--soft)}
 .tbox .tlist.small li{min-width:0;border-top:0;border-bottom:1px solid var(--line)}
 .tbox .tlist.small .ti{display:flex;align-items:center;gap:8px;height:100%;min-height:44px;padding:4px 6px 4px 0;font-size:15px}
 .tlist.small .tx.num{flex:1;grid-template-columns:minmax(38px,auto) minmax(0,1fr);gap:0 8px;line-height:19px}
-.tlist.small .tx.num span{color:var(--ink)}
+.tlist.small .tx.num>span{color:var(--ink)}
 .tlist.small .ti>small{flex:none;color:var(--dim);font-size:15px;font-variant-numeric:tabular-nums}
 @container list (min-width:720px){.tlist.small{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container list (min-width:1120px){.tlist.small{grid-template-columns:repeat(3,minmax(0,1fr))}}

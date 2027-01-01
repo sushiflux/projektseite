@@ -780,7 +780,9 @@
   /** Open before in progress before done; within a state the order of the server stays. */
   const inOrder = (items, stateOf) => Object.keys(STATES).flatMap((s) => items.filter((x) => stateOf(x) === s));
   /** A number column and the title, the same in both lists. */
-  const titled = (num_, title) => el('span', { c: 'tx num' }, [el('b', { t: num_ }), el('span', { t: title })]);
+  const titled = (num_, title, brief) => el('span', { c: 'tx num' }, [el('b', { t: num_ }), el('span', {}, named(title, brief))]);
+  /** "Title: what is done there"; a title with a colon of its own gets a dash. */
+  const named = (title, brief) => (brief ? [el('span', { c: 'hl', t: title + (title.includes(':') ? ' –' : ':') }), ' ', el('span', { c: 'bf', t: brief })] : [title]);
   /** "11.9" before "11.14": compared part by part. */
   function byNumber(a, b) {
     const x = str(a).split('.'), y = str(b).split('.');
@@ -800,7 +802,7 @@
 
   /**
    * The list of a tile: what is open or in progress as large lines, then what is finished as small ones below.
-   * items: { key, state, num, title, date, href }. limit: how many lines of both lists together a narrow screen shows.
+   * items: { key, state, num, title, brief, date, href }. limit: how many lines of both lists together a narrow screen shows.
    * chosen: the one state the fields above narrow it to.
    */
   function staged(label, all, limit, href, waits, chosen) {
@@ -809,14 +811,14 @@
     const done = items.filter((x) => x.state === 'fertig').sort(newestFirst);
     const top = big.length ? el('ul', { c: 'tlist big', k: 'big' }, big.map((x, i) => {
       const s = STATES[x.state][0];
-      return line(x.key, 's-' + s + (waits && x.state === 'offen' ? ' waits' : '') + (i >= limit ? ' extra' : ''), x.href, chipOf(x.state), titled(x.num, x.title));
+      return line(x.key, 's-' + s + (waits && x.state === 'offen' ? ' waits' : '') + (i >= limit ? ' extra' : ''), x.href, chipOf(x.state), titled(x.num, x.title, x.brief));
     })) : chosen ? null : allDone('calm');
     if (!done.length) return big.length ? scrolling(label, el('div', { c: 'lists', k: 'lists' }, [top]), more(big.length > limit, items.length, href)) : top;
     // on a narrow screen the finished lines get what the large ones leave, four at most
     const room = chosen ? limit : Math.max(0, Math.min(4, limit - big.length));
     const small = el('ul', { c: 'tlist small' + (room ? '' : ' none'), k: 'small' }, done.map((x, i) => el('li', { k: x.key, c: 'done' + (i >= room ? ' extra' : '') }, [
       // the heading above says it to the eye, this word says it line by line to a screen reader
-      el('a', { c: 'ti', a: { href: x.href } }, [el('span', { c: 'is sr', t: 'fertig' }), titled(x.num, x.title), el('small', { t: shortDate(x.date) })])])));
+      el('a', { c: 'ti', a: { href: x.href } }, [el('span', { c: 'is sr', t: 'fertig' }), titled(x.num, x.title, x.brief), el('small', { t: shortDate(x.date) })])])));
     const head = el('p', { c: 'finh', k: 'finh' }, [el('i', { c: 'chip s-f', a: { 'aria-hidden': 'true' } }), el('span', { t: done.length + ' fertig' })]);
     return scrolling(label, el('div', { c: 'lists', k: 'lists' }, [top, head, small]), more(big.length > limit || done.length > room, items.length, href));
   }
@@ -859,7 +861,7 @@
     let m;
     while ((m = end.exec(s))) {
       // an abbreviation, or an ordinal number as in "am 3. Mai"
-      if (/(?:(?:^|[\s(])\p{L}|\bca|\bNr|\busw|\bbzw|\bvgl|\bevtl|\bggf|\binkl|\b(?:am|ab|bis|seit|vom|zum|zur|im|der|die|das|den|dem) \d{1,2})$/iu.test(s.slice(Math.max(0, m.index - 16), m.index))) continue;
+      if (/(?:(?:^|[\s(])\p{L}|\bca|\bvs|\bNr|\busw|\bbzw|\bvgl|\bevtl|\bggf|\binkl|\b(?:am|ab|bis|seit|vom|zum|zur|im|der|die|das|den|dem) \d{1,2})$/iu.test(s.slice(Math.max(0, m.index - 16), m.index))) continue;
       return s.slice(0, m.index + m[0].length);
     }
     return s;
@@ -925,7 +927,8 @@
     });
   }
 
-  // ---- roadmap: the numbers, then every step: open, in progress, done
+  // ---- roadmap: the numbers, then every step: open, in progress, done; each with a few words on what is done in it
+  const step_ = window.projuvoPunkt;
   function roadmapTile(p) {
     if (!p.roadmap) return absent('roadmap', 'Sie erscheint von selbst, sobald es intern\\ROADMAP.md gibt.');
     const z = p.roadmap.zahlen, chosen = z ? picked('roadmap', stateCounts(partsOf('roadmap', p))) : '', query = chosen ? '?zeige=' + chosen : '';
@@ -934,7 +937,9 @@
     const json = got('road', p);
     let body = pending('Die Punkte');
     if (json) {
-      const items = inOrder(points(json), (x) => x.stand).map((x, i) => ({ key: i + ' ' + str(x.nummer), state: x.stand, num: str(x.nummer), title: str(x.titel),
+      const twice = step_.repeated(points(json));
+      const items = inOrder(points(json), (x) => x.stand).map((x, i) => ({ key: i + ' ' + str(x.nummer), state: x.stand, num: str(x.nummer),
+        title: step_.title(x, twice), brief: step_.brief(x, firstSentence),
         date: x.datum, href: entryHref(p, 'roadmap', 'punkt-' + encodeURIComponent(str(x.nummer))) }));
       body = items.length || Number(z.alle) ? staged('Alle Punkte der Roadmap', items, 6, hrefOf(p) + 'roadmap/' + query, false, chosen) : tline('Noch kein Punkt.');
     }
@@ -1038,21 +1043,21 @@
     return Math.max(1, Math.min(n || 1, Math.floor((room + 12) / (FIN_WIDTH + 12))));
   }
   /** A finished step: one small line; a click shows its whole text below. */
-  function foldLine(x, open) {
+  function foldLine(x, open, twice) {
     const num = str(x.nummer), shown = open.has(num), phase = x.phase && gist(x.phase) !== gist(x.titel) ? str(x.phase) : '';
     return el('li', { k: 'p' + num, c: 'fli' + (aimed() === num ? ' aimed' : ''), a: { id: 'punkt-' + num, tabindex: '-1' } }, [
       el('h3', { c: 'flh', k: 'h' }, [el('button', { c: 'fl', a: { type: 'button', 'data-act': 'line', 'data-line': num, 'aria-expanded': String(shown) } },
-        [el('b', { c: 'rnum', t: num }), el('span', { c: 'ft', t: str(x.titel) }), el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' }), icon('chev')])]),
+        [el('b', { c: 'rnum', t: num }), el('span', { c: 'ft' }, named(step_.title(x, twice), shown ? '' : step_.brief(x, firstSentence))), el('span', { c: 'rda', t: x.datum ? niceDate(str(x.datum)) : '' }), icon('chev')])]),
       shown ? el('div', { c: 'fm', k: 'm' }, [phase ? el('p', { c: 'fphase', t: phase }) : null, ...richStep(x.mehr, x.titel)]) : null]);
   }
   /** Columns of their own: an unfolded text only pushes down its own column. */
-  function finished(items) {
+  function finished(items, twice) {
     const sorted_ = [...items].sort((a, b) => newestFirst({ date: a.datum, num: a.nummer }, { date: b.datum, num: b.nummer }));
     const open = openLines(), n = columnsFor(sorted_.length), per = Math.ceil(sorted_.length / n);
     return el('section', { c: 'fin', k: 'rg-fertig', a: { id: 'rg-fertig', tabindex: '-1' } }, [
       el('h2', { c: 'sec', k: 'h' }, [el('i', { c: 'chip s-f', a: { 'aria-hidden': 'true' } }), el('span', { t: 'Fertig' }), el('b', { t: String(items.length) })]),
       items.length ? el('div', { c: 'cols', k: 'cols' }, Array.from({ length: n }, (_, i) =>
-        el('ul', { c: 'fcol', k: 'c' + i }, sorted_.slice(i * per, (i + 1) * per).map((x) => foldLine(x, open)))))
+        el('ul', { c: 'fcol', k: 'c' + i }, sorted_.slice(i * per, (i + 1) * per).map((x) => foldLine(x, open, twice)))))
         : el('p', { c: 'calm', k: 'calm', t: 'Noch ist nichts fertig.' })]);
   }
 
@@ -1083,7 +1088,7 @@
           [icon('chev'), chip(), el('span', { t: g.name }), el('b', { t: String(g.items.length) })])]),
         open.has(g.key) ? el('ul', { c: 'rphases', k: 'rl' }, phased(g.items)) : null])),
       large.length || chosen ? null : el('section', { c: 'allcalm', k: 'calm' }, [allDone('done')]),
-      !chosen || chosen === 'fertig' ? finished(groups[2].items) : null].filter(Boolean);
+      !chosen || chosen === 'fertig' ? finished(groups[2].items, step_.repeated(all)) : null].filter(Boolean);
   }
 
   // ---------- changelogs: versions left, text right ----------
