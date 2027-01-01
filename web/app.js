@@ -39,6 +39,11 @@
     up: svg('<path d="M12 19V5M6.5 10.500L12 5l5.5 5.500"/>'),
     down: svg('<path d="M12 5v14M6.5 13.500L12 19l5.5-5.500"/>'),
     done: svg('<circle cx="12" cy="12" r="9"/><path d="M8 12.500l2.800 2.800L16.500 9.500"/>'),
+    // the four areas of a project, in the heads of their tiles
+    sicherheit: svg('<path d="M12 3l7.500 2.800v5.700c0 4.500-3.100 7.700-7.500 9.500-4.400-1.800-7.500-5-7.500-9.500V5.800z"/><path d="M8.800 12l2.300 2.300 4.200-4.300"/>'),
+    mockups: svg('<rect x="3" y="4.500" width="18" height="15" rx="1.500"/><path d="M3 9h18M9.500 9v10.500"/>'),
+    changelog: svg('<path d="M6 3.500h8.500L19 8v12.500H6z"/><path d="M9 11h7M9 14.500h7M9 18h4"/>'),
+    roadmap: svg('<path d="M5.500 21V4"/><path d="M5.500 4.500h13l-3 4.250 3 4.250h-13"/>'),
   };
 
   /**
@@ -722,7 +727,7 @@
   /** One of the four tiles. Without "go" there is no page to lead to. */
   function tile(kind, { go, note, noteClass, noteMore, act, cls, kids }) {
     return el('section', { c: 'area tile4 area-' + kind + (cls || '') + enter(), k: kind }, [
-      el('div', { c: 'thead', k: 'thead' }, [el('h2', { k: 'h' }, [go || LABEL[kind]]), el('small', { c: noteClass || '', k: 'note' }, [note || '', noteMore || null]), act || null]),
+      el('div', { c: 'thead', k: 'thead' }, [el('h2', { k: 'h' }, [el('span', { c: 'ai', k: 'ai', a: { 'aria-hidden': 'true' } }, [icon(kind)]), go || LABEL[kind]]), el('small', { c: noteClass || '', k: 'note' }, [note || '', noteMore || null]), act || null]),
       ...kids]);
   }
   const absent = (kind, text) => tile(kind, { cls: ' absent', kids: [lead('–', NONE[kind]), hint(text)] });
@@ -1506,7 +1511,7 @@
         setTheme(mode);
       } else if (act === 'reload') location.reload();
       else if (act === 'copy') copyProblem(button);
-      else if (act === 'copy-holes' || act === 'copy-updates') sec.copy(button);
+      else if (act === 'copy-all' || act === 'copy-holes' || act === 'copy-updates') sec.copy(button);
       else if (act === 'more') setPop(!ui.popOpen);
       else if (act === 'dismiss') {
         if (button.dataset.id === 'signout') data.signOut = null;

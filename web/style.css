@@ -259,16 +259,23 @@ a.zl:hover .zt b{color:var(--accent-ink)}a.zl:hover .zt svg,.go:hover svg{transf
 .hint{max-width:62ch;color:var(--dim);overflow-wrap:anywhere}
 .tile4{position:relative;gap:10px;min-height:0;overflow:hidden;padding:10px 16px 14px}
 .tile4>*{flex:none}
-.thead{display:flex;align-items:center;gap:12px;min-height:48px}
+/* the head of a tile is a band in petrol, the same for all four: every other colour already stands for a state or a kind */
+.thead{display:flex;align-items:center;gap:12px;min-height:58px;margin:-10px -16px 0;padding:4px 16px;background:var(--plate-2);color:var(--plate-ink)}
+.thead h2{gap:10px}
+.thead h2 svg,.thead .ai svg{color:var(--accent)}
+.thead .ai svg{width:24px;height:24px}
 .thead h2{flex:none}
-.thead small{flex:1;min-width:0;color:var(--dim);font-size:15px;line-height:19px;text-align:right;overflow-wrap:anywhere}
-.thead small.warnt{color:var(--warn);font-weight:600}.thead small.waits{color:var(--accent-ink);font-weight:600}
-.thead .act{flex:none;align-self:center;margin:0}
+.thead small{flex:1;min-width:0;color:var(--plate-dim);font-size:15px;line-height:19px;text-align:right;overflow-wrap:anywhere}
+.thead small.warnt{color:#f3c9a6;font-weight:600}.thead small.waits{color:var(--accent);font-weight:600}
+.thead .act{flex:none;align-self:center;margin:0;border-color:var(--plate-dim);background:transparent;color:var(--plate-ink)}
+.thead .act.pri{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .go{display:inline-flex;align-items:center;gap:8px;min-width:48px;min-height:48px;color:inherit;text-decoration:none}
 .go::after{content:'';position:absolute;inset:0;border-radius:8px}
 .go:focus-visible{outline:none}.go:focus-visible::after{outline:3px solid var(--focus,var(--accent-ink));outline-offset:-3px}
-.tile4:has(.go:hover) .act{border-color:var(--ink)}
-.tile4:has(.go:hover) .act.pri{background:color-mix(in oklab,var(--accent-ink),var(--ink) 18%)}
+/* no colour shows on the dark band and on the card alike, so the ring of a tile lies outside of it */
+.tile4 .go:focus-visible::after{outline:none}.tile4:has(.go:focus-visible){outline:3px solid var(--focus);outline-offset:2px}
+.tile4:has(.go:hover) .act{border-color:var(--plate-ink);background:var(--plate)}
+.tile4:has(.go:hover) .act.pri{border-color:var(--accent-hover);background:var(--accent-hover)}
 .tnum{position:relative;height:68px}
 .tnum:has(.nfields){height:auto}
 .tile4 .lead{gap:0}.tile4 .lead b{font-size:24px}
@@ -358,28 +365,35 @@ a.ve:hover{background:var(--soft)}
 .alle{display:flex}
 }
 @media(max-width:479px){
-.tile4{padding-inline:14px}
+.tile4{padding-inline:14px}.thead{margin-inline:-14px;padding-inline:14px}
 /* on a phone the note has a line of its own, kept free, so the head never grows when it fills */
 .thead{flex-wrap:wrap;row-gap:0}.thead h2{margin-right:auto}
 .thead small{order:3;flex:1 0 100%;min-height:19px;text-align:left}
 }
 
-/* the two buttons that copy a list as a task: a fixed place for each, so one never moves into the other's; above the
+/* the buttons that copy a list, or both, as a task: a fixed place for each, so one never moves into the other's; above the
    link that covers the tile */
-.copyrow{display:grid;grid-template-columns:repeat(2,minmax(0,200px));justify-content:end;gap:8px;margin-top:auto}
+.copyrow{display:grid;grid-template-columns:repeat(3,minmax(0,200px));justify-content:end;gap:8px;margin-top:auto}
 .copyrow .btn{position:relative;z-index:1;min-width:0;min-height:44px;padding:0 6px;font-size:16px}
-.copyrow .copy-holes{grid-column:1}.copyrow .copy-updates{grid-column:2}
+.copyrow .copy-all{grid-column:1}.copyrow .copy-holes{grid-column:2}.copyrow .copy-updates{grid-column:3}
 .copyrow .l1,.copyrow .l2{display:inline-flex;align-items:center;gap:7px}
 .copyrow svg{flex:none;width:17px;height:17px}
-/* too narrow for both side by side: one below the other, so no label is squeezed */
+/* too narrow for them side by side: one below the other, so no label is squeezed */
 @media(max-width:419px){
 .copyrow{grid-template-columns:minmax(0,1fr)}
-.copyrow .copy-holes,.copyrow .copy-updates{grid-column:1}
+.copyrow .btn[class]{grid-column:1}
 }
 /* on the security page they close the line below the numbers */
-.counts>.copyrow{grid-template-columns:repeat(2,180px);margin:0 0 0 auto}
-@media(max-width:599px){.counts>.copyrow{flex:1 1 100%;grid-template-columns:repeat(2,minmax(0,1fr))}}
+.counts>.copyrow{grid-template-columns:repeat(3,180px);margin:0 0 0 auto}
+@media(max-width:599px){.counts>.copyrow{flex:1 1 100%;grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:419px){.counts>.copyrow{grid-template-columns:minmax(0,1fr)}}
+/* room for two beside each other: the one for both stands across above them */
+@media(min-width:420px) and (max-width:559px){
+.quad .copyrow,.counts>.copyrow{grid-template-columns:repeat(2,minmax(0,200px))}
+.copyrow .copy-all{grid-column:1/3}.copyrow .copy-holes{grid-column:1}.copyrow .copy-updates{grid-column:2}
+}
+/* two narrow tiles beside each other: one row without the signs, so that the list keeps its room */
+@media(min-width:900px) and (max-width:1079px){.quad .copyrow .btn{font-size:15px}.quad .copyrow .l1 svg{display:none}}
 
 /* ---- settings: one card below the other, its name left and its content right ---- */
 .set{display:grid;gap:var(--gap);align-content:start}

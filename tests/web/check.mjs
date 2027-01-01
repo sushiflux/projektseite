@@ -1041,14 +1041,14 @@ describe('behaviour', { concurrency: 8 }, () => {
       for (let i = 0; i < Math.min(total, 30); i++) {
         await page.keyboard.press('Tab');
         const at = await page.evaluate(() => {
-          // a name and the heading of a tile draw their ring around all of it
-          const e = document.activeElement, s = getComputedStyle(e, e.matches('a.name, a.go') ? '::after' : null);
+          // a name draws its ring around all of its tile, the heading of a tile on the page of a project lets the tile draw it
+          const at = document.activeElement, e = at.matches('.tile4 a.go') ? at.closest('.tile4') : at, s = getComputedStyle(e, e.matches('a.name') ? '::after' : null);
           const lum = (c) => c.match(/[\d.]+/g).slice(0, 3).map(Number).map((n) => { n /= 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4; }).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
           // the ring lies outside the element, or inside it where its offset is negative
           let under = parseFloat(s.outlineOffset) < 0 ? e : e.parentElement;
           while (under.parentElement && getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)') under = under.parentElement;
           const a = lum(s.outlineColor), b = lum(getComputedStyle(under).backgroundColor);
-          return { tag: e.tagName, what: e.className + ' ' + (e.getAttribute('href') || e.getAttribute('data-act') || e.getAttribute('aria-label') || ''), ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
+          return { tag: at.tagName, what: at.className + ' ' + (at.getAttribute('href') || at.getAttribute('data-act') || at.getAttribute('aria-label') || ''), ring: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2,
             contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) };
         });
         assert.ok(at.ring, path + ': no focus ring on ' + at.what);

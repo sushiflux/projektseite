@@ -262,7 +262,7 @@ eine Reparatur gibt.
 **Wartet auf den Hersteller:** Als Lücke zählt nur, was du schließen kannst. Gibt es noch keine Reparatur, steht der Eintrag grau am Ende der
 Liste und rückt nach oben, sobald es eine gibt. Dringendes bleibt immer oben, auch ohne Reparatur.
 
-**Lücken kopieren, Updates kopieren:** ergibt einen fertigen Auftrag. Füge ihn in eine KI ein, die in dem Projekt geöffnet ist.
+**Alles kopieren, Lücken kopieren, Updates kopieren:** ergibt einen fertigen Auftrag. „Alles kopieren“ nimmt beides in einem, erst die Lücken, dann die Updates. Füge ihn in eine KI ein, die in dem Projekt geöffnet ist.
 
 **Passwörter und Schlüssel:** Gezeigt werden nur Art, Datei und Zeile. Der Wert selbst steht nie im Ergebnis, im Log oder in einer Datei des
 Prüfers. Verdächtiges in Test- und Beispieldateien und Stellen, die das Projekt selbst ausnimmt, stehen nur als Anzahl in den Hinweisen. Die

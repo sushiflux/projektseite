@@ -890,6 +890,13 @@ window.ProjektSicherheit = function (H) {
     : [...groupBy(row.finds, (f) => [f.gruppe, f.version, targetOf(f), f.schad].join('\u0000')).values()].map((finds) => ({ row, finds, f: finds[0],
       places: unique(finds.flatMap((f) => f.wo).map((w) => one(w, PLACE))).filter(Boolean) }))));
   const tasksFor = (e, kind) => tasksOf(lists(e)[kind === 'holes' ? 'cards' : 'updates']);
+  /** The parts of a copied task: one list, or for "all" first the holes, then the updates. */
+  const partsFor = (e, kind) => (kind === 'all' ? ['holes', 'updates'] : [kind]).map((part) => tasksFor(e, part));
+  /** How many entries a button copies. "all" is worth a button only when there is something in both lists. */
+  function copyCount(e, kind) {
+    const sizes = partsFor(e, kind).map((tasks) => tasks.length);
+    return sizes.every((n) => n > 0) ? sizes.reduce((sum, n) => sum + n, 0) : 0;
+  }
 
   function entryText(task, updates) {
     if (task.file) {
@@ -908,8 +915,8 @@ window.ProjektSicherheit = function (H) {
     ].filter(Boolean).join('\n');
   }
   /** Everything that is changed in the same files stands together: that is one job. */
-  function listText(tasks, updates) {
-    let n = 0;
+  function listText(tasks, updates, before) {
+    let n = before || 0;
     return [...groupBy(tasks, (t) => t.places.join('\u0000')).values()].map((own) => {
       const places = own[0].places;
       const head = !places.length ? 'Ohne Angabe der Datei:' : places.length === 1 ? 'Datei: ' + places[0]
@@ -931,6 +938,8 @@ window.ProjektSicherheit = function (H) {
     sonstige: 'Andere Programme: Ändere die Version dort, wo das Projekt sie festlegt, und halte dich an die Anleitung des Herstellers.',
   };
 
+  const FAMILY = ' Pakete einer Familie (gleicher Anfang im Namen) hebst du zusammen auf Versionen an, die laut Herausgeber zusammenpassen.';
+
   /** What the result is worth: said in the task whenever it is old, failed or has gaps. */
   function doubts(p, e, holes) {
     const d = e.geprueft, out = ['Stand der Prüfung: ' + fullDate(d) + ' um ' + clock(d) + ' Uhr.'];
@@ -947,13 +956,15 @@ window.ProjektSicherheit = function (H) {
   }
 
   /**
-   * The whole task in German, ready to paste into an assistant that is open in the project: every entry of one list, never
-   * only what a tile shows, then the way through it.
+   * The whole task in German, ready to paste into an assistant that is open in the project: every entry of one list or of
+   * both, never only what a tile shows, then the way through it.
    */
   function taskText(p, e, kind) {
-    const holes = kind === 'holes', tasks = tasksFor(e, kind), programs = tasks.filter((t) => t.f), vendor = lists(e).vendor;
+    const both = kind === 'all', holes = kind !== 'updates', parts = partsFor(e, kind), tasks = parts.flat(), programs = tasks.filter((t) => t.f), vendor = lists(e).vendor;
     const real = tasks.some((t) => t.file || isHole(t.f.gruppe)), ends = programs.some((t) => t.f.gruppe === 'ende');
-    const task = !holes ? 'Installiere in diesem Projekt die Updates aus der Liste unten. Für sie ist keine Lücke bekannt, die zählt.'
+    const task = both ? (real ? 'Schließe in diesem Projekt zuerst die Sicherheitslücken aus Teil 1 der Liste unten' + (ends ? ' und löse die Versionen ab, deren Unterstützung endet' : '')
+      : 'Bringe in diesem Projekt zuerst die Versionen aus Teil 1 der Liste unten, deren Unterstützung endet, auf unterstützte Versionen') + '. Installiere danach die Updates aus Teil 2, für sie ist keine Lücke bekannt, die zählt.'
+      : !holes ? 'Installiere in diesem Projekt die Updates aus der Liste unten. Für sie ist keine Lücke bekannt, die zählt.'
       : !real ? 'Bringe in diesem Projekt die Versionen aus der Liste unten, deren Unterstützung endet, auf unterstützte Versionen.'
         : 'Schließe in diesem Projekt die Sicherheitslücken aus der Liste unten' + (ends ? ' und löse die Versionen ab, deren Unterstützung endet.' : '.');
     const kinds = Object.keys(WAYS).filter((art) => programs.some((t) => (WAYS[t.f.art] ? t.f.art : 'sonstige') === art));
@@ -962,9 +973,12 @@ window.ProjektSicherheit = function (H) {
     const steps = [
       'Lies zuerst die Regeln dieses Projekts und halte dich daran: CLAUDE.md, AGENTS.md, README, CONTRIBUTING und die Kommentare in den genannten Dateien. Wo sie einen anderen Weg vorgeben als dieser Auftrag, gilt ihr Weg.',
       'Finde heraus, wie das Projekt gebaut und getestet wird, und ob beides vor deiner Änderung klappt.',
-      !programs.length ? null : (holes ? 'Hebe die Versionen an: mindestens auf die genannte, aber nur so weit wie nötig, keine Vorabversionen. Gibt es die genannte Version nicht, sieh in der Meldung nach, ab welcher Version es behoben ist.'
+      both ? 'Erledige Teil 1 ganz, baue und teste, und beginne erst dann mit Teil 2. So ist die Sicherheit fertig, auch wenn ein Update Ärger macht.' : null,
+      both ? 'Teil 1: Hebe die Versionen mindestens auf die genannte an, aber nur so weit wie nötig. Gibt es die genannte Version nicht, sieh in der Meldung nach, ab welcher Version es behoben ist. Teil 2: Hebe auf die neueste Version an, kleine Sprünge zuerst und zusammen, jeden Sprung auf eine neue Hauptversion einzeln. In beiden Teilen keine Vorabversionen.'
+        + (packages ? FAMILY : '') : null,
+      both || !programs.length ? null : (holes ? 'Hebe die Versionen an: mindestens auf die genannte, aber nur so weit wie nötig, keine Vorabversionen. Gibt es die genannte Version nicht, sieh in der Meldung nach, ab welcher Version es behoben ist.'
         : 'Hebe die Versionen an, keine Vorabversionen. Kleine Sprünge zuerst und zusammen, jeden Sprung auf eine neue Hauptversion einzeln.')
-        + (packages ? ' Pakete einer Familie (gleicher Anfang im Namen) hebst du zusammen auf Versionen an, die laut Herausgeber zusammenpassen.' : ''),
+        + (packages ? FAMILY : ''),
       ...kinds.map((art) => WAYS[art]),
       !programs.length ? null : 'Lies vor jedem Versionssprung die offiziellen Release Notes, achte auf brechende Änderungen und passe den Code an, wo es nötig ist.',
       stuck ? 'Wofür es keine Reparatur gibt: Schlag mir vor, wie wir es abschalten oder ersetzen, und entscheide das nicht selbst.' : null,
@@ -973,7 +987,7 @@ window.ProjektSicherheit = function (H) {
       !programs.length ? null : 'Prüfe nach, dass die neuen Versionen wirklich in der Sperrdatei oder im gebauten Ergebnis stehen und die alten nirgends mehr, auch nicht indirekt.',
       'Geht ein Eintrag nicht, mach mit den anderen weiter und nenn am Ende den Grund.',
       'Ändere nur dieses Projekt. Committe und veröffentliche nichts, außer die Regeln des Projekts sehen das vor.',
-      'Schließe mit einer kurzen Tabelle ab: Eintrag, alte Version, neue Version, ' + (holes ? 'geschlossen oder offen' : 'erledigt oder offen') + ', Grund.',
+      'Schließe mit einer kurzen Tabelle ab: Eintrag, alte Version, neue Version, ' + (both ? 'geschlossen, erledigt oder offen' : holes ? 'geschlossen oder offen' : 'erledigt oder offen') + ', Grund.',
     ].filter(Boolean);
     return [
       'Projekt: ' + one(p.ordner, NAME),
@@ -986,7 +1000,9 @@ window.ProjektSicherheit = function (H) {
       '',
       'Anfang der Liste (' + count(tasks.length, 'Eintrag', 'Einträge') + ')',
       '',
-      listText(tasks, !holes),
+      ...(!both ? [listText(tasks, !holes)] : [
+        'Teil 1: ' + (real ? 'Sicherheitslücken' : 'Unterstützung endet') + ' (' + count(parts[0].length, 'Eintrag', 'Einträge') + ')', '', listText(parts[0], false), '',
+        'Teil 2: Updates (' + count(parts[1].length, 'Eintrag', 'Einträge') + ')', '', listText(parts[1], true, parts[0].length)]),
       '',
       'Ende der Liste',
       '',
@@ -997,12 +1013,12 @@ window.ProjektSicherheit = function (H) {
     ].join('\n') + '\n';
   }
 
-  const LISTS = { holes: ['Lücken kopieren', 'Die Lücken'], updates: ['Updates kopieren', 'Die Updates'] };
+  const LISTS = { all: ['Alles kopieren', 'Lücken und Updates'], holes: ['Lücken kopieren', 'Die Lücken'], updates: ['Updates kopieren', 'Die Updates'] };
   const owners = new Map();
   /** The buttons for the lists that have entries; each keeps its own place in the row. What waits for the vendor gets none. */
   function copyRow(p) {
     const s = view(p.ordner), name = p.ordner;
-    const has = ['holes', 'updates'].map((kind) => [kind, tasksFor(s.e, kind).length]).filter(([, n]) => n);
+    const has = Object.keys(LISTS).map((kind) => [kind, copyCount(s.e, kind)]).filter(([, n]) => n);
     if (!has.length) return null;
     owners.set(name, p);
     return el('div', { c: 'copyrow', k: 'copyrow' }, has.map(([kind, n]) => {
@@ -1024,7 +1040,7 @@ window.ProjektSicherheit = function (H) {
   async function copy(button) {
     const kind = button.dataset.act.slice(5), name = button.dataset.name;
     const p = owners.get(name), e = view(name).e;
-    if (!p || !tasksFor(e, kind).length) return;
+    if (!p || !copyCount(e, kind)) return;
     const text = taskText(p, e, kind);
     const ok = await writeClipboard(text);
     button.focus({ preventScroll: true });

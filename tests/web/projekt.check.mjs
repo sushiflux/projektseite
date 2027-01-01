@@ -167,11 +167,11 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
         const { mock, v, page } = await start(state, '/zeitwerk/', { width, height });
         const card = tile(page, 'sicherheit');
         const buttons = card.locator('.copyrow .btn');
-        assert.deepEqual(await buttons.allInnerTexts().then((x) => x.map((s) => s.trim())), ['Lücken kopieren', 'Updates kopieren']);
-        const [frame, list, first, second] = await Promise.all([card, card.locator('.tbox'), buttons.nth(0), buttons.nth(1)].map((l) => l.boundingBox()));
-        assert.ok(first.y >= list.y + list.height - 1 && (width < 420 ? second.y >= first.y + first.height && first.x === second.x : first.y === second.y && first.x + first.width <= second.x), 'the buttons are not below the list, side by side or on a phone one below the other');
-        assert.ok(second.x + second.width <= frame.x + frame.width && first.x >= frame.x && second.y + second.height <= frame.y + frame.height, 'the buttons stick out');
-        for (const i of [0, 1]) {
+        assert.deepEqual(await buttons.allInnerTexts().then((x) => x.map((s) => s.trim())), ['Alles kopieren', 'Lücken kopieren', 'Updates kopieren']);
+        const [frame, list, first, second, third] = await Promise.all([card, card.locator('.tbox'), buttons.nth(0), buttons.nth(1), buttons.nth(2)].map((l) => l.boundingBox()));
+        assert.ok(first.y >= list.y + list.height - 1 && [[first, second], [second, third]].every(([a, b]) => (width < 420 ? b.y >= a.y + a.height && a.x === b.x : a.y === b.y && a.x + a.width <= b.x)), 'the buttons are not below the list, side by side or on a phone one below the other');
+        assert.ok(third.x + third.width <= frame.x + frame.width && first.x >= frame.x && third.y + third.height <= frame.y + frame.height, 'the buttons stick out');
+        for (const i of [0, 1, 2]) {
           assert.ok(await buttons.nth(i).evaluate((e) => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), 'the link of the tile lies over a button');
           assert.ok(await buttons.nth(i).evaluate((e) => e.scrollWidth <= e.clientWidth && [...e.querySelectorAll('.l1, .l2')].every((s) => s.getBoundingClientRect().width <= e.clientWidth - 12)), 'a label is squeezed');
         }

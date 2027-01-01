@@ -922,6 +922,10 @@ const UPDATES = ['Projekt: Apfelkiste', '', 'Aufgabe: Installiere in diesem Proj
   'Ende der Liste', '', 'So gehst du vor:',
   ...numbered([...RULES, 'Hebe die Versionen an, keine Vorabversionen. Kleine Sprünge zuerst und zusammen, jeden Sprung auf eine neue Hauptversion einzeln. ' + FAMILY, NPM, NOTES, ...END('erledigt')]), ''].join('\n');
 
+const part = (text, from, to) => text.slice(text.indexOf(from), text.indexOf(to)).trim();
+const ALL_LIST = ['Anfang der Liste (5 Einträge)', '', 'Teil 1: Sicherheitslücken (3 Einträge)', '', part(HOLES, 'Datei: src', 'Ende der Liste'), '',
+  'Teil 2: Updates (2 Einträge)', '', part(UPDATES, 'Datei: frontend', 'Ende der Liste').replace('\n1. ', '\n4. ').replace('\n2. ', '\n5. '), '', 'Ende der Liste'].join('\n');
+
 function registerCopy({ describe, test, assert, open, startMock, ready, refresh, boxes, inspect, shot }) {
   const openAt = async (state, path, options = {}) => {
     const mock = await startMock(state);
@@ -948,6 +952,9 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
           const holes = page.locator(box + ' .copy-holes'), updates = page.locator(box + ' .copy-updates');
           assert.equal(await holes.getAttribute('aria-label'), 'Lücken kopieren, 3 Einträge');
           assert.equal(await updates.getAttribute('aria-label'), 'Updates kopieren, 2 Einträge');
+          const all = page.locator(box + ' .copy-all');
+          assert.equal(await all.getAttribute('aria-label'), 'Alles kopieren, 5 Einträge');
+          assert.ok(await page.locator(box + ' .copyrow .btn').evaluateAll((list) => list.every((e) => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth)), 'a label is squeezed');
           await holes.scrollIntoViewIfNeeded();
           const still = () => boxes(page, 'main .area, main .sum, main .thead, main .tnum, main .counts > *, main .sline, main .copyrow .btn, main .cards, main .ups');
           // "Support endet" is the longest word of the numbers and must not run into its neighbour
@@ -980,6 +987,13 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
           assert.equal(await page.evaluate(() => document.activeElement.dataset.act), 'copy-updates');
           assert.equal(new URL(page.url()).pathname, path, 'the button opened something');
           assert.ok(await updates.evaluate((e) => getComputedStyle(e).outlineStyle) !== 'none', 'no focus ring');
+          // both lists in one task: the holes first, numbered on, and what waits for the vendor at the end
+          const both = await copied(page, all);
+          assert.equal(part(both, 'Anfang der Liste', '\n\nSo gehst du vor:'), ALL_LIST);
+          assert.match(both, /^Aufgabe: Schließe in diesem Projekt zuerst die Sicherheitslücken aus Teil 1 .* Installiere danach die Updates aus Teil 2/m);
+          assert.match(both, /^3\. Erledige Teil 1 ganz, baue und teste, und beginne erst dann mit Teil 2\./m);
+          assert.equal(both.match(/^\d+\. npm: /gm).length, 1);
+          assert.ok(both.trimEnd().endsWith('Nicht anfassen, dafür gibt es noch keine Reparatur vom Hersteller:\n- zip-lesen 3.0.2'));
           await inspect(page, where + ' ' + width);
           await finish(t);
         });
@@ -989,17 +1003,18 @@ function registerCopy({ describe, test, assert, open, startMock, ready, refresh,
         const only = (funde) => securityOf({ Apfelkiste: checked(funde) });
         const t = await openAt({ security: only([finding('update', 'React')]) }, path);
         const { page, mock } = t;
-        const count = async () => [await page.locator(box + ' .copy-holes').count(), await page.locator(box + ' .copy-updates').count()];
-        assert.deepEqual(await count(), [0, 1]);
+        const count = () => Promise.all(['all', 'holes', 'updates'].map((kind) => page.locator(box + ' .copy-' + kind).count()));
+        assert.deepEqual(await count(), [0, 0, 1]);
         const at = await page.locator(box + ' .copy-updates').boundingBox();
         mock.state.security = only([finding('luecke', 'zip-lesen'), finding('update', 'React')]);
         await refresh(page);
         await page.waitForSelector(box + ' .copy-holes');
         assert.deepEqual(await page.locator(box + ' .copy-updates').boundingBox(), at, 'the other button moved');
+        assert.deepEqual(await count(), [1, 1, 1]);
         mock.state.security = only([finding('luecke', 'zip-lesen')]);
         await refresh(page);
         await page.waitForSelector(box + ' .copy-updates', { state: 'detached' });
-        assert.deepEqual(await count(), [1, 0]);
+        assert.deepEqual(await count(), [0, 1, 0]);
         for (const empty of [only([]), securityOf({}), securityOf({ Apfelkiste: checked([], { stand: 'nichts', geprueft: null }) })]) {
           mock.state.security = empty;
           await refresh(page);
