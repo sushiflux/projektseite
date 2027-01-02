@@ -319,6 +319,33 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
+    test('what is kept for the next page holds no titles and no texts: the scripts of a mockup could read it', async () => {
+      const projects = sampleProjects(), { mock, v, page } = await start({ projects });
+      const kept = await page.evaluate(() => sessionStorage.getItem('projuvo-projekte')), list = JSON.parse(kept);
+      assert.deepEqual(list.map((p) => p.ordner), projects.map((p) => p.ordner));
+      for (const p of list) {
+        assert.deepEqual(Object.keys(p).filter((k) => !['ordner', 'pfad', 'mockups', 'liste', 'zuletzt', 'arbeitstage', 'marke'].includes(k)), []);
+        assert.equal(typeof p.liste, 'boolean');
+        if (p.mockups && p.mockups.zahlen) assert.deepEqual(Object.keys(p.mockups.zahlen).filter((k) => !['alle', 'offen', 'bau', 'fertig'].includes(k)), []);
+      }
+      const names = projects.flatMap((p) => (p.mockups && p.mockups.zahlen && p.mockups.zahlen.namen) || []);
+      assert.ok(names.length > 0);
+      assert.deepEqual(names.filter((n) => kept.includes(n)), []);
+      await finish(mock, v);
+    });
+
+    test('what a mockup writes into the kept list leads to no other site', async () => {
+      const bad = ['/example.invalid/x', '\\\\example.invalid', 'a/../../example.invalid'].map((pfad) => ({ ordner: 'Fremd', pfad })), good = { ordner: 'Apfelkiste', pfad: 'apfelkiste' };
+      // the answer of the server never comes, so the kept list stays on the page
+      const mock = await startMock({ projects: sampleProjects() }), v = await open(mock, { init: `sessionStorage.setItem('projuvo-projekte', ${JSON.stringify(JSON.stringify([...bad, good]))})` });
+      await v.page.route('**/_api/projekte', () => {});
+      await v.go('/');
+      await v.page.waitForSelector('.lib .book');
+      assert.deepEqual(await v.page.$$eval('.lib .book', (els) => els.map((e) => e.getAttribute('href'))), ['/apfelkiste/']);
+      await v.done();
+      await mock.close();
+    });
+
     test('signing out forgets names and colours kept in the browser', async () => {
       const { mock, v, page } = await start({ konto: sampleAccount(), ...brands(sampleProjects(), { sternwarte: { logo: 'logo' } }) }, '/', { init: () => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem('projektseite-konto', '1'); } } });
       await page.waitForSelector('.acctx');

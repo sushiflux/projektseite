@@ -313,7 +313,9 @@ OSV-Scanner und Trivy stehen unter Apache-2.0, Gitleaks unter MIT. Sie sind in `
 - Aus `.git` liest der Webserver nur, wann zuletzt etwas eingetragen wurde und an welchen der letzten 14 Tage ein Commit dazukam
   (für „Zuletzt“ und „Oft bearbeitet“). Name, Mailadresse, Nachricht und Kennung gehen nie hinaus, und jede Anfrage nach `.git` gibt 404.
 - Der Webserver hört nur auf `127.0.0.1`, weist fremde Hostnamen ab und bindet alle Ordner nur lesend ein.
-- Mockup-Seiten laufen abgeschottet: Sie können nichts absenden, nichts von außen laden und keine neuen Fenster öffnen.
+- Mockup-Seiten laufen eingeschränkt: Sie laden nichts von außen, schicken keine Formulare und Anfragen ab und öffnen keine neuen Fenster.
+  Ganz dicht ist das nicht: Ein Skript in einem Mockup kann den eigenen Tab auf eine fremde Adresse schicken und dabei mitgeben, was es lesen
+  kann, auch Namen, Zahlen und Arbeitstage der Projekte in der Liste links. Öffne nur Mockups, deren Herkunft du kennst.
 - Der Prüfer hat keinen offenen Port, keinen Zugriff auf Docker, läuft ohne Root und kann nur in seine zwei Volumes schreiben. Sein Ergebnis
   liegt nicht als Datei auf der Seite, starten lässt er sich nur von der Seite selbst.
 - Es gibt keine Anmeldung. Wer an diesem Windows-Konto sitzt, sieht die Seite und kann die Einstellungen ändern.

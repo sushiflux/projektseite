@@ -19,6 +19,15 @@ window.ProjuvoRahmen = function (H) {
   const keep = () => session.set(KEEP, { filter: S.filter, y: list() ? list().scrollTop : 0 });
   const list = () => H.lib.querySelector('.groups');
 
+  /**
+   * What is kept of a project for the next page: what the library shows, never titles or texts. The pages of the mockups are
+   * the same origin, so each script in them can read it.
+   */
+  const slight = (p) => {
+    const m = p.mockups, z = m && m.zahlen;
+    return { ordner: p.ordner, pfad: p.pfad, mockups: m ? { zahlen: z ? { alle: z.alle, offen: z.offen, bau: z.bau, fertig: z.fertig } : null } : null, liste: !!p.liste, zuletzt: p.zuletzt, arbeitstage: p.arbeitstage, marke: p.marke };
+  };
+
   // ---------- what there is, per project: most important first ----------
   const LOOKS = {
     loading: ['', 'wird gelesen'], never: ['never', 'noch nie geprüft'], failed: ['warn', 'Prüfung gescheitert'], gone: ['warn', 'Prüfer nicht erreichbar'],
@@ -162,9 +171,9 @@ window.ProjuvoRahmen = function (H) {
 
   return {
     paint, again, groups, click, keydown, fit, settle, close: () => drawer(false),
-    /** The last answer of this visit, shown until the new one is there. */
-    recall() { const was = session.get(SEEN); S.last = Array.isArray(was) ? was.filter((p) => p && typeof p === 'object' && typeof p.pfad === 'string') : null; return S.last; },
-    remember(projects) { S.last = null; session.set(SEEN, projects); },
+    /** The last answer of this visit, shown until the new one is there. A mockup could have written it: an address with a slash leads elsewhere. */
+    recall() { const was = session.get(SEEN); S.last = Array.isArray(was) ? was.filter((p) => p && typeof p === 'object' && typeof p.pfad === 'string' && /^[^/\\]+$/.test(p.pfad)) : null; return S.last; },
+    remember(projects) { S.last = null; session.set(SEEN, projects.map(slight)); },
     forget() { session.drop(SEEN); session.drop(KEEP); },
   };
 };

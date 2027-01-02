@@ -80,11 +80,14 @@ async function apiProjekte(r) {
   json(r, 200, { projekte: liste });
 }
 
+/** The numbers of the mockups without the titles: every script of the page this goes into can read it. */
+const ohneTitel = (z) => z && { alle: z.alle, offen: z.offen, bau: z.bau, fertig: z.fertig };
+
 /** What the library beside a Mockup-Zentrale shows of every project, or null: without it the page still works. */
 async function bibliothek(r) {
   try {
     if (projekte.fehlt()) return null;
-    const liste = await kacheln(r, projekte.ordner(), (o, { mockups, offen }) => ({ ordner: o.ordner, pfad: o.pfad, mockups: mockups && { zahlen: mockups.zahlen }, liste: !!offen, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), marke: marke.marke(o) }));
+    const liste = await kacheln(r, projekte.ordner(), (o, { mockups, offen }) => ({ ordner: o.ordner, pfad: o.pfad, mockups: mockups && { zahlen: ohneTitel(mockups.zahlen) }, liste: !!offen, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), marke: marke.marke(o) }));
     return { projekte: liste, sicherheit: sicherheit.knapp(liste.map((p) => p.ordner)) };
   } catch (fehler) {
     r.variables.hinweis = 'Bibliothek neben den Mockups fehlt: ' + fehler.message;

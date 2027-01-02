@@ -40,7 +40,9 @@ test('Die Bibliothek bekommt Namen, Zahlen und Tage, keine Titel, keine Pfade un
   for (const [i, p] of stand.projekte.entries()) {
     assert.deepEqual(Object.keys(p), ['ordner', 'pfad', 'mockups', 'liste', 'zuletzt', 'arbeitstage', 'marke']);
     assert.deepEqual([p.pfad, p.zuletzt, p.arbeitstage, p.marke, p.liste], [liste[i].pfad, liste[i].zuletzt, liste[i].arbeitstage, liste[i].marke, !!liste[i].liste]);
-    assert.deepEqual(p.mockups, liste[i].mockups && { zahlen: liste[i].mockups.zahlen });
+    // the numbers only: the overview also names the open mockups, and those titles are not for the scripts of another project
+    const z = liste[i].mockups && liste[i].mockups.zahlen;
+    assert.deepEqual(p.mockups, liste[i].mockups && { zahlen: z && { alle: z.alle, offen: z.offen, bau: z.bau, fertig: z.fertig } });
   }
   assert.deepEqual(Object.keys(stand.sicherheit), stand.projekte.map((p) => p.ordner));
   for (const s of Object.values(stand.sicherheit)) assert.deepEqual(Object.keys(s), ['stand', 'geprueft', 'alt', 'teils', 'zahlen']);
