@@ -38,7 +38,10 @@ window.ProjuvoRahmen = function (H) {
       // a link that only changes this page, or opens another tab, hands nothing over
       if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || link.target || link.dataset.push) return;
       const to = new URL(link.href);
-      if (to.origin === location.origin && !/^\/[^/]+\/mockups(\/|$)/.test(to.pathname)) session.set(PLACE, scrolled()); else session.drop(PLACE);
+      if (to.origin === location.origin && !/^\/[^/]+\/mockups(\/|$)/.test(to.pathname)) { session.set(PLACE, scrolled()); return; }
+      session.drop(PLACE);
+      // on the PC the mockups have another address, which learns the filter from the web server (adressen.js)
+      if (to.origin === location.origin && /^projekte(\.localhost)?$/.test(location.hostname)) doc.cookie = 'projuvo-filter=' + (S.filter || 'alle') + '; path=/; max-age=10; SameSite=Strict';
     });
     return { filter, y: sent ? Number(sent[2]) : typeof here === 'number' ? here : typeof handed === 'number' ? handed : 0, keep };
   }

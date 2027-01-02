@@ -47,7 +47,10 @@
   // ---------- one theme for the whole site: the cookie of Projuvo ----------
   const shown = () => (root.dataset.m === 'dark' ? 'dark' : 'light');
   const chosen = () => (/(?:^|; )clr-mode=(light|dark)(?:;|$)/.exec(document.cookie) || [])[1];
-  const remember = () => { document.cookie = 'clr-mode=' + shown() + '; path=/; max-age=31536000; SameSite=Strict'; };
+  const write = (mode) => { document.cookie = 'clr-mode=' + mode + '; path=/; max-age=31536000; SameSite=Strict'; };
+  // where the mockups have an address of their own (heim.js), the site is another one: links lead there, and it hears of a switch
+  const heim = window.projuvoHeim, site = heim ? heim.haupt : '';
+  const remember = () => { const before = chosen(), now = shown(); write(now); if (heim && before && before !== now) heim.sagen(now); };
   function follow() {
     const want = chosen();
     // an address that asks for a mode wins for this visit
@@ -60,10 +63,11 @@
     button.click();
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   }
-  follow();
+  const ask = () => { follow(); if (heim) heim.fragen((mode) => { if (mode !== chosen()) { write(mode); follow(); } }); };
+  ask();
   new MutationObserver(remember).observe(root, { attributes: true, attributeFilter: ['data-m'] });
-  window.addEventListener('pageshow', follow);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') follow(); });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) ask(); else follow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') ask(); });
 
   // ---------- the bar ----------
   function projectName() {
@@ -105,7 +109,7 @@
   /** One link back to the project: its logo or sign, then its wordmark or its name. */
   function brand() {
     const name = projectName(), back = 'Zurück zu ' + name, base = '/' + at[1] + '/_marke/';
-    const link = node('a', 'ps-project', { href: '/' + at[1] + '/', 'aria-label': back, title: back }, [node('span', 'ps-nm', null, [name])]);
+    const link = node('a', 'ps-project', { href: site + '/' + at[1] + '/', 'aria-label': back, title: back }, [node('span', 'ps-nm', null, [name])]);
     Promise.all([shared(), picture(base + 'logo-hell'), picture(base + 'logo-dunkel'), picture(base + 'wortmarke-dunkel')]).then(([marks, light, dark, word]) => {
       if (!marks) return;
       const slot = (img, kind) => {
@@ -129,9 +133,9 @@
     // data-tip is the tooltip the Zentrale draws itself
     const tip = (href, label, drawing, cls) => node('a', cls, { href, 'aria-label': label, 'data-tip': label }, [drawn(drawing)]);
     // house, project, then the page as a place inside it
-    const haus = node('div', 'ps-haus', null, [tip('/', 'Alle Projekte', HOUSE, 'ps-home'), node('div', 'ps-way', null, [brand(),
+    const haus = node('div', 'ps-haus', null, [tip(site + '/', 'Alle Projekte', HOUSE, 'ps-home'), node('div', 'ps-way', null, [brand(),
       node('span', 'ps-sep', { 'aria-hidden': 'true' }, [drawn(CHEVRON)]), node('span', 'ps-title', null, ['Mockups'])])]);
-    const tools = node('div', 'ps-tools', null, [tip('/einstellungen/', 'Einstellungen', GEAR), tip('/_seite/ueber.html', 'Über Projuvo', INFO)]);
+    const tools = node('div', 'ps-tools', null, [tip(site + '/einstellungen/', 'Einstellungen', GEAR), tip(site + '/_seite/ueber.html', 'Über Projuvo', INFO)]);
     return [haus, tools, node('span', 'ps-break', { 'aria-hidden': 'true' })];
   }
 

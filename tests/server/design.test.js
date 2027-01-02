@@ -22,8 +22,8 @@ const get = (pfad, keks, mehr = {}, method = 'GET') => hole(PORT, pfad, { method
 
 // the pages of Modern bring what was known last about the projects, as soon as somebody has asked for them
 const ohneStand = (text) => text.replace(/<script type="application\/json" id="projuvo-stand">[^<]*<\/script>\n/, '');
-const KACHEL = ['design=kachel', 'clr-mode=dark; design=kachel', 'design=kachel; clr-mode=dark', 'a=1; design=kachel; b=2'];
-const MODERN = [undefined, '', 'design=modern', 'design=', 'design=KACHEL', 'design=Kachel', 'design=kacheln', 'design=kachel-x', 'design="kachel"', 'design=../kachel', 'design=%6bachel',
+const KACHEL = ['__Host-design=kachel', '__Host-design=kachel; design=modern', 'design=modern; __Host-design=kachel', 'design=kachel', 'clr-mode=dark; design=kachel', 'design=kachel; clr-mode=dark', 'a=1; design=kachel; b=2'];
+const MODERN = [undefined, '__Host-design=modern; design=kachel', 'design=kachel; __Host-design=modern', 'design=kachel; __Host-design=', '', 'design=modern', 'design=', 'design=KACHEL', 'design=Kachel', 'design=kacheln', 'design=kachel-x', 'design="kachel"', 'design=../kachel', 'design=%6bachel',
   'xdesign=kachel', 'x-design=kachel', 'a=design=kachel', 'clr-mode=dark'];
 
 test('Ohne Wahl und mit jedem anderen Wert kommt Modern, nur „kachel“ gibt Kachel', async () => {
@@ -53,22 +53,24 @@ test('Über und Konto: dieselbe Adresse, je Design eine Datei, dieselbe Regel', 
   }
 });
 
-const ZEILE = '<script src="/_seite/kachel/haus.js" data-projekt="Alpha" defer></script>\n';
-const ALT = SEITE.replace('</head>', haus.VORAB_KACHEL + '</head>').replace('</body>', ZEILE + '</body>');
+// the address of a project learns the design from the site and keeps it in a cookie of its own, see adressen.test.js
+const DORT = '__Host-projuvo=kachel.', HEIM = { haupt: 'http://projekte.localhost', host: 'projekte.localhost', pfad: 'alpha', design: 'kachel' };
+const ZEILE = '<script src="/_seite/heim.js" data-haupt="http://projekte.localhost" data-design="kachel" defer></script>\n<script src="/_seite/kachel/haus.js" data-projekt="Alpha" defer></script>\n';
+const ALT = SEITE.replace('</head>', haus.VORAB_KACHEL + haus.umzug(HEIM) + '</head>').replace('</body>', ZEILE + '</body>');
 
 test('Zentrale in Kachel: das Aufräumen und die zwei Zeilen von früher, nichts über die Projekte', async () => {
   assert.match(haus.VORAB_KACHEL, /^<script>[^<]*<\/script>\n<link rel="preload" as="style" href="\/_seite\/kachel\/zentrale\.css">\n$/);
   for (const ziel of [{}, { 'Sec-Fetch-Dest': 'document' }, { 'Sec-Fetch-Dest': 'iframe' }]) {
-    const a = await get('/alpha/mockups/', 'design=kachel', ziel);
+    const a = await get('/alpha/mockups/', DORT, ziel);
     assert.deepEqual([a.status, a.text], [200, ALT], JSON.stringify(ziel));
     assert.deepEqual([a.headers['cache-control'], a.headers.vary], ['no-cache', 'Cookie']);
   }
   // also when facts are handed in, they stay out
-  assert.equal(haus.einfuegen(Buffer.from(SEITE), 'Alpha', { projekte: [{ ordner: 'x' }] }, true).toString(), ALT);
+  assert.equal(haus.einfuegen(Buffer.from(SEITE), 'Alpha', { projekte: [{ ordner: 'x' }] }, true, HEIM).toString(), ALT);
 });
 
 test('Zentrale in Modern: die neuen Zeilen mit dem eigenen Projekt', async () => {
-  for (const keks of [undefined, 'design=modern', 'design=unsinn']) {
+  for (const keks of [undefined, '__Host-projuvo=modern.', '__Host-projuvo=unsinn.', 'design=kachel', 'projuvo=kachel.']) {
     const a = await get('/alpha/mockups/', keks, { 'Sec-Fetch-Dest': 'document' });
     assert.match(a.text, /<script type="application\/json" id="projuvo-projekt">/, String(keks));
     assert.ok(a.text.includes(haus.VORAB) && a.text.includes('<script src="/_seite/haus.js" data-projekt="Alpha" defer></script>\n') && !a.text.includes('/kachel/'), String(keks));
@@ -77,9 +79,9 @@ test('Zentrale in Modern: die neuen Zeilen mit dem eigenen Projekt', async () =>
 });
 
 test('Zentrale: je Design ein eigener ETag, ein fremder gibt nie 304', async () => {
-  const neu = await get('/alpha/mockups/', undefined), alt = await get('/alpha/mockups/', 'design=kachel');
+  const neu = await get('/alpha/mockups/', undefined), alt = await get('/alpha/mockups/', DORT);
   assert.notEqual(neu.headers.etag, alt.headers.etag);
-  for (const [keks, eigen, fremd] of [[undefined, neu, alt], ['design=kachel', alt, neu]]) {
+  for (const [keks, eigen, fremd] of [[undefined, neu, alt], [DORT, alt, neu]]) {
     const gleich = await get('/alpha/mockups/', keks, { 'If-None-Match': eigen.headers.etag });
     assert.deepEqual([gleich.status, gleich.text, gleich.headers.vary], [304, '', 'Cookie'], String(keks));
     const anders = await get('/alpha/mockups/', keks, { 'If-None-Match': fremd.headers.etag });

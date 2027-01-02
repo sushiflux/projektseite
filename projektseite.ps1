@@ -146,6 +146,7 @@ function Zeig-Adressen([int]$port) {
     try { $bekannt = [bool](Get-Content -LiteralPath (Join-Path $env:SystemRoot 'System32\drivers\etc\hosts') | Where-Object { $_ -match '^\s*127\.0\.0\.1\s+([^#]*\s)?projekte(\s|#|$)' }) } catch { }
     if ($bekannt) { Sag "Adresse: http://projekte$anhang/" }
     else { Sag "Adresse: http://projekte.localhost$anhang/ (http://projekte$anhang/ geht erst mit einem Eintrag in der hosts-Datei)" }
+    Sag "Mockups: je Projekt unter einer eigenen Adresse (http://<projekt>.projekte.localhost$anhang/), dorthin führt die Seite von selbst."
 }
 
 # Git hooks (version.txt, dev changelog, backup of intern/) and the version the about page reads, from version.txt.

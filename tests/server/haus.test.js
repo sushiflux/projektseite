@@ -11,7 +11,8 @@ import haus from '../../server/njs/haus.js';
 import regel from '../../server/njs/regel.js';
 import { hole, starten } from './umgebung.js';
 
-const PORT = 18485, ZEILE = '<script src="/_seite/haus.js" data-projekt="Alpha" defer></script>\n';
+const HOST = 'alpha.projekte.localhost', HEIM = { haupt: 'http://projekte.localhost', host: 'projekte.localhost', pfad: 'alpha', design: 'modern' };
+const PORT = 18485, ZEILE = '<script src="/_seite/heim.js" data-haupt="http://projekte.localhost" data-design="modern" defer></script>\n<script src="/_seite/haus.js" data-projekt="Alpha" defer></script>\n';
 const SEITE = '<!doctype html><meta charset="utf-8"><title>Zentrale ü</title><body><p>Text mit </body> darin</p>\r\n<script src="_zentrale/daten.js"></script>\n<script src="_zentrale/app.js"></script>\n</body>\n</html>\n';
 const web = join(resolve(dirname(fileURLToPath(import.meta.url)), '../..'), 'web');
 let u, mockups;
@@ -69,9 +70,11 @@ test('Die Bibliothek: Namen, Zahlen und Tage, keine Titel, keine Pfade und keine
 });
 
 test('Die Bibliothek ist abgeschottet: eigene Herkunft, nichts nachladen, nur die eigenen Skripte', async () => {
-  const a = await get('/_bibliothek/'), csp = a.headers['content-security-policy'], teile = Object.fromEntries(csp.split('; ').map((t) => [t.split(' ')[0], t.split(' ').slice(1)]));
+  const a = await get('/_bibliothek/?p=alpha'), csp = a.headers['content-security-policy'], teile = Object.fromEntries(csp.split('; ').map((t) => [t.split(' ')[0], t.split(' ').slice(1)]));
   assert.deepEqual(teile.sandbox, ['allow-scripts', 'allow-top-navigation-by-user-activation'], 'nie allow-same-origin');
-  assert.deepEqual([teile['default-src'], teile['connect-src'], teile['form-action'], teile['base-uri'], teile['frame-ancestors'], teile['img-src'], teile['font-src']], [["'none'"], ["'none'"], ["'none'"], ["'none'"], ["'self'"], ['data:'], ['data:']]);
+  assert.deepEqual([teile['default-src'], teile['connect-src'], teile['form-action'], teile['base-uri'], teile['frame-ancestors'], teile['img-src'], teile['font-src']], [["'none'"], ["'none'"], ["'none'"], ["'none'"], ['http://' + HOST], ['data:'], ['data:']]);
+  // beside nothing else: no project, an unknown one, and an umlaut with a port
+  for (const [p, eltern] of [['', "'none'"], ['?p=gibtsnicht', "'none'"], ['?p=%25zz', "'none'"], ['?p=%25C3%25BCbung', 'http://xn--bung-zra.projekte.localhost:81']]) assert.ok((await get('/_bibliothek/' + p, { Host: 'projekte:81' })).headers['content-security-policy'].includes('frame-ancestors ' + eltern + ';'), p);
   const inhalte = { 'script-src': [...a.text.matchAll(/<script>([^]*?)<\/script>/g)], 'style-src': [...a.text.matchAll(/<style>([^]*?)<\/style>/g)] };
   for (const [art, treffer] of Object.entries(inhalte)) {
     assert.equal(treffer.length, 1, art);
@@ -128,30 +131,31 @@ const regelVon = (a) => Object.fromEntries(a.headers['content-security-policy'].
 
 test('Jede Datei darf nur den Ordner ihres Projekts laden, die Startseite dazu genau die Dateien ihres Rahmens', async () => {
   setze(SEITE);
-  const eigen = 'projekte/alpha/mockups/';
+  const eigen = 'alpha.projekte.localhost/alpha/mockups/';
   for (const pfad of ['zahlen.txt', 'bilder/hell.png', 'unter/', 'modul.mjs']) {
     const t = regelVon(await get('/alpha/mockups/' + pfad));
     for (const art of ['script-src', 'style-src', 'font-src', 'media-src', 'frame-src', 'manifest-src', 'base-uri']) assert.deepEqual(t[art].filter((q) => !/^('unsafe-inline'|data:|blob:)$/.test(q)), [eigen], pfad + ' ' + art);
-    assert.deepEqual(t['img-src'], [eigen, 'projekte/alpha/_marke/', 'data:', 'blob:'], pfad);
+    assert.deepEqual(t['img-src'], [eigen, 'alpha.projekte.localhost/alpha/_marke/', 'data:', 'blob:'], pfad);
     for (const art of ['default-src', 'connect-src', 'form-action', 'object-src', 'worker-src']) assert.deepEqual(t[art], ["'none'"], pfad + ' ' + art);
     assert.deepEqual([t['frame-ancestors'], t.sandbox.includes('allow-top-navigation-by-user-activation'), t.sandbox.some((f) => /popups/.test(f))], [["'self'"], false, false], pfad);
   }
-  for (const [keks, braucht] of [['', haus.BRAUCHT], ['design=kachel', haus.BRAUCHT_KACHEL]]) {
+  for (const [keks, braucht] of [['', haus.BRAUCHT], ['__Host-projuvo=kachel.', haus.BRAUCHT_KACHEL]]) {
     const a = await get('/alpha/mockups/', { Cookie: keks }), t = regelVon(a);
-    assert.equal(a.headers['content-security-policy'], regel.mockup('projekte', 'alpha', braucht));
+    assert.equal(a.headers['content-security-policy'], regel.mockup(HOST, 'alpha', haus.mitHeim(braucht), 'projekte.localhost'));
     const genannt = Object.values(t).flat().filter((q) => q.includes('/'));
-    assert.deepEqual(genannt.filter((q) => !q.startsWith('projekte/alpha/') && !/^projekte\/_seite\/[\w/-]+\.(js|css|woff2|svg|png)$/.test(q) && q !== 'projekte/_bibliothek/'), [], 'nur ganze Dateien');
-    for (const q of genannt.filter((q) => q.includes('/_'))) if (!q.includes('_marke')) assert.equal((await get(q.slice('projekte'.length))).status, 200, q);
-    assert.equal(t['frame-src'].includes('projekte/_bibliothek/'), !keks);
+    assert.deepEqual(genannt.filter((q) => !q.startsWith(HOST + '/alpha/') && !/^alpha\.projekte\.localhost\/_seite\/[\w/-]+\.(js|css|woff2|svg|png)$/.test(q)).sort(), (keks ? [] : ['projekte.localhost/_bibliothek/']).concat('projekte.localhost/_modus/'), 'nur ganze Dateien, von der Seite nur die Bibliothek und hell oder dunkel');
+    assert.deepEqual(t['connect-src'], ['projekte.localhost/_modus/']);
+    for (const q of genannt.filter((q) => q.includes('/_seite/'))) assert.equal((await get(q.slice(HOST.length), { Host: HOST })).status, 200, q);
+    assert.equal(t['frame-src'].includes('projekte.localhost/_bibliothek/'), !keks);
     assert.equal(t.sandbox.includes('allow-top-navigation-by-user-activation'), !keks);
   }
 });
 
 test('Die Regel nennt Namen mit Sonderzeichen und den Rechner so, wie der Browser sie kennt', async () => {
-  for (const [pfad, soll] of [['/%C3%BCbung/mockups/', '%C3%BCbung'], ['/mit%20leer;100%25/mockups/', 'mit%20leer%3B100%25']]) {
-    assert.deepEqual(regelVon(await get(pfad))['base-uri'], ['projekte/' + soll + '/mockups/'], pfad);
+  for (const [pfad, soll] of [['/%C3%BCbung/mockups/', 'xn--bung-zra.projekte.localhost/%C3%BCbung'], ['/mit%20leer;100%25/mockups/', 'mit-leer-100--3ec2e5018c.projekte.localhost/mit%20leer%3B100%25']]) {
+    assert.deepEqual(regelVon(await get(pfad))['base-uri'], [soll + '/mockups/'], pfad);
   }
-  for (const h of ['projekte:80', 'projekte.localhost', 'PROJEKTE']) assert.deepEqual(regelVon(await get('/alpha/mockups/zahlen.txt', { Host: h }))['base-uri'], [h + '/alpha/mockups/'], h);
+  for (const h of [HOST, HOST + ':80', HOST + ':18485']) assert.deepEqual(regelVon(await get('/alpha/mockups/zahlen.txt', { Host: h }))['base-uri'], [h + '/alpha/mockups/'], h);
   for (const h of ['192.0.2.10:8080', 'projekte.example.org', 'a-b.example:1']) assert.ok(regel.mockup(h, 'alpha').includes("base-uri " + h + '/alpha/mockups/;'), h);
   // nothing else may come into a header, and where no policy can name the address nothing of a mockup is sent
   for (const h of ['', undefined, '[2001:db8::1]', '[::1]:8080', "a; script-src *", 'a b', 'a\r\nX: y', 'a,b', '*', "'self'", 'a/b', '-', 'a:123456']) assert.equal(regel.mockup(h, 'alpha'), null, String(h));
@@ -206,7 +210,7 @@ test('Zentrale mit Kopf: das Aussehen der Seite wird vor </head> vorab geholt, d
   const kopf = '<!doctype html><head><title>Z</title>', rest = '</head><body><!-- </head> --><script src="_zentrale/app.js"></script>';
   setze(kopf + rest + '</body></html>');
   assert.match(haus.VORAB, /ps-wait[^]*as="style" href="\/_seite\/zentrale\.css">/);
-  assert.equal(ohne((await get('/alpha/mockups/')).text), kopf + haus.VORAB + rest + ZEILE + '</body></html>');
+  assert.equal(ohne((await get('/alpha/mockups/')).text), kopf + haus.VORAB + haus.umzug(HEIM) + rest + ZEILE + '</body></html>');
 });
 
 test('Ungültiges UTF-8 bleibt Byte für Byte erhalten', async () => {
@@ -215,7 +219,7 @@ test('Ungültiges UTF-8 bleibt Byte für Byte erhalten', async () => {
   const a = await fetch('http://127.0.0.1:' + PORT + '/alpha/mockups/').catch(() => null);
   assert.equal(a.status, 421, 'fremder Name bleibt gesperrt');
   const { request } = await import('node:http');
-  const b = await new Promise((ok, nein) => request({ host: '127.0.0.1', port: PORT, path: '/alpha/mockups/', headers: { Host: 'projekte', ...RAHMEN } }, (r) => { const t = []; r.on('data', (d) => t.push(d)); r.on('end', () => ok(Buffer.concat(t))); }).on('error', nein).end());
+  const b = await new Promise((ok, nein) => request({ host: '127.0.0.1', port: PORT, path: '/alpha/mockups/', headers: { Host: HOST, ...RAHMEN } }, (r) => { const t = []; r.on('data', (d) => t.push(d)); r.on('end', () => ok(Buffer.concat(t))); }).on('error', nein).end());
   const i = roh.lastIndexOf('</body>');
   const daten = Buffer.from(DATEN.exec(b.toString('latin1'))[0]);
   assert.ok(b.equals(Buffer.concat([roh.subarray(0, i), daten, Buffer.from(ZEILE), roh.subarray(i)])));

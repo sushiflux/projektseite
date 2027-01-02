@@ -10,6 +10,8 @@ import bibliothek from './bibliothek.js';
 import betrieb from './betrieb.js';
 import regel from './regel.js';
 import sicherheit from './sicherheit.js';
+import adressen from './adressen.js';
+import umzug from './umzug.js';
 
 // one folder of shells per design
 const SEITEN = { modern: '/web/', kachel: '/web/kachel/' }, EIGENE = { '/_seite/ueber.html': 'ueber.html', '/_seite/konto.html': 'konto.html' };
@@ -44,6 +46,7 @@ function seite(r, status, name) {
     return;
   }
   r.headersOut.Vary = 'Cookie';
+  adressen.festhalten(r);
   r.variables.regel_seite = SEITE_CSP; // nginx sends it, see $regel in nginx.conf
   antwort(r, status, 'text/html; charset=utf-8', inhalt);
 }
@@ -106,7 +109,14 @@ async function bibliothekSenden(r) {
       stand = { projekte: liste, sicherheit: sicherheit.knapp(liste.map((p) => p.ordner)) };
     }
   } catch (fehler) { r.variables.hinweis = 'Bibliothek neben den Mockups fehlt: ' + fehler.message; }
-  const fertig = bibliothek.seite((name) => fs.readFileSync('/web/' + name), { dunkel: r.args.m === 'dark', schmal: r.args.s === '1', tor: betrieb.server() }, stand, bilder);
+  let eltern = null;
+  if (adressen.eltern(r)) {
+    // only the address of the project it stands beside may frame it
+    let host = null;
+    try { const o = projekte.nachSlug(decodeURIComponent(r.args.p)); host = o && adressen.projektHost(r, o); } catch (fehler) { /* no project of this name */ }
+    eltern = host ? 'http://' + host : 'none';
+  }
+  const fertig = bibliothek.seite((name) => fs.readFileSync('/web/' + name), { dunkel: r.args.m === 'dark', schmal: r.args.s === '1', tor: betrieb.server(), eltern }, stand, bilder);
   r.variables.regel_seite = fertig.regel;
   antwort(r, 200, 'text/html; charset=utf-8', fertig.inhalt);
 }
@@ -167,11 +177,12 @@ async function api(r) {
 function zentrale(r, o, namen) {
   const datei = projekte.bytes(o, namen);
   if (!datei || !haus.gilt(datei.inhalt)) return false;
-  const alt = kachel(r);
-  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, alt ? null : { ordner: o.ordner, pfad: o.pfad, marke: marke.marke(o) }, alt);
+  const wahl = adressen.eltern(r) ? adressen.wahl(r) : null, alt = wahl ? wahl.design === 'kachel' : kachel(r);
+  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, alt ? null : { ordner: o.ordner, pfad: o.pfad, marke: marke.marke(o) }, alt,
+    wahl && { haupt: 'http://' + wahl.haupt, host: wahl.haupt, pfad: o.pfad, design: wahl.design });
   if (!inhalt) return false;
-  const kennung = haus.marke(inhalt);
-  r.variables.regel_seite = regel.mockup(r.variables.adresse, o.pfad, alt ? haus.BRAUCHT_KACHEL : haus.BRAUCHT);
+  const kennung = haus.marke(inhalt), braucht = alt ? haus.BRAUCHT_KACHEL : haus.BRAUCHT;
+  r.variables.regel_seite = regel.mockup(r.variables.adresse, o.pfad, wahl ? haus.mitHeim(braucht) : braucht, wahl && wahl.haupt);
   r.headersOut['Cache-Control'] = 'no-cache';
   r.headersOut.Vary = 'Cookie';
   r.headersOut.ETag = kennung;
@@ -229,11 +240,77 @@ async function antwortDerListe(r, slug) {
   else text(r, 404, 'Die Liste läuft nicht mehr, zum Beispiel weil sie schon beantwortet ist oder nach zwei Stunden beendet wurde. Deine Antwort wurde nicht gespeichert.');
 }
 
+const gesperrt = (r, inhalt) => text(r, 403, inhalt || 'Diese Anfrage kam nicht von der Seite selbst.');
+function umzugsSeite(r, fertig) {
+  if (!fertig) { gesperrt(r); return; }
+  r.variables.regel_seite = fertig.regel;
+  antwort(r, 200, 'text/html; charset=utf-8', fertig.inhalt);
+}
+
+/**
+ * The one thing a project host can ask and tell the site: light or dark, and which design. A mockup can use it too, so it
+ * never takes or gives more than that.
+ */
+function modus(r) {
+  const von = adressen.absender(r);
+  if (!von) { gesperrt(r); return; }
+  r.headersOut['Access-Control-Allow-Origin'] = von.herkunft;
+  r.headersOut['Access-Control-Allow-Credentials'] = 'true';
+  if (r.method === 'POST') {
+    if (!adressen.MODI.includes(r.args.m)) { text(r, 400, 'Hier geht nur hell oder dunkel.'); return; }
+    r.headersOut['Set-Cookie'] = [adressen.einKeks('clr-mode', r.args.m, true)];
+    r.headersOut['Cache-Control'] = 'no-store';
+    r.return(204);
+  } else json(r, 200, { modus: adressen.MODI.find((m) => m === adressen.keks(r, 'clr-mode')) || null, design: r.variables.design });
+}
+
+/** Mockups have an address of their own: the former one leads there, and no file of a mockup folder is sent from here. */
+function zumProjekt(r, o, rest) {
+  if (!o || !projekte.hatMockups(o)) { nichts(r); return; }
+  const ziel = adressen.ziel(r, o, rest);
+  if (ziel) { adressen.festhalten(r); r.headersOut['Cache-Control'] = 'no-store'; r.return(302, ziel); }
+  else gesperrt(r, 'Zwei Projekte ergeben dieselbe Adresse. Bitte benenne einen der beiden Ordner um.');
+}
+
+// the files of the site a mockup page needs, in both designs
+const NEBENAN = {};
+for (const b of [haus.BRAUCHT, haus.BRAUCHT_KACHEL].map(haus.mitHeim)) for (const art of ['skript', 'stil', 'schrift', 'bild']) for (const weg of b[art]) NEBENAN[weg] = true;
+NEBENAN['/_seite/umzug.js'] = true;
+
+/** An address of a project: its mockups, its logo and what the frame around them needs. Everything else stays with the site. */
+function wegProjekt(r) {
+  const o = projekte.nachSchild(r.variables.schild);
+  if (!o) { text(r, 421, 'Unbekannter Name. Projuvo steht unter http://' + adressen.eltern(r) + '/.'); return; }
+  if (r.uri === adressen.UMZUG) { umzugsSeite(r, umzug.projekthost(r, o)); return; }
+  if (r.method !== 'GET' && r.method !== 'HEAD') { r.headersOut.Allow = 'GET, HEAD'; text(r, 405, 'Hier wird nur gelesen.'); return; }
+  if (NEBENAN[r.uri]) { r.internalRedirect(r.uri.replace('/_seite/', '/_seitendatei/')); return; }
+  if (r.uri === adressen.ANKUNFT) {
+    const a = adressen.ankunft(r, o);
+    if (a.kekse.length) r.headersOut['Set-Cookie'] = a.kekse;
+    r.headersOut['Cache-Control'] = 'no-store';
+    r.return(302, a.ziel);
+    return;
+  }
+  const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(r.uri), rest = m && m[1] === o.slug ? m[2] || '/' : null;
+  const bild = rest && /^\/_marke\/((?:logo|wortmarke)-(?:hell|dunkel))$/.exec(rest);
+  if (bild) markeSenden(r, o, bild[1]);
+  else if (rest && rest.startsWith('/mockups/')) mockup(r, o, rest.slice('/mockups/'.length));
+  else if (rest === '/mockups') umleitung(r, '/' + o.pfad + '/mockups/');
+  // somebody has shortened the address
+  else if (r.uri === '/' || rest === '/') { r.headersOut['Cache-Control'] = 'no-store'; r.return(302, 'http://' + adressen.wahl(r).haupt + '/' + o.pfad + '/'); }
+  else nichts(r);
+}
+
 async function weg(r) {
   const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(r.uri);
   const rest = m ? m[2] || '' : '';
   if (r.method === 'POST' && m && rest === '/changelog/done') { await antwortDerListe(r, m[1]); return; }
   if (r.method === 'POST' && r.uri === '/_api/sicherheit/pruefen') { await pruefen(r); return; }
+  if (adressen.eltern(r)) {
+    if (r.uri === adressen.MODUS && ['GET', 'POST'].includes(r.method)) { modus(r); return; }
+    const u = /^\/_umzug\/([^/]+)\/$/.exec(r.uri), o = u && ['GET', 'POST'].includes(r.method) && projekte.nachSlug(u[1]);
+    if (o) { umzugsSeite(r, umzug.haupthost(r, o)); return; }
+  }
   if (r.method !== 'GET' && r.method !== 'HEAD') {
     r.headersOut.Allow = 'GET, HEAD';
     text(r, 405, 'Hier wird nur gelesen.');
@@ -250,6 +327,7 @@ async function weg(r) {
   if (r.uri === '/einstellungen') { umleitung(r, '/einstellungen/'); return; }
 
   const o = projekte.nachSlug(m[1]);
+  if (rest.startsWith('/mockups/') && adressen.eltern(r)) { zumProjekt(r, o, rest.slice('/mockups/'.length)); return; }
   if (rest.startsWith('/mockups/')) { if (o) mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
   const m2 = /^\/_marke\/((?:logo|wortmarke)-(?:hell|dunkel))$/.exec(rest);
   if (m2) { if (o) markeSenden(r, o, m2[1]); else nichts(r); return; }
@@ -280,4 +358,12 @@ async function anfrage(r) {
   }
 }
 
-export default { anfrage };
+/** The same for the address of a project. */
+async function anfrageProjekt(r) {
+  try { wegProjekt(r); } catch (fehler) {
+    r.variables.hinweis = 'Fehler: ' + fehler.message;
+    text(r, 500, 'Der Webserver konnte die Anfrage nicht beantworten: ' + fehler.message);
+  }
+}
+
+export default { anfrage, anfrageProjekt };

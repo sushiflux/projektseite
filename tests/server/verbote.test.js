@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { GEHEIM, hole, roh, starten } from './umgebung.js';
+import { GEHEIM, hole, hostFuer, roh, starten } from './umgebung.js';
 
 const PORT = 18481;
 let u;
@@ -108,9 +108,15 @@ const VERBOTEN = {
   'Prüfung starten per GET': '/_api/sicherheit/pruefen',
 };
 for (const [was, pfad] of Object.entries(VERBOTEN)) test('404: ' + was, async () => {
-  const a = await hole(PORT, pfad);
-  assert.equal(a.status, 404, pfad);
-  assert.ok(!a.text.includes(GEHEIM));
+  // on the site as well as on the address of a project; what the site still knows of a mockup is where it is found now
+  for (const host of [hostFuer(pfad), 'projekte', 'projekte.localhost', 'alpha.projekte.localhost']) {
+    const a = await hole(PORT, pfad, { headers: { Host: host } });
+    const weiter = a.status === 302 && !host.startsWith('alpha.') && /^http:\/\/[a-z0-9-]+\.projekte\.localhost\/[^/]+\/mockups\//.test(a.headers.location);
+    // an address of a project that is none is a foreign name
+    const keins = a.status === 421 && /^(verbunden|zweitname|nur-intern)\./.test(host);
+    assert.ok(a.status === 404 || weiter || keins, host + pfad + ' ' + a.status);
+    assert.ok(!a.text.includes(GEHEIM));
+  }
 });
 
 // nginx itself refuses these before any address is looked at

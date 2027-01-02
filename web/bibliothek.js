@@ -7,8 +7,9 @@
   const doc = document, root = doc.documentElement, lib = doc.getElementById('lib');
   const given = JSON.parse(doc.getElementById('projuvo-stand').textContent), query = new URLSearchParams(location.search);
   const PICTURE_MS = 500;
-  // no origin of its own: location still names the site, and only a page of the site may be told
-  const tell = (was, more) => { if (parent !== window) parent.postMessage(Object.assign({ projuvo: 'bibliothek', was }, more), location.origin); };
+  // no origin of its own. The page around it is either of the site, then location still names it, or the server has named it
+  const AROUND = root.dataset.eltern || location.origin;
+  const tell = (was, more) => { if (parent !== window) parent.postMessage(Object.assign({ projuvo: 'bibliothek', was }, more), AROUND); };
 
   const T = window.ProjuvoTeile(() => draw(), (url) => given.bilder[given.gleich[url] || url] || null);
   const list = T.list, NONE = { dringend: 0, luecke: 0, ende: 0, update: 0, hersteller: 0 };
@@ -58,7 +59,7 @@
   const stops = () => [...lib.querySelectorAll('a[href], button, input')].filter((x) => x.getClientRects().length);
   addEventListener('message', (e) => {
     const d = e.data;
-    if (e.source !== parent || e.origin !== location.origin || !d || d.projuvo !== 'seite') return;
+    if (e.source !== parent || e.origin !== AROUND || !d || d.projuvo !== 'seite') return;
     if (d.was === 'bild') {
       root.dataset.m = d.m === 'dark' ? 'dark' : 'light';
       root.classList.toggle('schmal', d.schmal === true);

@@ -47,25 +47,28 @@ function logos(projekte, datei) {
   return { bilder, gleich };
 }
 
-/** { inhalt, regel }. lies(name): a file of web/. stand: { projekte, sicherheit } or null, bilder: see logos(). */
-function seite(lies, { dunkel, schmal, tor }, stand, { bilder, gleich }) {
+/**
+ * { inhalt, regel }. lies(name): a file of web/. stand: { projekte, sicherheit } or null, bilder: see logos().
+ * eltern: the one origin that may frame it, where that is not its own; 'none' for nobody.
+ */
+function seite(lies, { dunkel, schmal, tor, eltern }, stand, { bilder, gleich }) {
   // a browser reads line ends as \n before it compares the sum in the policy
   const text = (name) => lies(name).toString('utf8').replace(/\r\n?/g, '\n');
   const stil = STILE.map(text).join('\n').replace('url(schrift.woff2)', 'url(' + adresse('font/woff2', lies(SCHRIFT)) + ')');
   const skript = SKRIPTE.map(text).join('\n');
   const wissen = { projekte: stand && stand.projekte, sicherheit: stand && stand.sicherheit, bilder, gleich, woerter: WORTMARKEN.map((w) => adresse('image/svg+xml', lies(w))), tor: !!tor };
-  const inhalt = '<!doctype html>\n<html lang="de" data-m="' + (dunkel ? 'dark' : 'light') + '"' + (schmal ? ' class="schmal"' : '') + '>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Projekte</title>\n'
+  const inhalt = '<!doctype html>\n<html lang="de" data-m="' + (dunkel ? 'dark' : 'light') + '"' + (schmal ? ' class="schmal"' : '') + (eltern ? ' data-eltern="' + eltern + '"' : '') + '>\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Projekte</title>\n'
     + '<base target="_top">\n<style>' + stil + '</style>\n</head>\n<body>\n<header class="lib" id="lib" aria-label="Projekte"></header>\n'
     + '<script type="application/json" id="projuvo-stand">' + daten(wissen) + '</script>\n<script>' + skript + '</script>\n<!--';
   const ende = '-->\n</body>\n</html>\n', fehlt = GROESSE - Buffer.byteLength(inhalt) - ende.length;
   if (fehlt < 0) {
     // never longer: first without the logos, then without the projects
     if (!stand) throw new Error('die Bibliothek ist größer als ' + GROESSE + ' Byte');
-    return seite(lies, { dunkel, schmal, tor }, Object.keys(bilder).length ? stand : null, { bilder: {}, gleich: {} });
+    return seite(lies, { dunkel, schmal, tor, eltern }, Object.keys(bilder).length ? stand : null, { bilder: {}, gleich: {} });
   }
   return {
     inhalt: inhalt + ' '.repeat(fehlt) + ende,
-    regel: "default-src 'none'; script-src " + summe(skript) + '; style-src ' + summe(stil) + "; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox allow-scripts allow-top-navigation-by-user-activation",
+    regel: "default-src 'none'; script-src " + summe(skript) + '; style-src ' + summe(stil) + "; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " + (eltern === 'none' ? "'none'" : eltern || "'self'") + "; sandbox allow-scripts allow-top-navigation-by-user-activation",
   };
 }
 

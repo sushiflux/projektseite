@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import schilder from '../../server/njs/schild.js';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const lauf = promisify(execFile);
@@ -121,10 +122,18 @@ export async function starten(teil, port, { web } = {}) {
   return { port, name, ordner, beenden, ergebnis, github };
 }
 
-/** Request that sends the path exactly as given, unlike fetch. */
+/** The address of a project, where its mockups are. */
+export const projektHost = (slug) => schilder.schild(slug) + '.projekte.localhost';
+/** The host a path belongs to: that of the project for its mockups, otherwise the site. */
+export function hostFuer(pfad) {
+  const m = /^\/([^/_.][^/]*)\/mockups\//.exec(pfad);
+  try { return m ? projektHost(decodeURIComponent(m[1]).toLowerCase()) : 'projekte'; } catch { return 'projekte'; }
+}
+
+/** Request that sends the path exactly as given, unlike fetch. Without a host it goes to the one the path belongs to. */
 export function hole(port, path, { method = 'GET', headers = {}, body } = {}) {
   return new Promise((ok, nein) => {
-    const r = http.request({ host: '127.0.0.1', port, path, method, agent: false, headers: { Host: 'projekte', ...headers } }, (a) => {
+    const r = http.request({ host: '127.0.0.1', port, path, method, agent: false, headers: { Host: hostFuer(path), ...headers } }, (a) => {
       const teile = [];
       a.on('data', (d) => teile.push(d));
       a.on('end', () => ok({ status: a.statusCode, headers: a.headers, text: Buffer.concat(teile).toString('utf8') }));

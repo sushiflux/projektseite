@@ -15,13 +15,23 @@ neueren Versionen. Ein dritter steht hinter der Einstellungsseite. Alles ist nur
 |---|---|
 | `http://projekte/` | alle Projekte |
 | `http://projekte/<projekt>/` | ein Projekt |
-| `http://projekte/<projekt>/mockups/` | die Mockup-Seite des Projekts |
+| `http://projekte/<projekt>/mockups/` | führt zur Mockup-Seite des Projekts unter seiner eigenen Adresse, siehe unten |
 | `http://projekte/<projekt>/changelog/` | die offene Liste zum Bestätigen, sonst die bisherigen Changelogs |
 | `http://projekte/<projekt>/sicherheit/` | Lücken, Updates und Support-Ende des Projekts |
 | `http://projekte/sicherheit/` | dasselbe über alle Projekte, nach Programm |
 | `http://projekte/einstellungen/` | Design, Projekte-Ordner, Verbindung zu Unraid, GitHub |
 
 `<projekt>` ist der Ordnername in Kleinbuchstaben. Dieselben Seiten gibt es unter `http://projekte.localhost/`.
+
+**Mockups haben je Projekt eine eigene Adresse**, zum Beispiel `http://mein-projekt.projekte.localhost/mein-projekt/mockups/`. So
+trennt der Browser, was Mockups speichern: Kein Mockup liest oder ändert Antworten und Notizen eines anderen Projekts. Die Adressen
+oben, auch gespeicherte Lesezeichen, leiten von selbst dorthin; einen Eintrag in der hosts-Datei braucht es dafür nicht.
+
+- Der Name vorn ist der Ordnername. Umlaute kodiert der Browser; enthält er andere Zeichen wie Leerzeichen oder Punkte, steht
+  dahinter eine kurze Prüfsumme.
+- Antworten und Notizen aus der Zeit davor ziehen beim ersten Öffnen der Mockup-Seite einmal um. Was einzelne Mockups selbst
+  gespeichert haben, etwa Favoriten, zieht nicht mit. Nennen zwei Projekte in ihrer Mockup-Seite dieselbe Kennung, bleiben deren Antworten, wo sie sind.
+- Auf Unraid gibt es das nicht: Dort liegen alle Mockups unter der Adresse der Seite.
 
 ## Voraussetzungen
 

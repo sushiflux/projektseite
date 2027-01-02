@@ -59,7 +59,10 @@
   // ---------- one theme for the whole site: the cookie of Projuvo ----------
   const shown = () => (root.dataset.m === 'dark' ? 'dark' : 'light');
   const chosen = () => (/(?:^|; )clr-mode=(light|dark)(?:;|$)/.exec(doc.cookie) || [])[1];
-  const remember = () => { doc.cookie = 'clr-mode=' + shown() + '; path=/; max-age=31536000; SameSite=Strict'; };
+  const write = (mode) => { doc.cookie = 'clr-mode=' + mode + '; path=/; max-age=31536000; SameSite=Strict'; };
+  // where the mockups have an address of their own (heim.js), the site is another one: links lead there, and it hears of a switch
+  const heim = window.projuvoHeim, site = heim ? heim.haupt : '';
+  const remember = () => { const before = chosen(), now = shown(); write(now); if (heim && before && before !== now) heim.sagen(now); };
   /** The switch of the Zentrale also remembers it there and draws anew. */
   function turn(want) {
     if (want === shown()) return;
@@ -76,9 +79,10 @@
     turn(want);
     if (doc.activeElement && doc.activeElement !== doc.body) doc.activeElement.blur();
   }
-  follow();
-  window.addEventListener('pageshow', follow);
-  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') follow(); });
+  const ask = () => { follow(); if (heim) heim.fragen((mode) => { if (mode !== chosen()) { write(mode); follow(); } }); };
+  ask();
+  window.addEventListener('pageshow', (e) => { if (e.persisted) ask(); else follow(); });
+  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') ask(); });
 
   // ---------- small helpers ----------
   function node(tag, cls, attributes, kids) {
@@ -112,9 +116,12 @@
   const FILTER = 'projuvo-bibliothek', FILTERS = ['', 'aktiv', 'wartet'];
   let filter = '', signedIn = false;
   try { signedIn = localStorage.getItem('projektseite-konto') === '1'; } catch (e) { /* storage refused */ }
+  const keepFilter = (f) => { filter = f; try { sessionStorage.setItem(FILTER, JSON.stringify({ filter: f })); } catch (e) { /* storage refused */ } if (heim) heim.filter = f; };
   try { filter = JSON.parse(sessionStorage.getItem(FILTER)).filter; } catch (e) { /* nothing kept or storage refused */ }
+  // the page before has said which one it was
+  if (heim) keepFilter(heim.filter !== null ? heim.filter : FILTERS.includes(filter) ? filter : '');
   const lib = node('header', 'lib', { id: 'lib', 'aria-label': 'Projekte' }), bar = node('div', 'libbar');
-  const library = node('iframe', 'drawer', { id: 'drawer', title: 'Projekte', src: '/_bibliothek/?' + new URLSearchParams({ p: at[1], m: shown(), s: slim() ? '1' : '', k: signedIn ? '1' : '', f: FILTERS.includes(filter) ? filter : '' }) });
+  const library = node('iframe', 'drawer', { id: 'drawer', title: 'Projekte', src: site + '/_bibliothek/?' + new URLSearchParams({ p: at[1], m: shown(), s: slim() ? '1' : '', k: signedIn ? '1' : '', f: FILTERS.includes(filter) ? filter : '' }) });
   lib.append(bar, library);
   beside.tree.append(lib);
   // the frame has no origin of its own that could be named here; nothing secret is ever said to it
@@ -135,7 +142,7 @@
     else if (d.was === 'hell-dunkel') turn(shown() === 'dark' ? 'light' : 'dark');
     else if (d.was === 'zu') drawer(false);
     else if (d.was === 'vorn' && open) bar.querySelector('.menu').focus({ preventScroll: true });
-    else if (d.was === 'filter' && FILTERS.includes(d.filter)) { try { sessionStorage.setItem(FILTER, JSON.stringify({ filter: d.filter })); } catch (x) { /* storage refused */ } }
+    else if (d.was === 'filter' && FILTERS.includes(d.filter)) keepFilter(d.filter);
   });
   /** The keyboard goes into the library: to its first or its last stop. */
   const enter = (wo, still) => { library.focus({ preventScroll: true }); tell('fokus', { wo, still: !!still }); };
@@ -163,10 +170,10 @@
   function build() {
     let given = null;
     try { given = JSON.parse(doc.getElementById('projuvo-projekt').textContent); } catch (e) { /* the page came without it */ }
-    const T = window.ProjuvoTeile(() => draw()), { el, str, children } = T, holder = el('div');
+    const T = window.ProjuvoTeile(() => draw()), { el, str, children } = T, hrefOf = (x) => site + T.hrefOf(x), holder = el('div');
     above.tree.append(holder);
     app.prepend(above.host);
-    const stage = window.ProjuvoBuehne({ el, icon: T.icon, str, count: T.count, hrefOf: T.hrefOf, byName: T.byName, mini: T.mini, stateSign: T.stateSign, mockupNumbers: T.mockupNumbers, picture: T.picture, sign: T.sign, paint: T.paintColours, look: () => null, nextStep: () => null, atPc: () => false });
+    const stage = window.ProjuvoBuehne({ el, icon: T.icon, str, count: T.count, hrefOf, byName: T.byName, mini: T.mini, stateSign: T.stateSign, mockupNumbers: T.mockupNumbers, picture: T.picture, sign: T.sign, paint: T.paintColours, look: () => null, nextStep: () => null, atPc: () => false });
     const name = folder || str(data.config && data.config.name) || T.safeDecode(at[1]).charAt(0).toUpperCase() + T.safeDecode(at[1]).slice(1);
     const p = { ordner: name, pfad: at[1], marke: (given && given.marke) || null };
 
@@ -177,7 +184,8 @@
     draw = () => {
       const parts = T.look(p), back = 'Zurück zu ' + name;
       // without the stage the bar says which project this is
-      children(bar, el('div', {}, [T.libHead({ open, place: large() ? el('a', { c: 'lplace', k: 'place', a: { href: T.hrefOf(p), 'aria-label': back, title: back } }, [...T.emblem(p, parts, false), ...T.naming(parts, name)]) : null })]));
+      children(bar, el('div', {}, [T.libHead({ open, place: large() ? el('a', { c: 'lplace', k: 'place', a: { href: hrefOf(p), 'aria-label': back, title: back } }, [...T.emblem(p, parts, false), ...T.naming(parts, name)]) : null })]));
+      if (site) for (const a of bar.querySelectorAll('a[href="/"]')) a.setAttribute('href', site + '/');
       children(holder, el('div', {}, [stage.lowStage(p, 'mockups')]));
       const now = bar.querySelector('.lplace');
       if (now !== project) { project = now; room.disconnect(); if (now) room.observe(now); }

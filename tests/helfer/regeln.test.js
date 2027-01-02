@@ -43,7 +43,7 @@ test('Dieselben Projekte wie der Webserver, dieselbe Adresse bei GitHub wie der 
   const [alle, ...her] = await json(o, ['@{ a = Finde-Projekte ' + zitat(o('p')) + ' }', ...['Alpha', 'Beta', 'Klein'].map((n) => 'Lies-Herkunft ' + zitat(o('p', n)))]);
   // the module of the web server, with the root of this test
   const js = readFileSync(join(repo, 'server/njs/projekte.js'), 'utf8').replace("const WURZEL = '/projekte'", 'const WURZEL = ' + JSON.stringify(o('p').replaceAll('\\', '/')));
-  for (const d of ['name', 'auslesen']) schreib(`njs/${d}.js`, readFileSync(join(repo, `server/njs/${d}.js`), 'utf8'));
+  for (const d of ['name', 'schild', 'auslesen']) schreib(`njs/${d}.js`, readFileSync(join(repo, `server/njs/${d}.js`), 'utf8'));
   schreib('njs/projekte.js', js); schreib('njs/package.json', '{"type":"module"}');
   const web = (await import('file:///' + join(o('njs'), 'projekte.js').replaceAll('\\', '/'))).default;
   const auf = (l) => Object.fromEntries(l.sort((a, b) => (a[0] < b[0] ? -1 : 1)));

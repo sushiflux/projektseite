@@ -175,19 +175,28 @@ function mehrAls(text, zeichen, hoechstens) {
   return false;
 }
 
-/** Topics of a data file of the Mockup-Zentrale, or null. The file is parsed as JSON and never run. */
-function themen(text) {
+/** A data file of the Mockup-Zentrale, or null. It is parsed as JSON and never run. */
+function zentraleDaten(text) {
   // only the beginning is matched: a pattern across the whole file takes minutes on a file with a long run of spaces
   const m = /^\uFEFF?(?:\s*\/\/[^\n]*\n)*\s*window\.ZENTRALE_DATA\s*=\s*(?=\{)/.exec(text.slice(0, DATEN_KOPF));
   if (!m) return null;
   // before parsing: 1 MB of "{}," becomes more objects than the container can hold
   if (mehrAls(text, '{', KLAMMERN) || mehrAls(text, '[', KLAMMERN) || mehrAls(text, ',', KOMMAS)) return null;
   try {
-    const liste = JSON.parse(text.slice(m[0].length).trimEnd().replace(/;$/, '')).topics;
-    return Array.isArray(liste) ? liste.filter((t) => t && typeof t === 'object') : null;
+    return JSON.parse(text.slice(m[0].length).trimEnd().replace(/;$/, ''));
   } catch (fehler) {
     return null;
   }
+}
+/** Its topics, or null. */
+function themen(text) {
+  const daten = zentraleDaten(text), liste = daten && daten.topics;
+  return Array.isArray(liste) ? liste.filter((t) => t && typeof t === 'object') : null;
+}
+/** The id it keeps the answers under, or null. */
+function kennung(text) {
+  const daten = zentraleDaten(text), id = daten && daten.config && daten.config.id;
+  return typeof id === 'string' && id !== '' && id.length <= NAME ? id : null;
 }
 
 // control characters, those that turn the reading direction, and halves of a character pair (only those, because of "u"):
@@ -618,4 +627,4 @@ function teile(rest) {
   return namen;
 }
 
-export default { KANAELE, changelog, versionen, uebersicht, themen, zahlen, themenListe, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile, ortszone, logArbeit, arbeitstage };
+export default { KANAELE, changelog, versionen, uebersicht, themen, kennung, zahlen, themenListe, bilder, roadmap, roadmapKurz, roadmapListe, anmeldung, teile, ortszone, logArbeit, arbeitstage };

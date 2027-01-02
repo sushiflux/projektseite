@@ -15,8 +15,11 @@ window.projuvoDesign = function (current) {
     const button = node('button', { type: 'button', 'data-design': id, 'aria-pressed': String(id === current), 'aria-describedby': 'design-' + id }, name);
     button.addEventListener('click', () => {
       if (id === current) return;
-      // same attributes as the cookie of light and dark
-      document.cookie = 'design=' + id + '; path=/; max-age=31536000; SameSite=Strict';
+      // same attributes as the cookie of light and dark. Only to http://projekte a link from the address of a project comes from
+      // another website for the browser, and Strict would hold the cookie back
+      document.cookie = 'design=' + id + '; path=/; max-age=31536000; SameSite=' + (location.hostname === 'projekte' ? 'Lax' : 'Strict');
+      // beside the addresses of the projects the web server reads this one: none of them can set it for the site
+      if (location.hostname === 'projekte.localhost') document.cookie = '__Host-design=' + id + '; path=/; max-age=31536000; SameSite=Strict; Secure';
       try { sessionStorage.setItem(FOCUS, id); } catch (e) { /* storage refused */ }
       location.reload();
     });

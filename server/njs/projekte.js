@@ -2,6 +2,7 @@
 // file is kept, see gemerkt().
 import fs from 'fs';
 import name from './name.js';
+import schilder from './schild.js';
 import auslesen from './auslesen.js';
 
 const WURZEL = '/projekte';
@@ -17,6 +18,7 @@ const FRISCH = 2000; // ms; a file written just now may still be growing, so not
 // From the end of Git's log, however long it is: the last entry must begin within LOGENDE bytes; the days with work are
 // looked for in LOGTAGE bytes, a few hundred entries. In a log busier than that the oldest of the 14 days are not counted.
 const LOGENDE = 16384, LOGTAGE = 131072;
+const KENNUNG_VORN = 65536; // bytes of a data file of the Mockup-Zentrale in which its id is looked for, see nenntVielleicht()
 const BILD = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
 /** Entries of the second root; none when it does not exist, which is the usual case. */
@@ -43,6 +45,14 @@ function ordner() {
 const fehlt = () => { try { return fs.lstatSync(FEHLT).isFile(); } catch (fehler) { return false; } };
 
 const nachSlug = (slug) => ordner().find((o) => o.slug === slug) || null;
+
+/** The project with this label, see schild.js. None when two share it: neither may get what the other has stored. */
+function nachSchild(s) {
+  const alle = ordner().filter((o) => schilder.schild(o.slug) === s);
+  return alle.length === 1 ? alle[0] : null;
+}
+/** The label of a project, or null when another one has the same. */
+const schild = (projekt) => { const s = schilder.schild(projekt.slug), o = nachSchild(s); return o && o.slug === projekt.slug ? s : null; };
 
 /** What lies directly in the folder of a project, read once per request; null when it cannot be read. */
 function eintraege(projekt) {
@@ -157,6 +167,29 @@ function mockupListe(projekt) {
   return { zahlen: liste && auslesen.zahlen(liste), punkte: liste ? auslesen.themenListe(liste) : [] };
 }
 
+/** Could a project whose data file cannot be read as a whole use this id? It stands in front there. When in doubt, yes. */
+function nenntVielleicht(projekt, id) {
+  const i = echt(projekt, DATEN);
+  if (!i || !i.isFile()) return false;
+  let datei = null;
+  try {
+    datei = fs.openSync(pfadVon(projekt, DATEN), 'r');
+    const puffer = Buffer.alloc(Math.min(i.size, KENNUNG_VORN));
+    return puffer.subarray(0, fs.readSync(datei, puffer, 0, puffer.length, 0)).includes(JSON.stringify(id));
+  } catch (fehler) { return true; } finally { if (datei !== null) fs.closeSync(datei); }
+}
+/**
+ * The id under which the mockup page of a project keeps its answers in the browser. Null without one, and when another project
+ * names the same: then nobody can tell whose answers they are. The id is what the folder itself says, so it is never more than a claim.
+ * A project whose file is too large or damaged counts as well, otherwise its answers would go to whoever names its id.
+ */
+function kennung(projekt) {
+  const von = (o) => gemerkt(o, 'kennung', [DATEN], () => { const text = lesen(o, DATEN); return text === null ? null : auslesen.kennung(text); });
+  const eigene = hatMockups(projekt) ? von(projekt) : null;
+  const teilt = (o) => { const id = von(o); return id === null ? nenntVielleicht(o, eigene) : id === eigene; };
+  return eigene && ordner().every((o) => o.slug === projekt.slug || !teilt(o)) ? eigene : null;
+}
+
 function mockups(projekt) {
   if (!hatMockups(projekt)) return null;
   const m = gemerkt(projekt, 'mockups', [DATEN], () => {
@@ -230,4 +263,4 @@ function arbeitstage(projekt) {
 
 const nurGithub = (projekt) => projekt.wurzel === WEITERE;
 
-export default { ordner, fehlt, nurGithub, nachSlug, echt, pfadVon, bytes, hatMockups, hatChangelog, changelog, versionen, mockups, mockupListe, roadmap, zuletzt, arbeitstage, roadmapListe, hatRoadmap };
+export default { ordner, fehlt, nurGithub, nachSlug, nachSchild, schild, kennung, echt, pfadVon, bytes, hatMockups, hatChangelog, changelog, versionen, mockups, mockupListe, roadmap, zuletzt, arbeitstage, roadmapListe, hatRoadmap };

@@ -10,10 +10,11 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { abgleich } from '../../abgleich/src/dienst.mjs';
+import { hostFuer } from '../server/umgebung.js';
 import { alsRepos, arbeitsordner, bis, COMMIT, danach, falschesGithub, herkunft, logzeile, PROBE, schreib, VERBOTEN, zentrale } from './hilfen.js';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url)), lauf = promisify(execFile);
-const hole = (port, weg) => new Promise((ok, nein) => http.get({ host: '127.0.0.1', port, path: weg, headers: { Host: 'projekte' }, timeout: 5000 }, (a) => { const l = []; a.on('data', (d) => l.push(d)); a.on('end', () => ok({ status: a.statusCode, text: Buffer.concat(l).toString() })); }).on('error', nein));
+const hole = (port, weg) => new Promise((ok, nein) => http.get({ host: '127.0.0.1', port, path: weg, headers: { Host: hostFuer(weg) }, timeout: 5000 }, (a) => { const l = []; a.on('data', (d) => l.push(d)); a.on('end', () => ok({ status: a.statusCode, text: Buffer.concat(l).toString() })); }).on('error', nein));
 
 /** The web server of the PC over one folder; "server" makes it pass on the origin, as in the image. */
 async function webserver(t, o, art, projekte) {

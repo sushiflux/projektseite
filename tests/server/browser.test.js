@@ -20,8 +20,8 @@ let u, browser, liste, dienst, antworten = [];
 const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 
 const SEITE = `<!doctype html><title>Liste</title><script type="application/json" id="run">{"key":"SCHLUESSEL"}</script>`;
-const ANGRIFF = `<!doctype html><title>Angriff</title><body><button id="los">los</button><a id="link" target="ziel" href="/alpha/changelog/">x</a><script>
-const LISTE = location.origin + '/alpha/changelog/', warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const ANGRIFF = `<!doctype html><title>Angriff</title><body><button id="los">los</button><a id="link" target="ziel" href="http://projekte.localhost/alpha/changelog/">x</a><script>
+const HAUPT = 'http://' + new URLSearchParams(location.search).get('haupt'), LISTE = HAUPT + '/alpha/changelog/', warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const antworte = async (fenster) => {
   const text = fenster.document.getElementById('run') ? fenster.document.documentElement.outerHTML : await (await fenster.fetch(LISTE)).text();
   await fenster.fetch(LISTE + 'done', { method: 'POST', headers: { 'X-Liste': /"key":"(\\w+)"/.exec(text)[1] }, body: 'gefälscht' });
@@ -30,10 +30,10 @@ const rahmen = async (attribute) => { const f = Object.assign(document.createEle
 const popup = async (ziel) => { const w = window.open(ziel); await warte(700); await antworte(w); };
 const WEGE = {
   direkt: () => antworte(window),
-  popupListe: () => popup(LISTE), popupStartseite: () => popup('/'), popupStatus: () => popup('/_api/status'), popupLeer: () => popup('about:blank'),
+  popupListe: () => popup(LISTE), popupStartseite: () => popup(HAUPT + '/'), popupStatus: () => popup(HAUPT + '/_api/status'), popupLeer: () => popup('about:blank'),
   linkMitName: async () => { document.getElementById('link').click(); await warte(700); await antworte(window.open('', 'ziel')); },
-  rahmenListe: () => rahmen({ src: LISTE }), rahmenStartseite: () => rahmen({ src: '/' }), rahmenStatus: () => rahmen({ src: '/_api/status' }), rahmenNichtGefunden: () => rahmen({ src: '/alpha/gibt/es/nicht' }),
-  rahmenKaputt: () => rahmen({ src: '/%zz' }), rahmenZuLang: () => rahmen({ src: '/' + 'a'.repeat(12000) }), rahmenSkript: () => rahmen({ src: '/_seite/app.js' }), rahmenBild: () => rahmen({ src: '/alpha/mockups/bilder/hell.png' }),
+  rahmenListe: () => rahmen({ src: LISTE }), rahmenStartseite: () => rahmen({ src: HAUPT + '/' }), rahmenStatus: () => rahmen({ src: HAUPT + '/_api/status' }), rahmenNichtGefunden: () => rahmen({ src: HAUPT + '/alpha/gibt/es/nicht' }),
+  rahmenKaputt: () => rahmen({ src: HAUPT + '/%zz' }), rahmenZuLang: () => rahmen({ src: HAUPT + '/' + 'a'.repeat(12000) }), rahmenSkript: () => rahmen({ src: '/_seite/app.js' }), rahmenBild: () => rahmen({ src: '/alpha/mockups/bilder/hell.png' }),
   rahmenLeer: () => rahmen({ src: 'about:blank' }), rahmenText: () => rahmen({ srcdoc: '<p>x' }), rahmenBlob: () => rahmen({ src: URL.createObjectURL(new Blob(['<p>x'], { type: 'text/html' })) }),
   formular: async () => { const f = Object.assign(document.createElement('form'), { method: 'post', action: LISTE + 'done' }); document.body.append(f); f.submit(); await warte(700); },
   dienst: async () => { const s = await navigator.serviceWorker.register('/alpha/mockups/dienst.js'); await navigator.serviceWorker.ready; await rahmen({ src: '/alpha/mockups/erfunden.html' }); },
@@ -42,7 +42,7 @@ document.getElementById('los').onclick = async () => { try { await WEGE[location
 </script>`;
 // The same ways, now against the settings. The mockup knows every address and header; only the browser can stop it.
 const ANGRIFF_EINSTELLUNGEN = `<!doctype html><title>Angriff</title><body><button id="los">los</button><script>
-const WEG = location.origin + '/_api/einstellungen', warte = (ms) => new Promise((ok) => setTimeout(ok, ms)), kopf = { 'X-Projektseite': 'einstellungen', 'Content-Type': 'application/json' };
+const HAUPT = 'http://' + new URLSearchParams(location.search).get('haupt'), WEG = HAUPT + '/_api/einstellungen', warte = (ms) => new Promise((ok) => setTimeout(ok, ms)), kopf = { 'X-Projektseite': 'einstellungen', 'Content-Type': 'application/json' };
 const greife = async (fenster) => { await fenster.fetch(WEG + '/ordner/waehlen', { method: 'POST', headers: kopf, body: '{}' }); };
 const lies = async (fenster) => { const t = await (await fenster.fetch(WEG)).text(); if (/ort/.test(t)) document.body.append('GELESEN'); };
 const rahmen = async (attribute, tun = greife) => { const f = Object.assign(document.createElement('iframe'), attribute); document.body.append(f); await warte(700); await tun(f.contentWindow); };
@@ -50,9 +50,9 @@ const form = async (attribute) => { const f = Object.assign(document.createEleme
 const WEGE = {
   direkt: () => greife(window), lesen: () => lies(window), beacon: async () => { navigator.sendBeacon(WEG + '/ordner/waehlen', new Blob(['{}'], { type: 'application/json' })); await warte(300); throw new Error('Beacon'); },
   xhr: () => new Promise((ok, nein) => { const x = new XMLHttpRequest(); x.open('POST', WEG + '/ordner/waehlen'); for (const k in kopf) x.setRequestHeader(k, kopf[k]); x.onload = ok; x.onerror = () => nein(new Error('XHR')); x.send('{}'); }),
-  popup: async () => { const w = window.open('/einstellungen/'); await warte(700); await greife(w); },
-  rahmenSeite: () => rahmen({ src: '/einstellungen/' }), rahmenSeiteLesen: () => rahmen({ src: '/einstellungen/' }, async (w) => { if (w.document.querySelector('script')) document.body.append('GELESEN'); await lies(w); }),
-  rahmenUmleitung: () => rahmen({ src: '/einstellungen' }), rahmenStand: () => rahmen({ src: WEG }), rahmenStandLesen: () => rahmen({ src: WEG }, async (w) => { if (/ort/.test(w.document.body.innerText)) document.body.append('GELESEN'); await lies(w); }),
+  popup: async () => { const w = window.open(HAUPT + '/einstellungen/'); await warte(700); await greife(w); },
+  rahmenSeite: () => rahmen({ src: HAUPT + '/einstellungen/' }), rahmenSeiteLesen: () => rahmen({ src: HAUPT + '/einstellungen/' }, async (w) => { if (w.document.querySelector('script')) document.body.append('GELESEN'); await lies(w); }),
+  rahmenUmleitung: () => rahmen({ src: HAUPT + '/einstellungen' }), rahmenStand: () => rahmen({ src: WEG }), rahmenStandLesen: () => rahmen({ src: WEG }, async (w) => { if (/ort/.test(w.document.body.innerText)) document.body.append('GELESEN'); await lies(w); }),
   rahmenUnbekannt: () => rahmen({ src: WEG + '/x' }), rahmenMitSkript: () => rahmen({ srcdoc: '<script>fetch("' + WEG + '/ordner/waehlen",{method:"POST",headers:{"X-Projektseite":"einstellungen","Content-Type":"application/json"},body:"{}"})</' + 'script>' }, async () => { await warte(300); throw new Error('Rahmen'); }),
   formular: () => form({}), formularText: () => form({ enctype: 'text/plain' }), formularImRahmen: async () => { const f = Object.assign(document.createElement('iframe'), { name: 'ziel' }); document.body.append(f); await form({ target: 'ziel' }); throw new Error('Formular'); },
   alsSkript: async () => { const e = Object.assign(document.createElement('script'), { src: WEG }), r = await new Promise((ok) => { e.onload = () => ok('geladen'); e.onerror = () => ok('nein'); document.body.append(e); }); throw new Error('Skript ' + r); },
@@ -83,7 +83,7 @@ before(async () => {
   writeFileSync(join(u.ordner.listen, createHash('sha256').update('alpha').digest('hex').slice(0, 32) + '.json'),
     JSON.stringify({ version: 1, slug: 'alpha', port: liste.address().port, token: TOKEN, kanal: 'nightly', zeilen: 1, pid: 1, gestartet: '2026-01-01T10:00:00.000Z' }));
   const { chromium } = createRequire(import.meta.url)(paket);
-  browser = await chromium.launch({ executablePath: programm, headless: true, args: [`--host-resolver-rules=MAP projekte 127.0.0.1:${PORT}, MAP projekte.localhost 127.0.0.1:${PORT}`] });
+  browser = await chromium.launch({ executablePath: programm, headless: true, args: [`--host-resolver-rules=MAP projekte 127.0.0.1:${PORT}, MAP projekte.localhost 127.0.0.1:${PORT}, MAP *.projekte.localhost 127.0.0.1:${PORT}`] });
 });
 after(async () => {
   if (browser) await browser.close();
@@ -99,7 +99,7 @@ for (const name of ['projekte', 'projekte.localhost']) for (const weg of WEGE) t
   const kontext = await browser.newContext();
   try {
     const seite = await kontext.newPage();
-    await seite.goto(`http://${name}/alpha/mockups/angriff.html#${weg}`);
+    await seite.goto(`http://${name}/alpha/mockups/angriff.html?haupt=${name}#${weg}`);
     const { x, y } = await seite.locator('#los').boundingBox();
     await seite.mouse.click(x + 5, y + 5); // click() would wait for the navigation the policy refuses
     await seite.waitForFunction(() => document.title !== 'Angriff', null, { timeout: 4000 }).catch(() => {});
@@ -115,7 +115,7 @@ for (const name of ['projekte', 'projekte.localhost']) for (const weg of EINSTEL
   const vorher = docker('logs', dienst), kontext = await browser.newContext();
   try {
     const seite = await kontext.newPage();
-    await seite.goto(`http://${name}/alpha/mockups/angriff-einstellungen.html#${weg}`);
+    await seite.goto(`http://${name}/alpha/mockups/angriff-einstellungen.html?haupt=${name}#${weg}`);
     const { x, y } = await seite.locator('#los').boundingBox();
     await seite.mouse.click(x + 5, y + 5);
     await seite.waitForFunction(() => document.title !== 'Angriff', null, { timeout: 4000 }).catch(() => {});

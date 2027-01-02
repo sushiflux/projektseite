@@ -24,6 +24,16 @@
 // Sets light or dark before the first paint. The cookie is shared with the confirm list; on the very
 // first visit the operating system decides once.
 (function () {
+  // from a mockup page at an address that cannot tell the site otherwise (heim.js); the rest is for the library (rahmen.js). Only
+  // there: elsewhere nobody needs it, and any website could switch with a link
+  var told = location.hostname === 'projekte' && /^#(bib=[a-z]*\.\d{1,6})?\.(light|dark)$/.exec(location.hash);
+  if (told) {
+    document.cookie = 'clr-mode=' + told[2] + '; path=/; max-age=31536000; SameSite=Strict';
+    try { history.replaceState(history.state, '', location.pathname + location.search + (told[1] ? '#' + told[1] : '')); } catch (e) { /* too many calls */ }
+  }
+  // a design chosen earlier gets the attributes of design.js
+  var design = location.hostname === 'projekte' && /(?:^|; )design=(modern|kachel)(?:;|$)/.exec(document.cookie);
+  if (design) document.cookie = 'design=' + design[1] + '; path=/; max-age=31536000; SameSite=Lax';
   var found = /(?:^|; )clr-mode=(light|dark)(?:;|$)/.exec(document.cookie);
   var mode = found ? found[1] : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   if (!found) document.cookie = 'clr-mode=' + mode + '; path=/; max-age=31536000; SameSite=Strict';
