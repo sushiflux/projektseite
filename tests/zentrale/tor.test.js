@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +46,7 @@ before(async () => {
   const schreib = (pfad, inhalt) => { const ziel = join(p, pfad); mkdirSync(dirname(ziel), { recursive: true }); writeFileSync(ziel, inhalt); };
   schreib(PROJEKT + '/CHANGELOG.md', `# Deutsch\n## v2026.1.1\n- ${GEHEIM}\n`);
   schreib(PROJEKT + '/intern/ROADMAP.md', `# F\n- [ ] 1.1 ${GEHEIM}\n`);
-  schreib(PROJEKT + '/intern/mockups/index.html', `<!doctype html><title>${GEHEIM}</title><script src="_zentrale/app.js"></script></body>`);
+  schreib(PROJEKT + '/intern/mockups/index.html', `<!doctype html><title>${GEHEIM}</title><div id="app" class="p-dash"><header class="top"></header></div><script src="_zentrale/app.js"></script></body>`);
   schreib(PROJEKT + '/intern/mockups/bild.png', GEHEIM);
   schreib(PROJEKT + '/intern/mockups/gross.bin', GEHEIM + '0123456789'.repeat(300_000));
   schreib(PROJEKT + '/branding/logo.svg', `<svg xmlns="http://www.w3.org/2000/svg"><!-- ${GEHEIM} --></svg>`);
@@ -88,7 +89,7 @@ const S = PROJEKT.toLowerCase();
 const LESBAR = {
   '/': 200, '/sicherheit/': 200, '/sicherheit': 301, '/einstellungen/': 200, '/einstellungen': 301, '/_api/einstellungen': 200, ['/' + S + '/']: 200, ['/' + S]: 301, ['/' + S + '/changelog/']: 200, ['/' + S + '/roadmap/']: 200, ['/' + S + '/sicherheit/']: 200,
   ['/' + S + '/mockups/']: 200, ['/' + S + '/mockups/index.html']: 200, ['/' + S + '/mockups/bild.png']: 200, ['/' + S + '/mockups/gross.bin']: 200, ['/' + S + '/_marke/logo-hell']: 200, '/nurliste/': 200,
-  '/_api/status': 200, '/_api/projekte': 200, '/_api/sicherheit': 200, ['/_api/changelog/' + S]: 200, ['/_api/roadmap/' + S]: 200, '/_seite/app.js': 200, '/_seite/style.css': 200, '/_seite/ueber.html': 200, '/_seite/konto.html': 200,
+  '/_bibliothek/': 200, '/_api/status': 200, '/_api/projekte': 200, '/_api/sicherheit': 200, ['/_api/changelog/' + S]: 200, ['/_api/roadmap/' + S]: 200, '/_seite/app.js': 200, '/_seite/style.css': 200, '/_seite/ueber.html': 200, '/_seite/konto.html': 200,
   '/_seite/favicon.svg': 200, '/_seite/wordmark-light-bg.svg': 200, '/_seite/anmelden/wordmark-dark-bg.svg': 200,
   '/anmelden/mockups/': 200, '/anmelden/mockups/konto.js': 200, '/anmelden/changelog/': 200, '/anmelden/roadmap/': 200, '/anmelden/sicherheit/': 200, '/anmelden/mockups': 301, '/anmelden/_marke/logo-hell': 200, '/_api/changelog/anmelden': 200,
 };
@@ -128,7 +129,7 @@ test('Mit Sitzung: alles da (Gegenprobe)', async () => {
     assert.equal(a.headers['x-content-type-options'], 'nosniff', p);
   }
   assert.ok((await mit('/' + S + '/mockups/bild.png')).text === GEHEIM);
-  assert.match((await mit('/' + S + '/mockups/')).headers['content-security-policy'], /script-src 'self' 'unsafe-inline'.*sandbox allow-scripts/);
+  assert.match((await mit('/' + S + '/mockups/')).headers['content-security-policy'], /script-src projekte\.example\.org\/alphaprojekt\/mockups\/ .*'unsafe-inline'.*sandbox allow-scripts/);
   assert.match((await mit('/' + S + '/mockups/')).text, /_seite\/haus\.js/);
   assert.match((await mit('/_seite/konto.html')).headers['content-security-policy'], /script-src 'self'; .*connect-src 'self'/);
   for (const p of NIE) assert.ok([404, 405].includes((await mit(p)).status), p);
@@ -177,10 +178,10 @@ test('Antworten des Tors selbst tragen alle Sicherheitsköpfe', async () => {
   assert.deepEqual(Object.values(faelle).map((a) => a.status), [401, 302, 421, 200, 200, 200, 200, 404, 403, 400]);
   for (const [was, { headers: k }] of Object.entries(faelle)) {
     assert.equal(k['content-security-policy'], "default-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; sandbox", was);
-    assert.deepEqual([k['x-content-type-options'], k['cache-control'], k['referrer-policy'], k['cross-origin-resource-policy'], k['cross-origin-opener-policy']], ['nosniff', 'no-store', 'same-origin', 'same-origin', 'same-origin'], was);
+    assert.deepEqual([k['x-content-type-options'], k['cache-control'], k['referrer-policy'], k['cross-origin-resource-policy'], k['cross-origin-opener-policy']], ['nosniff', 'no-store', 'no-referrer', 'same-origin', 'same-origin'], was);
   }
   const seite = (await mit('/')).headers;
-  assert.deepEqual([seite['x-content-type-options'], seite['referrer-policy'], seite['cross-origin-opener-policy']], ['nosniff', 'same-origin', 'same-origin'], 'nichts doppelt');
+  assert.deepEqual([seite['x-content-type-options'], seite['referrer-policy'], seite['cross-origin-opener-policy']], ['nosniff', 'no-referrer', 'same-origin'], 'nichts doppelt');
 });
 
 test('Name: nur aus ADRESSEN; IP-Adressen immer, mit jedem Port, aber nur echte', async () => {
@@ -197,17 +198,65 @@ test('Name: nur aus ADRESSEN; IP-Adressen immer, mit jedem Port, aber nur echte'
   assert.match(await roh(PORT, `GET http://${HOST}/_api/projekte HTTP/1.1\r\nHost: boese.example\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 4\d\d /);
 });
 
+test('Mockups: die Regel nennt den Rechner, wie der Browser ihn kennt; unter einer IPv6-Adresse gibt es keine', async () => {
+  for (const h of [HOST, HOST + ':9000', '192.0.2.10:8080', '127.0.0.1']) {
+    const a = await mit('/' + S + '/mockups/bild.png', { headers: { Host: h, 'X-Projektseite-Host': 'boese.example' } });
+    assert.ok(a.headers['content-security-policy'].includes('base-uri ' + h + '/' + S + '/mockups/;'), h);
+    assert.ok(!a.headers['content-security-policy'].includes('boese'), h);
+  }
+  for (const p of ['/' + S + '/mockups/', '/' + S + '/mockups/bild.png']) {
+    const a = await mit(p, { headers: { Host: '[2001:db8::1]:8080' } });
+    assert.equal(a.status, 403, p);
+    assert.match(a.text, /IPv4-Adresse/);
+    assert.ok(!a.text.includes(GEHEIM));
+  }
+});
+
+test('Die Bibliothek neben den Mockups kennt das Tor; der Schritt zwischen ihr und den Seiten zeigt ohne Sitzung nichts', async () => {
+  const a = await mit('/_bibliothek/'), stand = JSON.parse(/id="projuvo-stand">([^<]*)</.exec(a.text)[1]);
+  assert.equal(stand.tor, true);
+  assert.ok(stand.projekte.some((p) => p.ordner === PROJEKT));
+  const schritt = await hole('/anmelden/weiter.html');
+  assert.equal(schritt.status, 200);
+  assert.deepEqual([schritt.headers['referrer-policy'], schritt.headers['content-security-policy'].includes("script-src 'self'")], ['no-referrer', true]);
+  for (const [, datei] of schritt.text.matchAll(/(?:src|href)="(\/[^"]+)"/g)) assert.equal((await hole(datei)).status, 200, datei);
+});
+
+// The library is a frame without an origin. A browser does not send the session along when such a page leads on, so its links
+// take the step between. Only a real browser shows that this works.
+const { PROJEKTSEITE_PLAYWRIGHT: paket, PROJEKTSEITE_BROWSER: programm } = process.env;
+test('Im Browser: ein Klick in der Bibliothek neben den Mockups endet auf der Seite und nicht bei der Anmeldung', { skip: paket && programm ? false : 'PROJEKTSEITE_PLAYWRIGHT und PROJEKTSEITE_BROWSER sind nicht gesetzt' }, async () => {
+  const browser = await createRequire(import.meta.url)(paket).chromium.launch({ executablePath: programm, headless: true, args: [`--host-resolver-rules=MAP ${HOST} 127.0.0.1:${PORT}`] });
+  try {
+    const kontext = await browser.newContext(), seite = await kontext.newPage(), [, name, wert] = /^([^=]+)=([^;]*)/.exec(keks);
+    await kontext.addCookies([{ name, value: wert, url: `http://${HOST}/`, httpOnly: true, sameSite: 'Strict' }]);
+    const neben = async () => { await seite.goto(`http://${HOST}/${S}/mockups/`); return seite.frameLocator('iframe.drawer'); };
+    await (await neben()).locator('.homeRow[href$="/sicherheit/"]').click();
+    await seite.waitForURL(`http://${HOST}/sicherheit/`);
+    await seite.waitForSelector('main[aria-busy="false"]');
+    // and in another tab
+    const [neu] = await Promise.all([kontext.waitForEvent('page'), (await neben()).locator('.book', { hasText: 'Nurliste' }).click({ modifiers: ['Control'] })]);
+    await neu.waitForURL(`http://${HOST}/nurliste/`);
+    // without the session the step leads to the sign-in
+    await kontext.clearCookies();
+    await seite.goto(`http://${HOST}/anmelden/weiter.html#/${S}/`);
+    await seite.waitForURL(`http://${HOST}/anmelden/?zurueck=**`);
+  } finally { await browser.close(); }
+});
+
 test('Design: von den Cookies kommt nur die Wahl durch das Tor, nie die Sitzung', async () => {
   const datei = (name) => readFileSync(join(repo, 'web', name), 'utf8');
+  // the pages of Modern bring what was known last about the projects
+  const ohneStand = (text) => text.replace(/<script type="application\/json" id="projuvo-stand">[^<]*<\/script>\n/, '');
   const keks_ = (design) => ({ headers: { Cookie: keks + '; design=' + design } });
   for (const [weg, name] of [['/', 'index.html'], ['/einstellungen/', 'index.html'], ['/' + S + '/', 'index.html'], ['/_seite/ueber.html', 'ueber.html'], ['/_seite/konto.html', 'konto.html']]) {
     for (const [design, ordner] of [['kachel', 'kachel/'], ['modern', ''], ['irgendwas', '']]) {
       const a = await mit(weg, keks_(design));
-      assert.deepEqual([a.status, a.text === datei(ordner + name)], [200, true], weg + ' ' + design);
+      assert.deepEqual([a.status, (ordner ? a.text : ohneStand(a.text)) === datei(ordner + name)], [200, true], weg + ' ' + design);
       assert.match(a.headers.vary, /\bCookie\b/, weg);
       assert.equal(a.headers['cache-control'], 'no-store', weg);
     }
-    assert.equal((await mit(weg)).text, datei(name), weg + ' ohne Wahl');
+    assert.equal(ohneStand((await mit(weg)).text), datei(name), weg + ' ohne Wahl');
     // the choice alone is no sign-in
     assert.ok([302, 401].includes((await hole(weg, { headers: { Cookie: 'design=kachel' } })).status), weg);
   }

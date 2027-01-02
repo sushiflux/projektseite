@@ -148,7 +148,7 @@ window.ProjektFeld = (function () {
   }
 
   const marked = () => { try { return localStorage.getItem(MARK) === '1'; } catch (e) { return false; } };
-  const mark = (on) => { try { if (on) localStorage.setItem(MARK, '1'); else localStorage.removeItem(MARK); } catch (e) { /* storage refused */ } };
+  const mark = (on) => window.projuvoMerke(MARK, on ? '1' : null); // see theme.js
 
   return { el, required, password, repeat, digits, field, eye, call, said, failure, copy, copyButton, box, marked, mark };
 })();

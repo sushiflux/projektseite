@@ -76,7 +76,7 @@ test('Köpfe zur Liste: Host, eigener Name, Origin und X-Liste', async () => {
   assert.equal(q2.url, `/${token('a')}/done`);
   assert.equal(seite.headers['content-security-policy'], "default-src 'none'", 'die Liste behält ihre eigene Regel');
   assert.equal(seite.headers['cache-control'], 'no-store');
-  assert.equal(seite.headers['referrer-policy'], 'same-origin');
+  assert.equal(seite.headers['referrer-policy'], 'no-referrer');
 });
 
 for (const [was, kopf] of Object.entries({ 'ohne Origin': { Origin: undefined }, 'von fremder Seite': { Origin: 'http://boese.example' }, 'Origin null': { Origin: 'null' }, 'vom anderen eigenen Namen': { Origin: 'http://projekte.localhost' } })) {

@@ -6,10 +6,14 @@ import auslesen from './auslesen.js';
 import haus from './haus.js';
 import herkunft from './herkunft.js';
 import marke from './marke.js';
+import bibliothek from './bibliothek.js';
+import betrieb from './betrieb.js';
+import regel from './regel.js';
 import sicherheit from './sicherheit.js';
 
-// one shell per design
-const SEITEN = { modern: '/web/index.html', kachel: '/web/kachel/index.html' };
+// one folder of shells per design
+const SEITEN = { modern: '/web/', kachel: '/web/kachel/' }, EIGENE = { '/_seite/ueber.html': 'ueber.html', '/_seite/konto.html': 'konto.html' };
+const LETZTE = 'letzte Projekte'; // what the library showed last, see merken()
 const SEITE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 function antwort(r, status, typ, inhalt) {
@@ -23,10 +27,18 @@ const nichts = (r) => text(r, 404, 'Nicht gefunden.');
 /** The design the visitor has chosen; the map in grund.conf lets only these two through. */
 const kachel = (r) => r.variables.design === 'kachel';
 
-function seite(r, status) {
-  const datei = kachel(r) ? SEITEN.kachel : SEITEN.modern;
+const merker = () => ngx.shared && ngx.shared.gelesen;
+/**
+ * The projects of the last answer, for the next page: it is painted with them at once, until it has asked itself. They are
+ * kept here and not in the browser, where the scripts of every mockup could read them.
+ */
+function merken(liste) { try { merker().set(LETZTE, JSON.stringify(liste.map(bibliothek.knapp))); } catch (fehler) { /* too large: the next page waits for its own answer */ } }
+function letzte() { try { const alt = merker().get(LETZTE); return alt ? { projekte: JSON.parse(alt) } : null; } catch (fehler) { return null; } }
+
+function seite(r, status, name) {
+  const datei = (kachel(r) ? SEITEN.kachel : SEITEN.modern) + (name || 'index.html');
   let inhalt;
-  try { inhalt = fs.readFileSync(datei); } catch (fehler) {
+  try { inhalt = fs.readFileSync(datei); if (!kachel(r)) inhalt = haus.mitStand(inhalt, letzte()); } catch (fehler) {
     r.variables.hinweis = datei.slice(1) + ' fehlt oder ist nicht lesbar';
     text(r, 500, 'Die Seite des Webservers fehlt (' + datei.slice(1) + ').');
     return;
@@ -77,22 +89,26 @@ async function apiProjekte(r) {
     const changelog = projekte.hatChangelog(o) ? projekte.changelog(o) : null, roadmap = projekte.roadmap(o);
     return { ordner: o.ordner, pfad: o.pfad, mockups, changelog, liste: offen ? { kanal: offen.kanal, zeilen: offen.zeilen } : null, roadmap: roadmap && { zahlen: roadmap.zahlen }, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), naechstes: roadmap && roadmap.naechstes, marke: marke.marke(o), herkunft: von.herkunft };
   });
+  merken(liste);
   json(r, 200, { projekte: liste });
 }
 
-/** The numbers of the mockups without the titles: every script of the page this goes into can read it. */
-const ohneTitel = (z) => z && { alle: z.alle, offen: z.offen, bau: z.bau, fertig: z.fertig };
-
-/** What the library beside a Mockup-Zentrale shows of every project, or null: without it the page still works. */
-async function bibliothek(r) {
+/** The library beside a Mockup-Zentrale, a page for that frame and nothing else, see bibliothek.js. */
+async function bibliothekSenden(r) {
+  const ziel = r.headersIn['Sec-Fetch-Dest'];
+  if (ziel && ziel !== 'iframe') { nichts(r); return; }
+  let stand = null, bilder = { bilder: {}, gleich: {} };
   try {
-    if (projekte.fehlt()) return null;
-    const liste = await kacheln(r, projekte.ordner(), (o, { mockups, offen }) => ({ ordner: o.ordner, pfad: o.pfad, mockups: mockups && { zahlen: ohneTitel(mockups.zahlen) }, liste: !!offen, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), marke: marke.marke(o) }));
-    return { projekte: liste, sicherheit: sicherheit.knapp(liste.map((p) => p.ordner)) };
-  } catch (fehler) {
-    r.variables.hinweis = 'Bibliothek neben den Mockups fehlt: ' + fehler.message;
-    return null;
-  }
+    if (!projekte.fehlt()) {
+      const von = {};
+      const liste = await kacheln(r, projekte.ordner(), (o, { mockups, offen }) => { von[o.pfad] = o; return bibliothek.knapp({ ordner: o.ordner, pfad: o.pfad, mockups, liste: offen, zuletzt: projekte.zuletzt(o), arbeitstage: projekte.arbeitstage(o), marke: marke.marke(o) }); });
+      bilder = bibliothek.logos(liste, (p, name) => marke.inhalt(von[p.pfad], name));
+      stand = { projekte: liste, sicherheit: sicherheit.knapp(liste.map((p) => p.ordner)) };
+    }
+  } catch (fehler) { r.variables.hinweis = 'Bibliothek neben den Mockups fehlt: ' + fehler.message; }
+  const fertig = bibliothek.seite((name) => fs.readFileSync('/web/' + name), { dunkel: r.args.m === 'dark', schmal: r.args.s === '1', tor: betrieb.server() }, stand, bilder);
+  r.variables.regel_seite = fertig.regel;
+  antwort(r, 200, 'text/html; charset=utf-8', fertig.inhalt);
 }
 
 function apiChangelog(r, slug) {
@@ -148,20 +164,18 @@ async function api(r) {
 }
 
 /** The start page of a Mockup-Zentrale, dressed in the chosen design. False: nginx sends the file as it is. */
-async function zentrale(r, o, namen) {
+function zentrale(r, o, namen) {
   const datei = projekte.bytes(o, namen);
   if (!datei || !haus.gilt(datei.inhalt)) return false;
-  // a mockup that loads this page into a frame learns nothing about the other projects, where the browser says so. The
-  // design "Kachel" shows no other project there at all, so nothing is gathered for it.
-  const ziel = r.headersIn['Sec-Fetch-Dest'], alt = kachel(r);
-  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, !alt && (!ziel || ziel === 'document') ? await bibliothek(r) : null, alt);
+  const alt = kachel(r);
+  const inhalt = haus.einfuegen(datei.inhalt, o.ordner, alt ? null : { ordner: o.ordner, pfad: o.pfad, marke: marke.marke(o) }, alt);
   if (!inhalt) return false;
-  const marke = haus.marke(inhalt);
-  r.variables.regel_seite = 'mockup';
+  const kennung = haus.marke(inhalt);
+  r.variables.regel_seite = regel.mockup(r.variables.adresse, o.pfad, alt ? haus.BRAUCHT_KACHEL : haus.BRAUCHT);
   r.headersOut['Cache-Control'] = 'no-cache';
   r.headersOut.Vary = 'Cookie';
-  r.headersOut.ETag = marke;
-  if (haus.kennt(r.headersIn['If-None-Match'], marke)) { r.return(304); return true; }
+  r.headersOut.ETag = kennung;
+  if (haus.kennt(r.headersIn['If-None-Match'], kennung)) { r.return(304); return true; }
   // no ranges: the page is small, and a whole answer to a range request is allowed
   r.headersOut['Content-Type'] = 'text/html; charset=utf-8';
   r.return(200, inhalt);
@@ -169,7 +183,7 @@ async function zentrale(r, o, namen) {
 }
 
 /** A file of the mockup folder: checked here, sent by nginx itself (ranges, large files, unchanged answers). */
-async function mockup(r, o, rest) {
+function mockup(r, o, rest) {
   if (!projekte.hatMockups(o)) { nichts(r); return; }
   const mitStrich = rest === '' || rest.endsWith('/');
   const namen = rest === '' ? [] : auslesen.teile(mitStrich ? rest.slice(0, -1) : rest);
@@ -182,7 +196,10 @@ async function mockup(r, o, rest) {
     info = projekte.echt(o, ordner.concat(namen));
   } else if (mitStrich) info = null;
   if (!info || !info.isFile()) { nichts(r); return; }
-  if (namen.length === 1 && namen[0] === 'index.html' && await zentrale(r, o, ordner.concat(namen))) return;
+  const eigene = regel.mockup(r.variables.adresse, o.pfad);
+  if (!eigene) { text(r, 403, 'Unter dieser Adresse gibt es keine Mockups: Browser können einen Entwurf nicht von den anderen Projekten trennen, wenn in der Adresse eine IPv6-Adresse steht. Nimm die IPv4-Adresse oder einen Namen.'); return; }
+  if (namen.length === 1 && namen[0] === 'index.html' && zentrale(r, o, ordner.concat(namen))) return;
+  r.variables.regel_seite = eigene;
   // nginx decodes this address again, so every part is encoded
   r.internalRedirect((projekte.nurGithub(o) ? '/_github/_datei/' : '/_datei/') + [o.ordner].concat(ordner, namen).map(encodeURIComponent).join('/'));
 }
@@ -223,7 +240,8 @@ async function weg(r) {
     return;
   }
   if (r.uri.startsWith('/_api/')) { await api(r); return; }
-  if (r.uri === '/') { seite(r, 200); return; }
+  if (r.uri === bibliothek.WEG) { await bibliothekSenden(r); return; }
+  if (r.uri === '/' || EIGENE[r.uri]) { seite(r, 200, EIGENE[r.uri]); return; }
   if (!m) { nichts(r); return; }
   // the pages that belong to no project; a project folder of this name keeps its other addresses
   if (r.uri === '/sicherheit/') { seite(r, 200); return; }
@@ -232,7 +250,7 @@ async function weg(r) {
   if (r.uri === '/einstellungen') { umleitung(r, '/einstellungen/'); return; }
 
   const o = projekte.nachSlug(m[1]);
-  if (rest.startsWith('/mockups/')) { if (o) await mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
+  if (rest.startsWith('/mockups/')) { if (o) mockup(r, o, rest.slice('/mockups/'.length)); else nichts(r); return; }
   const m2 = /^\/_marke\/((?:logo|wortmarke)-(?:hell|dunkel))$/.exec(rest);
   if (m2) { if (o) markeSenden(r, o, m2[1]); else nichts(r); return; }
   if (rest === '/roadmap' || rest === '/roadmap/') {

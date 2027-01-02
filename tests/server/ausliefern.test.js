@@ -151,8 +151,9 @@ test('Mockups: Startseite, Unterordner und Sonderzeichen', async () => {
 
 test('Mockups: vorhandene Seiten laufen, können aber nichts senden und nichts Fremdes laden', async () => {
   const csp = (await get('/alpha/mockups/')).headers['content-security-policy'];
-  for (const teil of ["script-src 'self' 'unsafe-inline'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "default-src 'none'", "worker-src 'none'", 'sandbox allow-scripts allow-same-origin allow-forms allow-modals allow-downloads']) assert.ok(csp.includes(teil), teil);
+  for (const teil of ["script-src projekte/alpha/mockups/ 'unsafe-inline'", "connect-src 'none'", "form-action 'none'", "frame-ancestors 'self'", "default-src 'none'", "worker-src 'none'", 'sandbox allow-scripts allow-same-origin allow-forms allow-modals allow-downloads']) assert.ok(csp.includes(teil), teil);
   assert.ok(!/https?:|\*|popups/.test(csp));
+  assert.deepEqual(csp.match(/[\w-]+ [^;]*'self'/g), ["frame-ancestors 'self'"], 'sonst nirgends der ganze Webserver');
 });
 
 test('Mockups: Dateitypen', async () => {

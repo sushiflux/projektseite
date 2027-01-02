@@ -1,0 +1,10 @@
+/* The library beside a Mockup-Zentrale, which is a page of its own in a frame (server/njs/bibliothek.js). It stands after
+   grundlage.css and style.css. The window is the library alone, so what those two change by the width of a window is undone. */
+:root{--side-w:100vw}
+html,body{height:100%}html{background:var(--side)}
+body{display:block;min-height:0;overflow:hidden;background:none}
+.lib{position:static;height:100%;border:0}
+/* as the drawer of a slim bar: name and house stand in the bar, which belongs to the page around it */
+.schmal .lhead{display:none}.schmal .places{padding-top:10px}
+/* the drawer was opened with the mouse: the keyboard stands at its first row, unseen until a key is pressed */
+.still :focus-visible{outline-color:transparent}

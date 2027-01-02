@@ -124,4 +124,12 @@ function datei(o, name) {
   return hoehe(projekte.pfadVon(o, namen), /\.svg$/i.test(namen.at(-1))) === null ? null : namen;
 }
 
-export default { marke, datei };
+/** The same file to be read here, for the page that carries the logos itself: { weg, svg, groesse, lesen }, or null. */
+function inhalt(o, name) {
+  const namen = datei(o, name);
+  if (!namen) return null;
+  const weg = projekte.pfadVon(o, namen);
+  return { weg, svg: /\.svg$/i.test(weg), groesse: projekte.echt(o, namen).size, lesen: () => { try { return fs.readFileSync(weg); } catch (fehler) { return null; } } };
+}
+
+export default { marke, datei, inhalt };

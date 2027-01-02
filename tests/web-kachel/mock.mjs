@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import haus from '../../server/njs/haus.js';
+import regel from '../../server/njs/regel.js';
 import machbar from '../../server/njs/machbar.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -16,11 +18,8 @@ const found = existsSync(source) && /const SEITE_CSP = "([^"]+)"/.exec(readFileS
 export const CSP = found ? found[1]
   : "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// mockup pages have their own, looser policy; it is read from the server's configuration as well, wherever its part lies
-const mockupRule = [join(root, 'server', 'teile', 'grund.conf'), join(root, 'server', 'nginx.conf')].filter((f) => existsSync(f))
-  .map((f) => /map \$uri \$regel_mockup \{[^}]*?\n\s*default "([^"]+)";/.exec(readFileSync(f, 'utf8'))).find(Boolean);
-export const MOCKUP_CSP = mockupRule ? mockupRule[1]
-  : "default-src 'none'; script-src 'self' 'unsafe-inline' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-modals";
+/** Mockup pages have their own policy, made by the server's own code; the start page may load the files of the site it needs. */
+export const mockupRule = (host, project, start) => regel.mockup(host, encodeURIComponent(project), start && haus.BRAUCHT_KACHEL);
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -299,7 +298,7 @@ export async function startMock(initial = {}) {
     // the settings page: its state, every change seen, a refusal by path [status, body], and how the server is away
     settings: settingsOf(), settingsPosts: [], refuse: {}, away: null, ...initial };
   const send = (res, status, type, body, headers = {}) => {
-    res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
+    res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', ...headers });
     res.end(body);
   };
   const json = (res, status, value) => send(res, status, TYPES['.json'], JSON.stringify(value));
@@ -408,11 +407,11 @@ export async function startMock(initial = {}) {
       if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || (/\.(png|jpe?g|webp)$/.test(file) ? 'image/' + extname(file).slice(1) : 'application/octet-stream');
       const body = file === join(base, 'index.html') ? readFileSync(file, 'utf8').replace('</body>', '<script src="/_seite/kachel/haus.js" data-projekt="Sternwarte" defer></script></body>') : readFileSync(file);
-      return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
+      return send(res, 200, type, body, { 'Content-Security-Policy': mockupRule(req.headers.host, m[1], file === join(base, 'index.html')) });
     }
     if (state.zentrale && rest === '/mockups/') {
       const page = { stages: ZENTRALE_STAGES, old: ZENTRALE_OLD }[state.zentrale] || ZENTRALE;
-      return send(res, 200, TYPES['.html'], page, { 'Content-Security-Policy': MOCKUP_CSP });
+      return send(res, 200, TYPES['.html'], page, { 'Content-Security-Policy': mockupRule(req.headers.host, m[1], true) });
     }
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
     // a server collects the projects: it has no list to open, only the versions

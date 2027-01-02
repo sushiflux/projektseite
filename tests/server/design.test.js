@@ -20,6 +20,8 @@ before(async () => {
 after(() => u && u.beenden());
 const get = (pfad, keks, mehr = {}, method = 'GET') => hole(PORT, pfad, { method, headers: { ...(keks === undefined ? {} : { Cookie: keks }), ...mehr } });
 
+// the pages of Modern bring what was known last about the projects, as soon as somebody has asked for them
+const ohneStand = (text) => text.replace(/<script type="application\/json" id="projuvo-stand">[^<]*<\/script>\n/, '');
 const KACHEL = ['design=kachel', 'clr-mode=dark; design=kachel', 'design=kachel; clr-mode=dark', 'a=1; design=kachel; b=2'];
 const MODERN = [undefined, '', 'design=modern', 'design=', 'design=KACHEL', 'design=Kachel', 'design=kacheln', 'design=kachel-x', 'design="kachel"', 'design=../kachel', 'design=%6bachel',
   'xdesign=kachel', 'x-design=kachel', 'a=design=kachel', 'clr-mode=dark'];
@@ -29,7 +31,7 @@ test('Ohne Wahl und mit jedem anderen Wert kommt Modern, nur „kachel“ gibt K
     for (const [liste, ordner] of [[KACHEL, 'kachel/'], [MODERN, '']]) {
       for (const keks of liste) {
         const a = await get(pfad, keks);
-        assert.equal(a.text, datei(ordner + 'index.html').toString('utf8'), pfad + ' ' + keks);
+        assert.equal(ordner ? a.text : ohneStand(a.text), datei(ordner + 'index.html').toString('utf8'), pfad + ' ' + keks);
         assert.deepEqual([a.status, a.headers['cache-control'], a.headers.vary], [pfad === '/gibtsnicht/' ? 404 : 200, 'no-store', 'Cookie'], pfad + ' ' + keks);
       }
     }
@@ -41,7 +43,7 @@ test('Über und Konto: dieselbe Adresse, je Design eine Datei, dieselbe Regel', 
     for (const [liste, ordner] of [[KACHEL, 'kachel/'], [MODERN, '']]) {
       for (const keks of liste) {
         const a = await get('/_seite/' + name + '?x=1', keks);
-        assert.deepEqual([a.status, a.text === datei(ordner + name).toString('utf8')], [200, true], name + ' ' + keks);
+        assert.deepEqual([a.status, (ordner ? a.text : ohneStand(a.text)) === datei(ordner + name).toString('utf8')], [200, true], name + ' ' + keks);
         assert.deepEqual([a.headers['cache-control'], a.headers.vary, a.headers['x-content-type-options']], ['no-store', 'Cookie', 'nosniff'], name);
         assert.equal(a.headers['content-security-policy'], (await get('/', keks)).headers['content-security-policy'], name + ': die Regel der Übersicht');
       }
@@ -52,9 +54,10 @@ test('Über und Konto: dieselbe Adresse, je Design eine Datei, dieselbe Regel', 
 });
 
 const ZEILE = '<script src="/_seite/kachel/haus.js" data-projekt="Alpha" defer></script>\n';
-const ALT = SEITE.replace('</head>', '<link rel="preload" as="style" href="/_seite/kachel/zentrale.css">\n</head>').replace('</body>', ZEILE + '</body>');
+const ALT = SEITE.replace('</head>', haus.VORAB_KACHEL + '</head>').replace('</body>', ZEILE + '</body>');
 
-test('Zentrale in Kachel: genau die zwei Zeilen von früher, nichts über die Projekte', async () => {
+test('Zentrale in Kachel: das Aufräumen und die zwei Zeilen von früher, nichts über die Projekte', async () => {
+  assert.match(haus.VORAB_KACHEL, /^<script>[^<]*<\/script>\n<link rel="preload" as="style" href="\/_seite\/kachel\/zentrale\.css">\n$/);
   for (const ziel of [{}, { 'Sec-Fetch-Dest': 'document' }, { 'Sec-Fetch-Dest': 'iframe' }]) {
     const a = await get('/alpha/mockups/', 'design=kachel', ziel);
     assert.deepEqual([a.status, a.text], [200, ALT], JSON.stringify(ziel));
@@ -64,10 +67,10 @@ test('Zentrale in Kachel: genau die zwei Zeilen von früher, nichts über die Pr
   assert.equal(haus.einfuegen(Buffer.from(SEITE), 'Alpha', { projekte: [{ ordner: 'x' }] }, true).toString(), ALT);
 });
 
-test('Zentrale in Modern: die neuen Zeilen mit dem Stand der Bibliothek', async () => {
+test('Zentrale in Modern: die neuen Zeilen mit dem eigenen Projekt', async () => {
   for (const keks of [undefined, 'design=modern', 'design=unsinn']) {
     const a = await get('/alpha/mockups/', keks, { 'Sec-Fetch-Dest': 'document' });
-    assert.match(a.text, /<script type="application\/json" id="projuvo-stand">/, String(keks));
+    assert.match(a.text, /<script type="application\/json" id="projuvo-projekt">/, String(keks));
     assert.ok(a.text.includes(haus.VORAB) && a.text.includes('<script src="/_seite/haus.js" data-projekt="Alpha" defer></script>\n') && !a.text.includes('/kachel/'), String(keks));
     assert.deepEqual([a.headers['cache-control'], a.headers.vary], ['no-cache', 'Cookie']);
   }

@@ -77,6 +77,7 @@ export async function starten(teil, port, { web } = {}) {
   Object.values(ordner).forEach((o) => mkdirSync(o));
   projekte(ordner.projekte, ordner.aussen);
   writeFileSync(join(ordner.web, 'index.html'), '<!doctype html><title>Testseite</title>');
+  writeFileSync(join(ordner.web, 'ueber.html'), '<!doctype html><title>Info</title>');
   writeFileSync(join(ordner.web, 'app.js'), '1;');
   writeFileSync(join(ordner.web, '.geheim'), GEHEIM);
   const name = 'projektseite-test-' + teil, slash = (p) => p.replace(/\\/g, '/');

@@ -1,7 +1,8 @@
 // What every page of Projuvo is built with: signs, the element builder, the quiet update of what stands on the screen, logos
 // and wordmarks, slim scrollbars, and how a result of the check reads. Used by app.js and, beside a Mockup-Zentrale, by
-// haus.js. "painted" is called when pictures have arrived. Everything from a project goes into the page as text only.
-window.ProjuvoTeile = function (painted) {
+// haus.js and bibliothek.js. "painted" is called when pictures have arrived. given(address): only where a page may load
+// nothing, the picture of an address that came with it, or null. Everything from a project goes into the page as text only.
+window.ProjuvoTeile = function (painted, given) {
   'use strict';
   const doc = document, root = doc.documentElement;
 
@@ -87,6 +88,7 @@ window.ProjuvoTeile = function (painted) {
   const pad2 = (n) => String(n).padStart(2, '0');
   const clock = (d) => pad2(d.getHours()) + ':' + pad2(d.getMinutes());
   const hrefOf = (p) => '/' + str(p.pfad) + '/';
+  const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   const byName = (a, b) => str(a.ordner).localeCompare(str(b.ordner), 'de', { sensitivity: 'base' });
 
   // ---------- sign of a project ----------
@@ -104,8 +106,10 @@ window.ProjuvoTeile = function (painted) {
 
   /** The loading state of one of a project's pictures, or null where it has none. Only its own two addresses count. */
   function entry(p, kind, theme) {
-    const set = p.marke && p.marke[kind], url = set && set[theme];
-    if (url !== '/' + str(p.pfad) + '/_marke/' + kind + '-' + theme) return null;
+    const set = p.marke && p.marke[kind], own = set && set[theme];
+    if (own !== '/' + str(p.pfad) + '/_marke/' + kind + '-' + theme) return null;
+    const url = given ? given(own) : own;
+    if (!url) return null;
     let it = pictures.get(url);
     if (it) return it;
     const img = new Image();
@@ -173,6 +177,8 @@ window.ProjuvoTeile = function (painted) {
     node.style.setProperty('--c2', c.c2);
     node.style.setProperty('--air', String(c.air));
   }
+  /** Are the colours of a project known, or is its logo still on its way? */
+  const coloured = (p) => { const it = darkEntry(p, 'logo'); return !it || it.state !== 'wait'; };
   /** The logo or the computed sign in one small size. Its room stays empty until the logo is there. */
   function mini(p) {
     const own = THEMES.map((theme) => entry(p, 'logo', theme));
@@ -210,6 +216,15 @@ window.ProjuvoTeile = function (painted) {
   // ---------- shared pieces ----------
   const toolButton = (name, label, act, extra) => el('button', { c: 'ico', k: act, a: Object.assign({ type: 'button', 'aria-label': label, title: label, 'data-act': act }, extra) }, [icon(name)]);
   const toolLink = (name, label, href, current) => el('a', { c: 'ico ' + name, k: href, a: { href, 'aria-label': label, title: label, 'aria-current': current ? 'page' : null } }, [icon(name)]);
+
+  /** The bar of the library: its drawer's button on a narrow screen, then the way home. place: the project in front instead. */
+  const libHead = ({ open, place, words }) => el('div', { c: 'lhead', k: 'lhead' }, [
+    el('button', { c: 'tool menu', k: 'menu', a: { type: 'button', 'data-act': 'drawer', 'aria-label': open ? 'Projekte schließen' : 'Projekte öffnen', 'aria-expanded': String(open), 'aria-controls': 'drawer' } }, [icon(open ? 'x' : 'rows')]),
+    // a project in this bar already stands there with its own name: then only the house, never two names side by side
+    place ? el('a', { c: 'tool', k: 'house', a: { href: '/', 'aria-label': 'Zur Übersicht', title: 'Zur Übersicht' } }, [icon('home')]) : el('a', { c: 'brand2', k: 'brand', a: { href: '/', 'aria-label': 'Projuvo, zur Übersicht' } }, [
+      el('img', { c: 'only-hell', k: 'h', a: { src: words ? words[0] : '/_seite/wordmark-light-bg.svg', alt: '', width: '112', height: '32' } }),
+      el('img', { c: 'only-dunkel', k: 'd', a: { src: words ? words[1] : '/_seite/anmelden/wordmark-dark-bg.svg', alt: '', width: '112', height: '32' } })]),
+    place || null]);
 
   // ---------- keeping the page still while it updates ----------
   const keyOf = (n) => (n.nodeType === 1 ? n.getAttribute('data-k') : null);
@@ -309,6 +324,6 @@ window.ProjuvoTeile = function (painted) {
     return { place };
   }
 
-  return { svg, icon, el, fixed, stateSign, str, list, count, pad2, clock, hrefOf, byName, sign, picturesSettled, pictures: () => pictureCount, look, emblem, naming, branded, picture, paintColours, mini,
-    mockupNumbers, waitsOf, verdict, toolButton, toolLink, children, scrollbars };
+  return { svg, icon, el, fixed, stateSign, str, list, count, pad2, clock, hrefOf, safeDecode, byName, sign, picturesSettled, pictures: () => pictureCount, look, emblem, naming, branded, picture, paintColours, coloured, mini,
+    mockupNumbers, waitsOf, verdict, toolButton, toolLink, libHead, children, scrollbars };
 };

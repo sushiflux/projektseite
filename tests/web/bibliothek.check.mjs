@@ -319,40 +319,84 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await finish(mock, v);
     });
 
-    test('what is kept for the next page holds no titles and no texts: the scripts of a mockup could read it', async () => {
-      const projects = sampleProjects(), { mock, v, page } = await start({ projects });
-      const kept = await page.evaluate(() => sessionStorage.getItem('projuvo-projekte')), list = JSON.parse(kept);
-      assert.deepEqual(list.map((p) => p.ordner), projects.map((p) => p.ordner));
+    test('the next page shows the projects at once, and the browser keeps nothing about them', async () => {
+      const projects = sampleProjects(), { mock, v, page } = await start({ ...brands(projects, { sternwarte: { logo: 'logo' } }) });
+      const names = await page.locator('.lib .book').evaluateAll((els) => els.map((e) => e.querySelector('b').textContent));
+      const around = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie, window.name]).toLowerCase());
+      const clean = async (at) => { const all = await around(); for (const p of projects) assert.ok(!all.includes(p.ordner.toLowerCase()) && !all.includes(p.pfad), at + ': ' + p.ordner); };
+      await clean('overview');
+      for (const at of ['/sternwarte/', '/sternwarte/changelog/', '/sternwarte/roadmap/', '/sternwarte/sicherheit/', '/sicherheit/', '/einstellungen/', '/_seite/ueber.html']) {
+        await v.go(at);
+        await page.waitForSelector('.lib .book');
+        await clean(at);
+      }
+      // the facts come with the page: without titles and texts, and before any answer
+      await page.route('**/_api/projekte', () => {});
+      await v.go('/');
+      await page.waitForSelector('.lib .book');
+      assert.deepEqual((await page.locator('.lib .book b').allTextContents()).sort(), [...names].sort());
+      const given = await page.textContent('#projuvo-stand'), list = JSON.parse(given).projekte;
       for (const p of list) {
         assert.deepEqual(Object.keys(p).filter((k) => !['ordner', 'pfad', 'mockups', 'liste', 'zuletzt', 'arbeitstage', 'marke'].includes(k)), []);
         assert.equal(typeof p.liste, 'boolean');
-        if (p.mockups && p.mockups.zahlen) assert.deepEqual(Object.keys(p.mockups.zahlen).filter((k) => !['alle', 'offen', 'bau', 'fertig'].includes(k)), []);
       }
-      const names = projects.flatMap((p) => (p.mockups && p.mockups.zahlen && p.mockups.zahlen.namen) || []);
-      assert.ok(names.length > 0);
-      assert.deepEqual(names.filter((n) => kept.includes(n)), []);
-      await finish(mock, v);
-    });
-
-    test('what a mockup writes into the kept list leads to no other site', async () => {
-      const bad = ['/example.invalid/x', '\\\\example.invalid', 'a/../../example.invalid'].map((pfad) => ({ ordner: 'Fremd', pfad })), good = { ordner: 'Apfelkiste', pfad: 'apfelkiste' };
-      // the answer of the server never comes, so the kept list stays on the page
-      const mock = await startMock({ projects: sampleProjects() }), v = await open(mock, { init: `sessionStorage.setItem('projuvo-projekte', ${JSON.stringify(JSON.stringify([...bad, good]))})` });
-      await v.page.route('**/_api/projekte', () => {});
-      await v.go('/');
-      await v.page.waitForSelector('.lib .book');
-      assert.deepEqual(await v.page.$$eval('.lib .book', (els) => els.map((e) => e.getAttribute('href'))), ['/apfelkiste/']);
+      const titles = projects.flatMap((p) => (p.mockups && p.mockups.zahlen && p.mockups.zahlen.namen) || []);
+      assert.ok(titles.length > 0);
+      assert.deepEqual(titles.filter((n) => given.includes(n)), []);
       await v.done();
       await mock.close();
     });
 
-    test('signing out forgets names and colours kept in the browser', async () => {
+    test('what earlier versions kept is removed on the next visit, and nothing in the storage is taken for a project', async () => {
+      const old = () => {
+        if (window.origin === 'null' || sessionStorage.getItem('once')) return;
+        sessionStorage.setItem('once', '1');
+        sessionStorage.setItem('projuvo-projekte', JSON.stringify([{ ordner: 'Fremd', pfad: 'fremd' }]));
+        sessionStorage.setItem('projuvo-mockups-fremd', '{}');
+        sessionStorage.setItem('projuvo-bibliothek', JSON.stringify({ filter: 'aktiv', y: 120 }));
+        localStorage.setItem('projuvo-farben', '{"/fremd/_marke/logo-hell":{"c1":"#112233","c2":"#112233","air":0}}');
+      };
+      for (const at of ['/', '/_seite/ueber.html', '/sternwarte/mockups/']) {
+        for (const design of ['modern', 'kachel']) {
+          const mock = await startMock({ zentrale: true }), v = await open(mock, { init: old });
+          await v.context.addCookies([{ name: 'design', value: design, url: mock.address }]);
+          await v.go(at);
+          await v.page.waitForLoadState('load');
+          await v.page.waitForFunction(() => document.documentElement.dataset.m);
+          const left = await v.page.evaluate(() => [localStorage.getItem('projuvo-farben'), ...Object.keys(sessionStorage).filter((k) => /^projuvo-(projekte|mockups|platz)/.test(k))]);
+          assert.deepEqual(left, [null], design + ' ' + at);
+          if (design === 'modern') {
+            await v.page.waitForFunction(() => !/"y"/.test(sessionStorage.getItem('projuvo-bibliothek')));
+            assert.equal(await v.page.evaluate(() => JSON.parse(sessionStorage.getItem('projuvo-bibliothek')).filter), 'aktiv');
+          }
+          assert.doesNotMatch(await v.page.content(), /Fremd/);
+          await v.done();
+          await mock.close();
+        }
+      }
+    });
+
+    test('the place in the library goes from page to page and is not kept', async () => {
+      const { mock, v, page } = await start({}, '/', { height: 420 });
+      const y = await page.evaluate(() => { const g = document.querySelector('.lib .groups'); g.scrollTop = 90; return g.scrollTop; });
+      assert.ok(y > 0);
+      await page.click('.lib .homeRow[href="/sicherheit/"]');
+      await ready(page);
+      const at = () => page.evaluate(() => [document.querySelector('.lib .groups').scrollTop, sessionStorage.getItem('projuvo-platz')]);
+      assert.deepEqual(await at(), [y, null]);
+      await page.reload();
+      await ready(page);
+      assert.deepEqual(await at(), [y, null]);
+      await finish(mock, v);
+    });
+
+    test('signing out forgets what is kept of the library', async () => {
       const { mock, v, page } = await start({ konto: sampleAccount(), ...brands(sampleProjects(), { sternwarte: { logo: 'logo' } }) }, '/', { init: () => { if (!sessionStorage.getItem('once')) { sessionStorage.setItem('once', '1'); localStorage.setItem('projektseite-konto', '1'); } } });
       await page.waitForSelector('.acctx');
-      await page.waitForFunction(() => localStorage.getItem('projuvo-farben'));
+      await page.click('[data-lib=aktiv]');
       await page.click('.acctx');
       await page.waitForURL((u) => u.pathname === '/anmelden/');
-      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('projuvo-farben'), sessionStorage.getItem('projuvo-projekte'), sessionStorage.getItem('projuvo-bibliothek')]), [null, null, null]);
+      assert.deepEqual(await page.evaluate(() => [localStorage.getItem('projuvo-farben'), sessionStorage.getItem('projuvo-platz'), sessionStorage.getItem('projuvo-bibliothek')]), [null, null, null]);
       await v.done();
       await mock.close();
     });

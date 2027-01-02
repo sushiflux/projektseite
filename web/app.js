@@ -12,10 +12,9 @@
   const PAGE = body.dataset.page || 'shell';
   const POLL_MS = 15000, TIMEOUT_MS = 8000;
   const T = window.ProjuvoTeile(() => render());
-  const { svg, icon, el, fixed, str, list, count, pad2, clock, hrefOf, byName, mini, stateSign, children, mockupNumbers, look, emblem, naming, branded, paintColours } = T;
+  const { svg, icon, el, fixed, str, list, count, pad2, clock, hrefOf, safeDecode, byName, mini, stateSign, children, mockupNumbers, look, emblem, naming, branded, paintColours } = T;
 
   // ---------- small helpers ----------
-  const safeDecode = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   const norm = (s) => safeDecode(s).normalize('NFC').toLowerCase();
 
   // ---------- where we are ----------
@@ -90,7 +89,7 @@
       data.projects = got.json.projekte;
       data.projectsText = got.text;
       data.unread = false;
-      frame.remember(data.projects);
+      frame.remember();
       if (!aside()) await fetchExtra(route());
       data.failure = null;
       data.stale = null;
@@ -215,7 +214,7 @@
   try { account.on = localStorage.getItem(MARK) === '1'; } catch (e) { /* storage refused */ }
   function setAccount(on) {
     account.on = on;
-    try { if (on) localStorage.setItem(MARK, '1'); else localStorage.removeItem(MARK); } catch (e) { /* storage refused */ }
+    window.projuvoMerke(MARK, on ? '1' : null);
   }
   async function askAccount() {
     if (account.asked || (!account.on && PAGE !== 'konto' && !list(data.projects).some((p) => p.herkunft))) return;
@@ -242,7 +241,6 @@
     if (status === 204 || status === 200 || status === 401) {
       setAccount(false);
       frame.forget();
-      window.projuvoFarben.forget();
       location.assign('/anmelden/');
       return;
     }
@@ -1298,7 +1296,7 @@
   const shared = { el, svg, icon, fixed, str, list, count, children, hrefOf, byName, mini, stateSign, ui, pad2, clock, render };
   // security has its own request and its own rhythm; the library says on every page what it found
   const sec = window.ProjektSicherheit({ ...shared, verdict: T.verdict, mark: (p) => emblem(p, look(p), false), getJson, Failure, problem, writeClipboard, POLL_MS, TIMEOUT_MS, field, fields, picked });
-  const frame = window.ProjuvoRahmen({ ...shared, lib, main, look: sec.look, waits: T.waitsOf, paint: paintColours, tool: T.toolButton, toolLink: T.toolLink, place: () => bars.place() });
+  const frame = window.ProjuvoRahmen({ ...shared, lib, main, look: sec.look, waits: T.waitsOf, paint: paintColours, tool: T.toolButton, toolLink: T.toolLink, libHead: T.libHead, coloured: T.coloured, place: () => bars.place() });
   const views = PAGE === 'shell';
   const settingsView = views && route().view === 'settings';
   const stageOf = window.ProjuvoBuehne && window.ProjuvoBuehne({ ...shared, look: sec.look, picture: T.picture, sign: T.sign, paint: paintColours, nextStep, mockupNumbers, atPc });

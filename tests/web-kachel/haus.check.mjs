@@ -2,7 +2,7 @@
 // Runs as part of check.mjs, which hands over its helpers.
 // PROJEKTSEITE_ZENTRALE=<folder intern/mockups of a project> additionally checks against a generated Zentrale.
 import { join } from 'node:path';
-import { MOCKUP_CSP } from './mock.mjs';
+import { mockupRule } from './mock.mjs';
 
 const GENERATED = process.env.PROJEKTSEITE_ZENTRALE;
 const SHOTS = process.env.PROJEKTSEITE_SHOTS;
@@ -281,10 +281,11 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
     });
 
     test('the policy of mockup pages allows it', () => {
-      assert.match(MOCKUP_CSP, /script-src 'self'/);
-      // the real rule of the server, not the stand-in of the mock
-      assert.match(MOCKUP_CSP, /frame-src 'self'/);
-      assert.match(MOCKUP_CSP, /style-src [^;]*'unsafe-inline'/);
+      const text = mockupRule('projekte', 'sternwarte', true);
+      assert.match(text, /script-src projekte\/sternwarte\/mockups\/ projekte\/_seite\/marke\.js projekte\/_seite\/kachel\/haus\.js 'unsafe-inline'/);
+      assert.match(text, /frame-src projekte\/sternwarte\/mockups\/ data: blob:;/);
+      assert.match(text, /style-src [^;]*'unsafe-inline'/);
+      assert.doesNotMatch(text, /allow-top-navigation/);
     });
 
     if (GENERATED) {

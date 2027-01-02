@@ -273,7 +273,7 @@
   try { account.on = localStorage.getItem(MARK) === '1'; } catch (e) { /* storage refused */ }
   function setAccount(on) {
     account.on = on;
-    try { if (on) localStorage.setItem(MARK, '1'); else localStorage.removeItem(MARK); } catch (e) { /* storage refused */ }
+    window.projuvoMerke(MARK, on ? '1' : null);
   }
   async function askAccount() {
     if (account.asked || (!account.on && PAGE !== 'konto' && !list(data.projects).some((p) => p.herkunft))) return;

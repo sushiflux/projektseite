@@ -1,9 +1,9 @@
-// The two colours of a project, taken from its own logo, and how its logo stands on the floor of a stage. The browser
-// works them out once per picture and keeps them, so that a stage is lit in its colours from the first painting on.
+// The two colours of a project, taken from its own logo, and how its logo stands on the floor of a stage. The browser works
+// them out when the picture arrives, and a page is painted when its pictures are there. They are not kept in the browser: the
+// scripts of every mockup could read there which projects exist.
 // No dependencies.
 (function () {
   'use strict';
-  const STORE = 'projuvo-farben', KEPT = 300;
   // not known yet: graphite. A project without a logo: the petrol of its computed sign
   const NEUTRAL = ['#3a4454', '#252d39'], PLAIN = ['#2f7f8f', '#0e3e4b'];
   // the computed sign has a small margin of its own
@@ -88,27 +88,14 @@
     } catch (e) { return { c1: PLAIN[0], c2: PLAIN[1], air: 0 }; }
   }
 
-  let kept = {};
-  try { kept = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { /* nothing kept or storage refused */ }
-  const sound = (x) => !!x && /^#[0-9a-f]{6}$/.test(x.c1) && /^#[0-9a-f]{6}$/.test(x.c2) && x.air >= 0 && x.air < 1;
-  /** A picture has arrived: its colours are read anew, so a changed logo brings its own. */
-  function learn(url, img) {
-    const now = read(img), old = kept[url];
-    if (sound(old) && old.c1 === now.c1 && old.c2 === now.c2 && old.air === now.air) return;
-    delete kept[url];
-    kept[url] = now;
-    for (const key of Object.keys(kept).slice(0, -KEPT)) delete kept[key];
-    try { localStorage.setItem(STORE, JSON.stringify(kept)); } catch (e) { /* storage refused */ }
-  }
-  /** The colours for a logo address: what is kept, graphite until it is known, petrol for a project without a logo. */
+  const known = new Map();
+  /** A picture has arrived. */
+  const learn = (url, img) => { known.set(url, read(img)); };
+  /** The colours for a logo address: graphite until it is known, petrol for a project without a logo. */
   function of(url) {
     if (!url) return { c1: PLAIN[0], c2: PLAIN[1], air: SIGN_AIR };
-    return sound(kept[url]) ? kept[url] : { c1: NEUTRAL[0], c2: NEUTRAL[1], air: 0 };
-  }
-  function forget() {
-    kept = {};
-    try { localStorage.removeItem(STORE); } catch (e) { /* storage refused */ }
+    return known.get(url) || { c1: NEUTRAL[0], c2: NEUTRAL[1], air: 0 };
   }
 
-  window.projuvoFarben = { of, learn, forget };
+  window.projuvoFarben = { of, learn };
 })();

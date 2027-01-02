@@ -1,9 +1,11 @@
 // Puts the frame of Projuvo around a Mockup-Zentrale while it is served: the library at the left, the stage of the project
 // with its tabs, one theme for the whole site, its words, and the mockups as its cards. Where a design needs the whole
 // window (the variants of a question, one variant large) there is no stage and the library becomes a slim bar.
-// The web server adds this file to the page together with what the library shows, because the page itself may not ask for
-// anything. The files of the Zentrale are not changed and it looks as before when opened from disk. Library and stage are
-// those of the other pages (rahmen.js, buehne.js); they stand in shadow trees, since the Zentrale has classes of the same names.
+// The web server adds this file to the page together with what is known about this one project, because the page itself may
+// not ask for anything. The files of the Zentrale are not changed and it looks as before when opened from disk. The stage is
+// that of the other pages (buehne.js). It and the slim bar stand in shadow trees, since the Zentrale has classes of the same names.
+// Every script of a mockup can read this page. So nothing about another project may ever come into it: the library is a frame
+// with a page of its own, which nobody here can look into (bibliothek.js says what the two tell each other).
 (function () {
   'use strict';
   if (window.projektseiteHaus) return;
@@ -96,47 +98,77 @@
   const large = () => LARGE.includes(pageOf());
 
   // ---------- library and stage ----------
-  let frame = null, draw = () => {}, slimSheet = null;
   /** A shadow tree of its own, in which the styles of the site hold and those of the Zentrale do not. */
   function booth(id, sheets) {
     const host = node('div', '', { id, 'data-m': shown() }), tree = host.attachShadow({ mode: 'open' });
     return { host, tree, links: sheets.map(([name, media]) => sheet(name, tree, media)) };
   }
+  const beside = booth('ps-lib', [['style.css'], ['haus.css'], ['schmal.css', NARROW]]), above = booth('ps-stage', [['style.css'], ['buehne.css']]);
+  const slimSheet = beside.links[2];
+  const slim = () => large() || matchMedia(NARROW).matches;
+  let draw = () => {}, open = false;
+
+  // ---------- the library: a frame that is asked for at once ----------
+  const FILTER = 'projuvo-bibliothek', FILTERS = ['', 'aktiv', 'wartet'];
+  let filter = '', signedIn = false;
+  try { signedIn = localStorage.getItem('projektseite-konto') === '1'; } catch (e) { /* storage refused */ }
+  try { filter = JSON.parse(sessionStorage.getItem(FILTER)).filter; } catch (e) { /* nothing kept or storage refused */ }
+  const lib = node('header', 'lib', { id: 'lib', 'aria-label': 'Projekte' }), bar = node('div', 'libbar');
+  const library = node('iframe', 'drawer', { id: 'drawer', title: 'Projekte', src: '/_bibliothek/?' + new URLSearchParams({ p: at[1], m: shown(), s: slim() ? '1' : '', k: signedIn ? '1' : '', f: FILTERS.includes(filter) ? filter : '' }) });
+  lib.append(bar, library);
+  beside.tree.append(lib);
+  // the frame has no origin of its own that could be named here; nothing secret is ever said to it
+  const tell = (was, more) => { if (library.contentWindow) library.contentWindow.postMessage(Object.assign({ projuvo: 'seite', was }, more), '*'); };
+  let told = '';
+  function picture(again) {
+    const now = shown() + slim();
+    if (now === told && !again) return;
+    told = now;
+    tell('bild', { m: shown(), schmal: slim() });
+  }
+  let painted = null;
+  const ready = new Promise((done) => { painted = done; });
+  window.addEventListener('message', (e) => {
+    const d = e.data;
+    if (e.source !== library.contentWindow || e.origin !== 'null' || !d || d.projuvo !== 'bibliothek') return;
+    if (d.was === 'fertig') { picture(true); painted(); }
+    else if (d.was === 'hell-dunkel') turn(shown() === 'dark' ? 'light' : 'dark');
+    else if (d.was === 'zu') drawer(false);
+    else if (d.was === 'vorn' && open) bar.querySelector('.menu').focus({ preventScroll: true });
+    else if (d.was === 'filter' && FILTERS.includes(d.filter)) { try { sessionStorage.setItem(FILTER, JSON.stringify({ filter: d.filter })); } catch (x) { /* storage refused */ } }
+  });
+  /** The keyboard goes into the library: to its first or its last stop. */
+  const enter = (wo, still) => { library.focus({ preventScroll: true }); tell('fokus', { wo, still: !!still }); };
+  /** byHand: with the mouse or a finger, not with the keyboard. */
+  function drawer(want, byHand) {
+    if (open === want) return;
+    open = want;
+    root.classList.toggle('drawer-open', open);
+    lib.classList.toggle('open', open);
+    app.inert = open;
+    draw();
+    if (open) enter('erstes', byHand); else if (bar.querySelector('.menu')) bar.querySelector('.menu').focus({ preventScroll: true });
+  }
+  lib.addEventListener('click', (e) => { if (e.target.closest('[data-act="drawer"]')) drawer(!open, e.detail > 0); else if (open && e.target === lib) drawer(false); });
+  // arrows and Escape in the bar are not meant for the Zentrale
+  lib.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (!open) return;
+    if (e.key === 'Escape') drawer(false);
+    // from the last stop the way leads into the library by itself
+    else if (e.key === 'Tab' && e.shiftKey && e.target.closest('.menu')) { e.preventDefault(); enter('letztes'); }
+  });
+  window.addEventListener('resize', () => { if (open && !slim()) drawer(false); picture(); });
+
   function build() {
     let given = null;
-    try { given = JSON.parse(doc.getElementById('projuvo-stand').textContent); } catch (e) { /* the page came without it */ }
-    const T = window.ProjuvoTeile(() => draw()), { el, str, list, children } = T;
-    const beside = booth('ps-lib', [['style.css'], ['schmal.css', NARROW]]), above = booth('ps-stage', [['style.css'], ['buehne.css']]);
-    const lib = el('header', { c: 'lib', a: { id: 'lib', 'aria-label': 'Projekte' } }), holder = el('div');
-    slimSheet = beside.links[1];
-    beside.tree.append(lib);
+    try { given = JSON.parse(doc.getElementById('projuvo-projekt').textContent); } catch (e) { /* the page came without it */ }
+    const T = window.ProjuvoTeile(() => draw()), { el, str, children } = T, holder = el('div');
     above.tree.append(holder);
-    doc.body.prepend(beside.host);
     app.prepend(above.host);
-    new MutationObserver(() => { remember(); for (const b of [beside, above]) b.host.dataset.m = shown(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-m'] });
-
-    const NONE = { dringend: 0, luecke: 0, ende: 0, update: 0, hersteller: 0 };
-    const results = (given && given.sicherheit) || null;
-    /** How the check of a project stands, without its findings. */
-    function check(name) {
-      if (!results) return { kind: '', z: NONE, stale: false };
-      const s = Object.prototype.hasOwnProperty.call(results, name) ? results[name] : null, z = Object.assign({}, NONE, s && s.zahlen);
-      const toDo = z.dringend + z.luecke + z.ende + z.update > 0;
-      return { kind: T.verdict(s && { stand: s.stand, geprueft: s.geprueft, alt: s.alt, gaps: s.teils ? [1] : [] }, { found: toDo || z.hersteller > 0, toDo }), z: s && s.geprueft ? z : NONE, stale: false };
-    }
-    const bars = T.scrollbars(beside.tree, () => [...lib.querySelectorAll('.scroll')]);
-    const shared = { el, icon: T.icon, str, list, count: T.count, children, hrefOf: T.hrefOf, byName: T.byName, mini: T.mini, stateSign: T.stateSign, look: check, paint: T.paintColours };
-    frame = window.ProjuvoRahmen(Object.assign({ lib, main: app, waits: T.waitsOf, tool: T.toolButton, toolLink: T.toolLink, place: () => bars.place(), slim: () => large() || matchMedia(NARROW).matches }, shared));
-    const stage = window.ProjuvoBuehne(Object.assign({ picture: T.picture, sign: T.sign, nextStep: () => null, mockupNumbers: T.mockupNumbers, atPc: () => false }, shared));
-
-    const projects = given ? list(given.projekte) : frame.recall();
-    let slug = at[1];
-    try { slug = decodeURIComponent(slug); } catch (e) { /* keep it as it is */ }
-    const name = folder || str(data.config && data.config.name) || slug.charAt(0).toUpperCase() + slug.slice(1);
-    if (projects) frame.remember(projects);
-    const p = list(projects).find((x) => x.ordner === name) || { ordner: name, pfad: at[1], mockups: null, liste: null, marke: null };
-    let signedIn = false;
-    try { signedIn = localStorage.getItem('projektseite-konto') === '1'; } catch (e) { /* storage refused */ }
+    const stage = window.ProjuvoBuehne({ el, icon: T.icon, str, count: T.count, hrefOf: T.hrefOf, byName: T.byName, mini: T.mini, stateSign: T.stateSign, mockupNumbers: T.mockupNumbers, picture: T.picture, sign: T.sign, paint: T.paintColours, look: () => null, nextStep: () => null, atPc: () => false });
+    const name = folder || str(data.config && data.config.name) || T.safeDecode(at[1]).charAt(0).toUpperCase() + T.safeDecode(at[1]).slice(1);
+    const p = { ordner: name, pfad: at[1], marke: (given && given.marke) || null };
 
     // how much of the slim bar the path of the Zentrale leaves free
     let project = null;
@@ -144,22 +176,12 @@
 
     draw = () => {
       const parts = T.look(p), back = 'Zurück zu ' + name;
-      frame.paint({ view: 'mockups', slug: at[1], p, projects, failed: !projects,
-        // signing out needs a request, so here the way leads to the account
-        account: signedIn ? el('div', { c: 'acct', k: 'acct' }, [el('a', { c: 'acctl', a: { href: '/_seite/konto.html' } }, [T.icon('user'), el('span', { t: 'Konto' })])]) : null,
-        // without the stage the bar says which project this is
-        place: large() ? el('a', { c: 'lplace', k: 'place', a: { href: T.hrefOf(p), 'aria-label': back, title: back } }, [...T.emblem(p, parts, false), ...T.naming(parts, name)]) : null });
+      // without the stage the bar says which project this is
+      children(bar, el('div', {}, [T.libHead({ open, place: large() ? el('a', { c: 'lplace', k: 'place', a: { href: T.hrefOf(p), 'aria-label': back, title: back } }, [...T.emblem(p, parts, false), ...T.naming(parts, name)]) : null })]));
       children(holder, el('div', {}, [stage.lowStage(p, 'mockups')]));
-      bars.place();
-      const now = lib.querySelector('.lplace');
+      const now = bar.querySelector('.lplace');
       if (now !== project) { project = now; room.disconnect(); if (now) room.observe(now); }
     };
-
-    beside.tree.addEventListener('click', (e) => {
-      if (!frame.click(e) && e.target.closest('[data-act="theme"]')) turn(shown() === 'dark' ? 'light' : 'dark');
-    });
-    // arrows and Escape in the library are not meant for the Zentrale
-    beside.tree.addEventListener('keydown', (e) => { frame.keydown(e); e.stopPropagation(); });
     above.tree.addEventListener('click', (e) => {
       const tab = e.target.closest('.tab[aria-current]');
       if (!tab || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -234,14 +256,14 @@
   }
 
   // ---------- the page scrolls as a whole, the Zentrale only knows its own inner scroller ----------
-  const KEEP = 'projuvo-mockups-' + at[1];
-  let spots = {}, here = null, box = null, settled = false;
-  try { spots = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch (e) { /* nothing kept or storage refused */ }
+  // the places stand in the history of this page, beside what the Zentrale keeps there
+  let spots = (history.state && history.state.spots) || {}, here = null, box = null, settled = false;
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   // before the page has its look it is shorter, and a place cut off by that is none to remember
   const keep = () => { if (settled && here && here.page && !LARGE.includes(here.page)) spots[here.hash] = scrollY; };
   window.addEventListener('scroll', keep, { passive: true });
-  window.addEventListener('pagehide', () => { try { sessionStorage.setItem(KEEP, JSON.stringify(spots)); } catch (e) { /* storage refused */ } });
+  // what is written during pagehide does not always reach the history entry
+  for (const end of ['beforeunload', 'pagehide']) window.addEventListener(end, () => { try { history.replaceState(Object.assign({}, history.state, { spots }), ''); } catch (e) { /* too many calls */ } });
   /** After every step: the way up and a redraw of the same page come back to their place, everything else starts on top. */
   function settle() {
     const now = { page: pageOf(), hash: location.hash }, scroller = app.querySelector('.full > .scr');
@@ -251,9 +273,10 @@
     const typing = here && !moved ? false : doc.activeElement && doc.activeElement.id === 'mz-search';
     here = now;
     box = scroller;
-    if (moved && frame) {
-      frame.close();
+    if (moved) {
+      drawer(false);
       slimSheet.media = large() ? 'all' : NARROW;
+      picture();
       draw();
     }
     if (root.classList.contains('ps-large') !== large()) {
@@ -279,9 +302,11 @@
   }
   new MutationObserver(dress).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   dress();
+  doc.body.prepend(beside.host);
+  new MutationObserver(() => { remember(); for (const b of [beside, above]) b.host.dataset.m = shown(); picture(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-m'] });
 
-  const framed = scripts(['marke.js', 'farben.js', 'arbeit.js', 'teile.js', 'rahmen.js', 'buehne.js']).then(build)
-    // without the frame the mockups are still there to look at
+  const framed = scripts(['marke.js', 'farben.js', 'teile.js', 'buehne.js']).then(build)
+    // without the stage the mockups are still there to look at
     .catch((e) => { console.error(e); });
-  Promise.all([look.ready, framed]).then(() => { settle(); if (frame) { slimSheet.media = large() ? 'all' : NARROW; draw(); } show(); if (!large()) scrollTo(0, spots[location.hash] || 0); settled = true; });
+  Promise.all([look.ready, framed, ready]).then(() => { settle(); show(); if (!large()) scrollTo(0, spots[location.hash] || 0); settled = true; });
 })();

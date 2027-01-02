@@ -1,32 +1,51 @@
 // The frame around every page: the library of all projects at the left with its search, its filter and the tools below
 // it. On a narrow screen it becomes a slim bar with a drawer. What it shows of a project is the same everywhere: its
-// name, when it was last worked on, and what there is to do. Everything goes into the page as text only.
+// name, when it was last worked on, and what there is to do. Everything goes into the page as text only. Beside a
+// Mockup-Zentrale it is a page of its own in a frame (bibliothek.js).
 window.ProjuvoRahmen = function (H) {
   'use strict';
   const { el, icon, str, count, children, hrefOf, byName, mini, stateSign, waits } = H;
   const A = window.projuvoArbeit;
   const doc = document, root = doc.documentElement;
-  // for this visit only: the filter, the place in the list and the last answer, so that the next page starts filled
-  const KEEP = 'projuvo-bibliothek', SEEN = 'projuvo-projekte';
   const FILTERS = [['', 'Alle'], ['aktiv', 'Aktiv'], ['wartet', 'Wartet']];
+
+  // ---------- filter and place in the list, for the next page of this visit ----------
+  // The mockups of every project can read what the browser keeps for this site. So the filter alone stays there. The place in
+  // the list tells how many projects there are at least: it is handed over to the next page, which takes it at once, and never
+  // to a page of mockups. In the history of this page it may stay, nobody else reads that.
+  const KEEP = 'projuvo-bibliothek', PLACE = 'projuvo-platz', HANDED = /^#bib=(aktiv|wartet|)\.(\d{1,6})$/;
   const session = {
     get(key) { try { return JSON.parse(sessionStorage.getItem(key)); } catch (e) { return null; } },
     set(key, value) { try { sessionStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* storage full or refused */ } },
     drop(key) { try { sessionStorage.removeItem(key); } catch (e) { /* storage refused */ } },
   };
-  const kept = session.get(KEEP) || {};
-  const S = { filter: FILTERS.some(([f]) => f === kept.filter) ? kept.filter : '', text: '', open: false, order: null, last: null };
-  const keep = () => session.set(KEEP, { filter: S.filter, y: list() ? list().scrollTop : 0 });
+  const scrolled = () => (list() ? Math.round(list().scrollTop) : 0);
+  function visit() {
+    const kept = session.get(KEEP) || {}, handed = session.get(PLACE), here = history.state && history.state.lib;
+    session.drop(PLACE);
+    // from the library beside the mockups both come with the address
+    const sent = HANDED.exec(location.hash);
+    if (sent) { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* too many calls */ } }
+    const filter = sent ? sent[1] : kept.filter, keep = (f) => session.set(KEEP, { filter: f });
+    keep(typeof filter === 'string' ? filter : '');
+    const note = () => { try { history.replaceState(Object.assign({}, history.state, { lib: scrolled() }), ''); } catch (e) { /* too many calls */ } };
+    let timer = 0;
+    H.lib.addEventListener('scroll', () => { clearTimeout(timer); timer = setTimeout(note, 200); }, { capture: true, passive: true });
+    // what is written during pagehide does not always reach the history entry
+    for (const end of ['beforeunload', 'pagehide']) addEventListener(end, note);
+    doc.addEventListener('click', (e) => {
+      const link = e.target.closest && e.target.closest('a[href]');
+      // a link that only changes this page, or opens another tab, hands nothing over
+      if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || link.target || link.dataset.push) return;
+      const to = new URL(link.href);
+      if (to.origin === location.origin && !/^\/[^/]+\/mockups(\/|$)/.test(to.pathname)) session.set(PLACE, scrolled()); else session.drop(PLACE);
+    });
+    return { filter, y: sent ? Number(sent[2]) : typeof here === 'number' ? here : typeof handed === 'number' ? handed : 0, keep };
+  }
   const list = () => H.lib.querySelector('.groups');
-
-  /**
-   * What is kept of a project for the next page: what the library shows, never titles or texts. The pages of the mockups are
-   * the same origin, so each script in them can read it.
-   */
-  const slight = (p) => {
-    const m = p.mockups, z = m && m.zahlen;
-    return { ordner: p.ordner, pfad: p.pfad, mockups: m ? { zahlen: z ? { alle: z.alle, offen: z.offen, bau: z.bau, fertig: z.fertig } : null } : null, liste: !!p.liste, zuletzt: p.zuletzt, arbeitstage: p.arbeitstage, marke: p.marke };
-  };
+  // memory: what stands in for all this where the library is a page of its own
+  const memory = H.memory || visit();
+  const S = { filter: FILTERS.some(([f]) => f === memory.filter) ? memory.filter : '', text: '', open: false, order: null, last: null };
 
   // ---------- what there is, per project: most important first ----------
   const LOOKS = {
@@ -58,6 +77,8 @@ window.ProjuvoRahmen = function (H) {
       el('span', { c: 'bf2' }, all.map((x) => el('span', { c: 'bi' + (x.s ? '' : ' quiet'), a: { 'data-st': x.s || null } }, [
         x.s ? stateSign(x.s) : null, x.n ? el('span', { c: 'bn' + (x.bare ? ' bare' : ''), t: String(x.n) }) : null, el('span', { c: 'bw', t: x.t })])))]);
     H.paint(link, p);
+    // the colour of the line beside the open project comes with its logo, and nothing stands in for it
+    if (!H.coloured(p)) link.style.setProperty('--c1', 'transparent');
     return el('li', { k: str(p.pfad) }, [link]);
   }
 
@@ -97,20 +118,13 @@ window.ProjuvoRahmen = function (H) {
       group('on', 'Gerade dran', on), group('off', 'Ruht gerade', off), on.length || off.length ? null : el('p', { c: 'none', k: 'none', t: none })])];
   }
 
-  /** at: { view, slug, p, projects, failed, account, place }. place: what else stands in the slim bar. */
-  let now = null;
+  /** at: { view, slug, p, projects, failed, account }. */
+  let now = null, placed = false;
   function paint(at) {
     now = at;
-    const first = !list();
     const dark = root.dataset.m === 'dark';
     children(H.lib, el('div', {}, [
-      el('div', { c: 'lhead', k: 'lhead' }, [
-        el('button', { c: 'tool menu', k: 'menu', a: { type: 'button', 'data-act': 'drawer', 'aria-label': S.open ? 'Projekte schließen' : 'Projekte öffnen', 'aria-expanded': String(S.open), 'aria-controls': 'drawer' } }, [icon(S.open ? 'x' : 'rows')]),
-        // a project in this bar already stands there with its own name: then only the house, never two names side by side
-        at.place ? el('a', { c: 'tool', k: 'house', a: { href: '/', 'aria-label': 'Zur Übersicht', title: 'Zur Übersicht' } }, [icon('home')]) : el('a', { c: 'brand2', k: 'brand', a: { href: '/', 'aria-label': product + ', zur Übersicht' } }, [
-          el('img', { c: 'only-hell', k: 'h', a: { src: '/_seite/wordmark-light-bg.svg', alt: '', width: '112', height: '32' } }),
-          el('img', { c: 'only-dunkel', k: 'd', a: { src: '/_seite/anmelden/wordmark-dark-bg.svg', alt: '', width: '112', height: '32' } })]),
-        at.place || null]),
+      H.libHead({ open: S.open }),
       el('div', { c: 'drawer', k: 'drawer', a: { id: 'drawer' } }, [
         el('nav', { c: 'places', k: 'places', a: { 'aria-label': 'Seiten' } }, [placeLink('/', 'Übersicht', 'home', at.view === 'overview'), placeLink('/sicherheit/', 'Sicherheit', 'sicherheit', at.view === 'allsec')]),
         ...body(at),
@@ -119,8 +133,22 @@ window.ProjuvoRahmen = function (H) {
           H.toolLink('gear', 'Einstellungen', '/einstellungen/', at.view === 'settings'),
           H.toolLink('info', 'Über ' + product, '/_seite/ueber.html', at.view === 'ueber'),
           at.account || null])])]));
-    if (first && kept.y) list().scrollTop = kept.y;
     fit();
+    if (!placed && (at.projects || S.last)) {
+      placed = true;
+      if (memory.y) list().scrollTop = memory.y;
+      seat();
+    }
+  }
+  /** Where no place is handed over, the row of the open project comes into view, until somebody moves the list. */
+  let moved = !memory.own;
+  for (const hand of moved ? [] : ['wheel', 'pointerdown', 'keydown']) H.lib.addEventListener(hand, () => { moved = true; }, { passive: true });
+  function seat() {
+    const box = list(), own = !moved && H.lib.querySelector('.book[aria-current]');
+    // a frame is 150 px high until the page around it has its styles
+    if (!own || innerHeight <= 150) return;
+    const from = own.offsetTop - box.offsetTop, room = box.clientHeight - own.offsetHeight, to = from > room ? from - room : 0;
+    if (box.scrollTop !== to) box.scrollTop = to;
   }
   const again = () => { if (now) paint(now); };
 
@@ -133,7 +161,7 @@ window.ProjuvoRahmen = function (H) {
   }
 
   // ---------- the drawer of a narrow screen ----------
-  const slim = H.slim || (() => matchMedia('(max-width: 899px)').matches);
+  const slim = () => matchMedia('(max-width: 899px)').matches;
   function drawer(open) {
     if (S.open === open) return;
     S.open = open;
@@ -150,11 +178,10 @@ window.ProjuvoRahmen = function (H) {
     if (e.key === 'Enter') { const hit = H.lib.querySelector('.book'); if (hit && S.text.trim()) hit.click(); }
     if (e.key === 'Escape' && S.text) { e.target.value = S.text = ''; again(); e.stopPropagation(); e.preventDefault(); }
   });
-  H.lib.addEventListener('scroll', () => keep(), { capture: true, passive: true });
   /** True if the click was for the library. */
   function click(e) {
     const f = e.target.closest('[data-lib]');
-    if (f) { S.filter = f.dataset.lib; list().scrollTop = 0; keep(); again(); H.place(); return true; }
+    if (f) { S.filter = f.dataset.lib; memory.keep(S.filter); list().scrollTop = 0; again(); H.place(); return true; }
     if (e.target.closest('[data-act="drawer"]')) { drawer(!S.open); return true; }
     if (S.open && (e.target === H.lib || !e.target.closest('.lib'))) { drawer(false); return true; }
     return false;
@@ -166,14 +193,16 @@ window.ProjuvoRahmen = function (H) {
     const all = [...H.lib.querySelectorAll('a[href], button, input')].filter((x) => x.getClientRects().length), at = all.indexOf(H.lib.getRootNode().activeElement);
     if (at === (e.shiftKey ? 0 : all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
   }
-  const settle = () => { if (S.open && !slim()) drawer(false); fit(); };
+  const settle = () => { if (S.open && !slim()) drawer(false); fit(); seat(); };
   addEventListener('resize', settle);
 
   return {
     paint, again, groups, click, keydown, fit, settle, close: () => drawer(false),
-    /** The last answer of this visit, shown until the new one is there. A mockup could have written it: an address with a slash leads elsewhere. */
-    recall() { const was = session.get(SEEN); S.last = Array.isArray(was) ? was.filter((p) => p && typeof p === 'object' && typeof p.pfad === 'string' && /^[^/\\]+$/.test(p.pfad)) : null; return S.last; },
-    remember(projects) { S.last = null; session.set(SEEN, projects.map(slight)); },
-    forget() { session.drop(SEEN); session.drop(KEEP); },
+    /** What the server knew last of the projects: it comes with the page and is shown until the answer of now is there. */
+    recall() { try { S.last = JSON.parse(doc.getElementById('projuvo-stand').textContent).projekte; } catch (e) { S.last = null; } return S.last; },
+    remember() { S.last = null; },
+    forget() { session.drop(KEEP); session.drop(PLACE); },
+    /** Filter and place as the end of an address, for the page a link of this library leads to. */
+    handOver: () => '#bib=' + S.filter + '.' + scrolled(),
   };
 };

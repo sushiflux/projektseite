@@ -8,7 +8,7 @@ const OWN = { modern: /^\/_seite\/(style|buehne|ansichten|seiten|schmal|zentrale
 function register({ describe, test, assert, open, startMock, ready, inspect, shot }) {
   /** Which design the page in front of us is, by its frame. */
   const shown = (page) => page.evaluate(() => (document.querySelector('.ps-haus') ? 'kachel' : document.querySelector('header.lib') ? 'modern'
-    : document.querySelector('header.top#top') ? 'kachel' : document.querySelector('#projuvo-stand') ? 'modern' : '?'));
+    : document.querySelector('header.top#top') ? 'kachel' : document.querySelector('#projuvo-projekt') ? 'modern' : '?'));
   const pressed = (page) => page.$$eval('.dwahl button', (els) => els.map((e) => [e.textContent, e.getAttribute('aria-pressed')]));
   const MARKED = { modern: [['Modern', 'true'], ['Kachel', 'false']], kachel: [['Modern', 'false'], ['Kachel', 'true']] };
   const settled = async (page, at) => {
@@ -62,7 +62,7 @@ function register({ describe, test, assert, open, startMock, ready, inspect, sho
         for (const at of ROUTES) {
           await v.go(at);
           await settled(page, at).catch((e) => { throw new Error(at + ": " + e.message + v.problems.join()); });
-          if (at.endsWith('/mockups/')) await page.waitForFunction(() => document.querySelector('.ps-haus, #projuvo-stand'));
+          if (at.endsWith('/mockups/')) await page.waitForFunction(() => document.querySelector('.ps-haus, #projuvo-projekt'));
           assert.equal(await shown(page), design, at);
           await page.waitForLoadState('load');
         }

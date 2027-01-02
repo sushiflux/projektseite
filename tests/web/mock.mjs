@@ -4,7 +4,9 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bibliothek from '../../server/njs/bibliothek.js';
 import haus from '../../server/njs/haus.js';
+import regel from '../../server/njs/regel.js';
 import machbar from '../../server/njs/machbar.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -16,11 +18,8 @@ const found = existsSync(source) && /const SEITE_CSP = "([^"]+)"/.exec(readFileS
 export const CSP = found ? found[1]
   : "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-// mockup pages have their own, looser policy; it is read from the server's configuration as well, wherever its part lies
-const mockupRule = [join(root, 'server', 'teile', 'grund.conf'), join(root, 'server', 'nginx.conf')].filter((f) => existsSync(f))
-  .map((f) => /map \$uri \$regel_mockup \{[^}]*?\n\s*default "([^"]+)";/.exec(readFileSync(f, 'utf8'))).find(Boolean);
-export const MOCKUP_CSP = mockupRule ? mockupRule[1]
-  : "default-src 'none'; script-src 'self' 'unsafe-inline' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; sandbox allow-scripts allow-same-origin allow-forms allow-modals";
+/** Inside the library beside a Mockup-Zentrale, which is a frame of its own. */
+export const libraryOf = (page) => page.frameLocator('iframe.drawer');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -299,7 +298,7 @@ export async function startMock(initial = {}) {
     // the settings page: its state, every change seen, a refusal by path [status, body], and how the server is away
     settings: settingsOf(), settingsPosts: [], refuse: {}, away: null, ...initial };
   const send = (res, status, type, body, headers = {}) => {
-    res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': 'no-store', ...headers });
+    res.writeHead(status, { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store', ...headers });
     res.end(body);
   };
   const json = (res, status, value) => send(res, status, TYPES['.json'], JSON.stringify(value));
@@ -309,16 +308,30 @@ export async function startMock(initial = {}) {
   // the design by the cookie, read with the same expression as the map in server/teile/grund.conf
   const kachel = (req) => /(?:^|; )design=kachel(?:;|$)/.test(req.headers.cookie || '');
   const webOf = (req) => (kachel(req) ? join(web, 'kachel') : web);
-  /** The page with the lines of the real server, and with what the library shows unless a frame asks (or noFacts is set). */
-  const framed = (page, req) => haus.einfuegen(page, 'Sternwarte', state.noFacts || kachel(req) || !['document', undefined].includes(req.headers['sec-fetch-dest']) ? null : {
-    projekte: projects().map((p) => ({ ordner: p.ordner, pfad: p.pfad, mockups: p.mockups && { zahlen: p.mockups.zahlen }, liste: !!p.liste, zuletzt: p.zuletzt, arbeitstage: p.arbeitstage, marke: p.marke })),
-    sicherheit: Object.fromEntries(Object.entries(state.security.projekte).map(([n, s]) => [n, { stand: s.stand, geprueft: s.geprueft, alt: s.alt, teils: (s.luecken_im_blick || []).length > 0, zahlen: s.zahlen }])),
-  }, kachel(req));
+  const short = () => projects().map(bibliothek.knapp);
+  let last = null; // what the library showed last, like the server keeps it
+  /** The policy of a mockup page: the server's own, for the start page with the files of the site it needs. */
+  const rule = (req, pfad, start) => regel.mockup(req.headers.host, pfad, start && (kachel(req) ? haus.BRAUCHT_KACHEL : haus.BRAUCHT));
+  /** The library beside it, with the server's own code; without the facts when noFacts is set. */
+  function library(url) {
+    const file = (p, name) => { const key = decodeURIComponent(p.pfad) + '/' + name, text = state.files[key]; return text ? { weg: key, svg: true, groesse: text.length, lesen: () => Buffer.from(text) } : null; };
+    const list = short();
+    const stand = { projekte: list, sicherheit: Object.fromEntries(Object.entries(state.security.projekte).map(([n, s]) => [n, { stand: s.stand, geprueft: s.geprueft, alt: s.alt, teils: (s.luecken_im_blick || []).length > 0, zahlen: s.zahlen }])) };
+    return bibliothek.seite((name) => readFileSync(join(web, name)), { dunkel: url.searchParams.get('m') === 'dark', schmal: url.searchParams.get('s') === '1', tor: !!state.konto },
+      state.noFacts ? null : stand, state.noFacts ? { bilder: {}, gleich: {} } : bibliothek.logos(list, file));
+  }
+  /** The page with the lines of the real server. */
+  const framed = (page, req) => {
+    const own = projects().find((p) => p.ordner === 'Sternwarte');
+    return haus.einfuegen(page, 'Sternwarte', kachel(req) || !own ? null : { ordner: own.ordner, pfad: own.pfad, marke: own.marke }, kachel(req));
+  };
 
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://mock');
     let path;
     try { path = decodeURIComponent(url.pathname); } catch { send(res, 404, 'text/plain', 'Nicht gefunden.'); return; }
+
+    const known = (file) => (kachel(req) ? readFileSync(file) : haus.mitStand(readFileSync(file), last));
 
     if (path.startsWith('/_api/konto/')) {
       const name = path.slice('/_api/konto/'.length);
@@ -361,7 +374,7 @@ export async function startMock(initial = {}) {
         if (state.secFail) return send(res, state.secFail, 'text/plain', 'kaputt');
         return json(res, 200, state.security);
       }
-      if (path === '/_api/projekte') return json(res, 200, { projekte: projects() });
+      if (path === '/_api/projekte') { last = { projekte: short() }; return json(res, 200, { projekte: projects() }); }
       const r = /^\/_api\/roadmap\/([^/]+)$/.exec(path);
       if (r) {
         if (state.roadDelay) { const wait = state.roadDelay; state.roadDelay = 0; setTimeout(() => json(res, 200, state.road), wait); return undefined; }
@@ -392,10 +405,14 @@ export async function startMock(initial = {}) {
       const file = normalize(chosen ? join(webOf(req), chosen[1] + '.html') : join(web, path.slice('/_seite/'.length)));
       if (!file.startsWith(web) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || 'application/octet-stream';
-      return send(res, 200, type, readFileSync(file), type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {});
+      return send(res, 200, type, chosen ? known(file) : readFileSync(file), type.startsWith('text/html') ? { 'Content-Security-Policy': CSP } : {});
+    }
+    if (path === '/_bibliothek/') {
+      const { inhalt, regel: own } = library(url);
+      return send(res, 200, TYPES['.html'], inhalt, { 'Content-Security-Policy': own });
     }
 
-    const shell = (status) => send(res, status, TYPES['.html'], readFileSync(join(webOf(req), 'index.html')), { 'Content-Security-Policy': CSP });
+    const shell = (status) => send(res, status, TYPES['.html'], known(join(webOf(req), 'index.html')), { 'Content-Security-Policy': CSP });
     if (path === '/einstellungen') { res.writeHead(301, { Location: '/einstellungen/' }); return res.end(); }
     if (path === '/' || path === '/sicherheit/' || path === '/einstellungen/') return shell(200);
     const m = /^\/([^/._][^/]*)(\/.*)?$/.exec(path);
@@ -416,11 +433,11 @@ export async function startMock(initial = {}) {
       if (!file.startsWith(base) || !existsSync(file) || !statSync(file).isFile()) return send(res, 404, 'text/plain', 'Nicht gefunden.');
       const type = TYPES[extname(file)] || (/\.(png|jpe?g|webp)$/.test(file) ? 'image/' + extname(file).slice(1) : 'application/octet-stream');
       const body = file === join(base, 'index.html') ? framed(readFileSync(file), req) : readFileSync(file);
-      return send(res, 200, type, body, { 'Content-Security-Policy': MOCKUP_CSP });
+      return send(res, 200, type, body, { 'Content-Security-Policy': rule(req, pathOf(m[1]), file === join(base, 'index.html')) });
     }
     if (state.zentrale && rest === '/mockups/') {
       const page = { stages: ZENTRALE_STAGES, old: ZENTRALE_OLD }[state.zentrale] || ZENTRALE;
-      return send(res, 200, TYPES['.html'], framed(Buffer.from(page), req), { 'Content-Security-Policy': MOCKUP_CSP });
+      return send(res, 200, TYPES['.html'], framed(Buffer.from(page), req), { 'Content-Security-Policy': rule(req, pathOf(m[1]), true) });
     }
     if (rest === '/mockups/' && p && p.mockups) return send(res, 200, TYPES['.html'], '<!doctype html><link rel="icon" href="data:,"><title>Mockup-Zentrale</title><h1 id="stub">Mockups</h1>');
     // a server collects the projects: it has no list to open, only the versions

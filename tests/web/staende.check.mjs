@@ -1,7 +1,7 @@
 // The states and kinds on the pages below the overview: the tiles of a project's page, the roadmap and security page and
 // the Mockup-Zentrale. Number fields that filter, their colours, finished mockups as tiles and the head of those pages.
 // All names are invented. Runs as part of check.mjs, which hands over its helpers.
-import { sampleProjects, sampleRoadmap, sampleSecurity, brands, checked, finding, securityOf } from './mock.mjs';
+import { libraryOf, sampleProjects, sampleRoadmap, sampleSecurity, brands, checked, finding, securityOf } from './mock.mjs';
 
 const point = (nummer, stand, datum, extra) => ({ nummer, stand, datum, titel: 'Schritt ' + nummer, phase: 'Phase ' + nummer.split('.')[0] + ': Ein Abschnitt', mehr: 'Was zu Schritt ' + nummer + ' gehört.', ...extra });
 /** Finished steps out of order: two of one day, one without any date. */
@@ -518,7 +518,7 @@ function register({ describe, test, assert, open, startMock, ready, refresh, box
       await v.go('/sternwarte/mockups/');
       await v.page.waitForFunction(() => !document.documentElement.classList.contains('ps-wait') && document.getElementById('ps-lib') && getComputedStyle(document.documentElement).getPropertyValue('--card'));
       assert.equal(await v.page.locator('.ps-card').count(), 0);
-      assert.equal(await v.page.locator('.stage').isVisible() && await v.page.locator('.lib .book[aria-current]').isVisible(), true);
+      assert.equal(await v.page.locator('.stage').isVisible() && await libraryOf(v.page).locator('.lib .book[aria-current]').isVisible(), true);
       assert.equal(await v.page.locator('ol.list > li:visible h2').textContent(), 'Die neue Startseite');
       await finish(mock, v, NO_LOGO);
     });
